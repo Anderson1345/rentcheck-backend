@@ -177,6 +177,13 @@ export class PagoCreadoDto {
   @ApiProperty({ enum: EstadoPago, enumName: 'EstadoPago' })
   estado!: EstadoPago;
 
+  /**
+   * Referencia de pago del período que cubre (P1-B1): "REF-XXXXX-XXXXX", la que el inquilino escribe en
+   * su transferencia. La misma para el mismo contrato y período.
+   */
+  @ApiProperty({ example: 'REF-7K3QX-M9R2P' })
+  referencia!: string;
+
   /** Solo los pagos RECHAZADO traen valor; los rechazos anteriores a B-59 quedan en null. */
   @ApiProperty({
     enum: MotivoRechazoPago,

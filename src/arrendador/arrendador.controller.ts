@@ -43,7 +43,7 @@ export class ArrendadorController {
   @ApiOperation({ summary: 'Obtener el perfil del arrendador autenticado' })
   @ApiOkResponse({
     description:
-      'Datos del arrendador: nombre, correo, telefono, cedula y foto de cedula/NIT.',
+      'Datos del arrendador: nombre, correo, telefono, cedula, foto de cedula/NIT y llave_breb (null si no la tiene).',
   })
   @ApiNotFoundResponse({ description: 'Arrendador no encontrado.' })
   async verPerfil(@ArrendadorActual() arrendadorId: string) {
@@ -95,7 +95,7 @@ export class ArrendadorController {
   @ApiOperation({
     summary: 'Actualizar el perfil del arrendador autenticado',
     description:
-      'Actualiza solo los campos recibidos (nombre, telefono, cedula). No permite cambiar el correo ni la contraseña.',
+      'Actualiza solo los campos recibidos (nombre, telefono, cedula, llave_breb). `llave_breb` se recorta; null o vacío la borra; con valor debe tener de 3 a 60 caracteres sin espacios ni caracteres de control (400 LLAVE_BREB_INVALIDA). No permite cambiar el correo ni la contraseña.',
   })
   @ApiOkResponse({
     description: 'Arrendador actualizado sin contrasena_hash.',

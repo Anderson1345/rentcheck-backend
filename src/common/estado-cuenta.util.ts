@@ -42,6 +42,8 @@ export interface RespuestaEstadoCuenta {
     canonVigenteCentavos: number;
     estado: EstadoPeriodo;
     montoAprobadoCentavos: number;
+    /** Referencia de pago del período (P1-B1); solo cuando se pide (estado de cuenta del inquilino). */
+    referencia?: string;
   }>;
 }
 
@@ -236,9 +238,11 @@ export function derivarEstadoPagoContrato(
 /**
  * Da forma a la respuesta pública de los endpoints de estado de cuenta
  * (`GET /contratos/:id/estado-cuenta` y `GET /inquilino/mi-contrato/estado-cuenta`).
+ * Con `referenciaDe` cada período lleva su `referencia` de pago (P1-B1); sin ella la forma no cambia.
  */
 export function construirRespuestaEstadoCuenta(
   periodos: PeriodoEstadoCuenta[],
+  referenciaDe?: (periodo: Date) => string,
 ): RespuestaEstadoCuenta {
   const estadoDerivado = derivarEstadoPagoContrato(periodos);
   const estadoPago =
@@ -256,6 +260,7 @@ export function construirRespuestaEstadoCuenta(
       canonVigenteCentavos: periodo.canon_vigente_centavos,
       estado: periodo.estado,
       montoAprobadoCentavos: periodo.monto_aprobado_centavos,
+      ...(referenciaDe ? { referencia: referenciaDe(periodo.periodo) } : {}),
     })),
   };
 }

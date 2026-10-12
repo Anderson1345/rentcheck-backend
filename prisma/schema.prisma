@@ -19,6 +19,8 @@ model Arrendador {
   cedula              String? 
   contrasena_hash     String 
   foto_cedula_nit_url String? 
+  /// Llave Bre-B para que el inquilino le pague (P1-B1). Texto recortado de 3 a 60 caracteres sin espacios; nulo si no la tiene.
+  llave_breb          String?
   /// Cuándo verificó su correo con el código (D-10). Nulo hasta entonces.
   correo_verificado_en DateTime?
   creado_en           DateTime @default(now())

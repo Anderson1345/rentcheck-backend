@@ -25,6 +25,7 @@ import {
 } from '../auth/auth.module';
 import { ParseIdPipe } from '../common/pipes/parse-id.pipe';
 import { AvisoNoRenovacionDto } from '../contrato/dto/aviso-no-renovacion.dto';
+import { ContratoInquilinoRespuestaDto } from './dto/contrato-inquilino-respuesta.dto';
 import { SolicitarTerminacionAnticipadaDto } from './dto/solicitar-terminacion-anticipada.dto';
 import { VincularContratoDto } from './dto/vincular-contrato.dto';
 import { InquilinoPanelService } from './inquilino-panel.service';
@@ -81,11 +82,12 @@ export class InquilinoPanelController {
   @ApiOperation({
     summary: 'Condiciones de un contrato del inquilino',
     description:
-      'Condiciones económicas, incrementos IPC, terminación, aviso de no renovación, fotos de entrega y devolución y `documentos` (original y otrosíes con URL firmada). `pdf_contrato_url` se conserva pero es obsoleto: usa `documentos`. Toda URL firmada (`pdf_contrato_url`, fotos, documentos) es null si el archivo no está disponible.',
+      'Condiciones económicas, incrementos IPC, terminación, aviso de no renovación, fotos de entrega y devolución y `documentos` (original y otrosíes con URL firmada). `pdf_contrato_url` se conserva pero es obsoleto: usa `documentos`. Toda URL firmada (`pdf_contrato_url`, fotos, documentos) es null si el archivo no está disponible. `arrendador` trae su nombre, su teléfono y su llave Bre-B. `datos_recaudo` y `arrendador.llave_breb` solo se ven con el contrato ACTIVO o, ya cerrado (VENCIDO o TERMINADO_ANTICIPADAMENTE), mientras quede al menos un período vencido sin pagar; en cualquier otro caso son null.',
   })
   @ApiOkResponse({
+    type: ContratoInquilinoRespuestaDto,
     description:
-      'Detalle del contrato con sus documentos y `unidad: { id }` (el id de la unidad, para crear solicitudes de mantenimiento).',
+      'Detalle del contrato con sus documentos, `arrendador` y `unidad: { id }` (el id de la unidad, para crear solicitudes de mantenimiento).',
   })
   @ApiNotFoundResponse({
     description:
@@ -102,7 +104,7 @@ export class InquilinoPanelController {
   @ApiOperation({
     summary: 'Panel de un contrato del inquilino',
     description:
-      'Con el contrato ACTIVO: canon vigente, estado de pago, próximo período por pagar (el primero no pagado) y períodos vencidos. PROGRAMADO y no activos conservan su respuesta simple.',
+      'Con el contrato ACTIVO: canon vigente, estado de pago, próximo período por pagar (el primero no pagado) y períodos vencidos. Cada período trae su `referencia` de pago, y `periodos_vencidos` trae además el detalle (`periodos`). Con el contrato VENCIDO o TERMINADO_ANTICIPADAMENTE responde `contratoFinalizado: true`, `estado` y `periodos_vencidos` (lo que quedó debiendo, hasta la fecha de terminación efectiva). PROGRAMADO conserva su respuesta simple.',
   })
   @ApiOkResponse({ description: 'Panel del contrato.' })
   @ApiNotFoundResponse({
@@ -117,7 +119,11 @@ export class InquilinoPanelController {
   }
 
   @Get('contratos/:id/estado-cuenta')
-  @ApiOperation({ summary: 'Estado de cuenta de un contrato del inquilino' })
+  @ApiOperation({
+    summary: 'Estado de cuenta de un contrato del inquilino',
+    description:
+      'Cada período trae su `referencia` de pago ("REF-XXXXX-XXXXX"): la misma para el mismo contrato y período.',
+  })
   @ApiOkResponse({
     description: 'Estado de pago derivado y períodos calculados.',
   })
@@ -294,6 +300,7 @@ export class InquilinoPanelController {
     deprecated: true,
   })
   @ApiOkResponse({
+    type: ContratoInquilinoRespuestaDto,
     description:
       'Condiciones económicas, incrementos IPC, PDF y fotos de entrega.',
   })

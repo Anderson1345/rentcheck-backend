@@ -3,6 +3,7 @@ import { AlmacenamientoService } from '../almacenamiento/almacenamiento.service'
 import { firmarFotoOpcional, reemplazarFoto } from '../common/foto-perfil';
 import { PrismaService } from '../prisma/prisma.service';
 import { ActualizarPerfilArrendadorDto } from './dto/actualizar-perfil-arrendador.dto';
+import { normalizarLlaveBreb } from './llave-breb';
 
 const CAMPOS_PERFIL = {
   id: true,
@@ -11,6 +12,7 @@ const CAMPOS_PERFIL = {
   telefono: true,
   cedula: true,
   foto_cedula_nit_url: true,
+  llave_breb: true,
   creado_en: true,
 } as const;
 
@@ -50,10 +52,19 @@ export class ArrendadorService {
     arrendadorId: string,
     dto: ActualizarPerfilArrendadorDto,
   ) {
-    const data: { nombre?: string; telefono?: string; cedula?: string } = {};
+    const data: {
+      nombre?: string;
+      telefono?: string;
+      cedula?: string;
+      llave_breb?: string | null;
+    } = {};
     if (dto.nombre !== undefined) data.nombre = dto.nombre;
     if (dto.telefono !== undefined) data.telefono = dto.telefono;
     if (dto.cedula !== undefined) data.cedula = dto.cedula;
+    // Antes de escribir nada: una llave inválida (400 LLAVE_BREB_INVALIDA) no deja guardar el resto.
+    if (dto.llave_breb !== undefined) {
+      data.llave_breb = normalizarLlaveBreb(dto.llave_breb);
+    }
 
     const arrendador = await this.prisma.arrendador.update({
       where: { id: arrendadorId },
