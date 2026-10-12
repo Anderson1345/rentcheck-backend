@@ -501,7 +501,8 @@ describe('Panel del arrendador (e2e, B-58)', () => {
       900_000,
       '2027-03-14',
     );
-    // C3: terminó en enero con diciembre, enero y el período recortado sin pagar.
+    // C3: terminó en enero con diciembre y enero sin pagar (B-92: ya no hay un período extra recortado
+    // a la fecha de fin, que antes sumaba un tercero).
     const c3 = await contrato(
       u3,
       EstadoContrato.VENCIDO,
@@ -725,11 +726,11 @@ describe('Panel del arrendador (e2e, B-58)', () => {
       ]);
     });
 
-    it('mora: febrero parcial de C2 y tres períodos vencidos de C3 (contrato cerrado); sin PROGRAMADO ni EN_REVISION', () => {
+    it('mora: febrero parcial de C2 y dos períodos vencidos de C3 (contrato cerrado); sin PROGRAMADO ni EN_REVISION', () => {
       expect(a.mora).toEqual({
         contratos: 2,
-        periodos: 4,
-        total_centavos: 3 * MILLON + 600_000,
+        periodos: 3,
+        total_centavos: 2 * MILLON + 600_000,
       });
     });
 
@@ -830,15 +831,15 @@ describe('Panel del arrendador (e2e, B-58)', () => {
       a = await panel(tokenA);
     });
 
-    it('morosos: C3 (contrato cerrado, 3 períodos) y C2 (febrero parcial), por monto; suman mora.total_centavos', () => {
+    it('morosos: C3 (contrato cerrado, 2 períodos) y C2 (febrero parcial), por monto; suman mora.total_centavos', () => {
       expect(a.morosos).toEqual([
         {
           contrato_id: idsA.c3,
           unidad: { id: expect.any(String) as string, nombre: 'Apto 103' },
           inmueble: { id: idsA.inmueble, direccion: 'Calle A 1' },
           inquilino: { nombre: 'Persona Prueba' },
-          periodos: 3,
-          monto_centavos: 3 * MILLON,
+          periodos: 2,
+          monto_centavos: 2 * MILLON,
           dias_mora: 100, // del 05/12/2026 al 15/03/2027
           periodo_mas_antiguo: '2026-12-01',
         },

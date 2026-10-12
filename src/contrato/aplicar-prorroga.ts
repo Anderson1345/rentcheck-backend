@@ -16,6 +16,17 @@ export function mesesDelTerminoInicial(
 }
 
 /**
+ * Fecha de fin tras prorrogar `meses` meses desde la fecha de fin actual. La usan la prórroga
+ * (manual o automática) y la vista previa de la manual, para que no puedan diferir.
+ */
+export function fechaFinTrasProrroga(
+  fechaFinActual: Date,
+  meses: number,
+): Date {
+  return sumarMesesUTC(fechaFinActual, meses);
+}
+
+/**
  * Parte común de toda prórroga (manual o automática): escritura condicional a
  * la `fecha_fin` leída, fila `Prorroga` del tipo dado y recálculo de
  * `estado_pago`, dentro de la transacción recibida. Devuelve `null` si otra
@@ -34,7 +45,10 @@ export async function aplicarProrroga(
     hoy: Date;
   },
 ) {
-  const fechaFinNueva = sumarMesesUTC(opciones.fechaFinActual, opciones.meses);
+  const fechaFinNueva = fechaFinTrasProrroga(
+    opciones.fechaFinActual,
+    opciones.meses,
+  );
 
   const resultado = await tx.contrato.updateMany({
     where: {

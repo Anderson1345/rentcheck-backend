@@ -157,9 +157,22 @@ export function calcularEstadoCuenta(
       inicioPeriodo,
     );
 
+    // B-92 (Contexto 5.15): los períodos se generan "desde la fecha de inicio hasta la fecha de fin" y la
+    // fecha límite de cada uno es el día de pago de ese mes. Un día de pago posterior a la fecha de fin
+    // ya no es de este contrato: no genera período. Antes se generaba uno más, con la fecha límite
+    // recortada a la fecha de fin (un contrato de 12 meses mostraba 13 períodos y quedaba en mora
+    // aunque estuviera pagado). La única excepción es un contrato más corto que su primer día de pago,
+    // que conserva un único período que vence en su fecha de fin.
+    if (
+      periodos.length > 0 &&
+      fechaLimiteCalculada.getTime() > contrato.fecha_fin.getTime()
+    ) {
+      break;
+    }
+
     // La clave de mes se calcula sobre la fecha límite SIN el tope de
-    // fecha_fin: el recorte del último período no debe cambiar a qué mes
-    // calendario pertenece.
+    // fecha_fin: el recorte (solo el del período único de un contrato más corto
+    // que su primer día de pago) no debe cambiar a qué mes calendario pertenece.
     const clavePeriodo = new Date(
       Date.UTC(
         fechaLimiteCalculada.getUTCFullYear(),

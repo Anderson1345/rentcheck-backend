@@ -415,6 +415,7 @@ describe('Recaudo visible y panel de contrato cerrado (e2e, P1-B1)', () => {
         'contratoFinalizado',
         'estado',
         'periodos_vencidos',
+        'puntualidad',
       ]);
       expect(cuerpo.periodos_vencidos.cantidad).toBe(esperados.length);
       expect(cuerpo.periodos_vencidos.total_pendiente_centavos).toBe(
@@ -501,6 +502,7 @@ describe('Recaudo visible y panel de contrato cerrado (e2e, P1-B1)', () => {
         'fecha_fin',
         'periodos_vencidos',
         'proximo_periodo',
+        'puntualidad',
       ]);
       expect(cuerpo.estado).toBe('ACTIVO');
       expect(cuerpo.estado_pago).toBe('en_mora');

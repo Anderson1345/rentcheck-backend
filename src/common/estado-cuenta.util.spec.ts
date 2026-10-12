@@ -116,7 +116,10 @@ describe('calcularEstadoCuenta', () => {
     }
   });
 
-  it('fecha_fin a mitad de mes: el último período vence exactamente en fecha_fin, sin período posterior', () => {
+  // B-92: antes esta prueba fijaba un período extra al final, con la fecha límite recortada a la fecha de
+  // fin (clave de diciembre, vencimiento el 15/11). Contexto 5.15 genera los períodos hasta la fecha de
+  // fin con el día de pago de cada mes: el 05/12 ya no es de este contrato y no genera período.
+  it('fecha_fin a mitad de mes: el último período es el del último día de pago (05/11), sin período posterior', () => {
     const contrato: DatosContratoParaEstadoCuenta = {
       fecha_inicio: new Date(Date.UTC(2026, 0, 5)), // 2026-01-05
       fecha_fin: new Date(Date.UTC(2026, 10, 15)), // 2026-11-15
@@ -128,9 +131,10 @@ describe('calcularEstadoCuenta', () => {
     const periodos = calcularEstadoCuenta(contrato, [], [], hoy);
 
     const ultimo = periodos[periodos.length - 1];
-    expect(ultimo.fecha_limite.getTime()).toBe(Date.UTC(2026, 10, 15));
-    // La clave de mes del último período es la de su fecha límite SIN recortar (diciembre).
-    expect(ultimo.periodo.getTime()).toBe(Date.UTC(2026, 11, 1));
+    expect(periodos).toHaveLength(11);
+    expect(ultimo.fecha_limite.getTime()).toBe(Date.UTC(2026, 10, 5));
+    // La clave de mes del último período es noviembre: no hay período de diciembre.
+    expect(ultimo.periodo.getTime()).toBe(Date.UTC(2026, 10, 1));
 
     for (const periodo of periodos) {
       expect(periodo.fecha_limite.getTime()).toBeLessThanOrEqual(

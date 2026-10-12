@@ -1,8 +1,10 @@
 # RentCheck — Contexto de producto para la aplicación móvil
 
-> **Versión del documento:** 2.18 — 11 de octubre de 2026. Es la especificación de producto vigente y la **fuente de verdad** de las reglas de negocio.
+> **Versión del documento:** 2.19 — 12 de octubre de 2026. Es la especificación de producto vigente y la **fuente de verdad** de las reglas de negocio.
 > **Propósito:** describir, en lenguaje de negocio, la lógica, los datos, las reglas, los estados, los permisos y los requisitos de seguridad y cumplimiento de RentCheck, para que un equipo (personas o una IA) pueda construir la **aplicación móvil nativa** sin ambigüedades.
 > **Fuera de alcance:** diseño visual y elección de tecnologías concretas (eso está en `RentCheck_Plan_Tecnico_App_Movil.md`).
+
+**Cambios de la versión 2.19 frente a la 2.18** (entrega P1-B2, B-87, B-90, B-92): (1) 5.15 se precisa: un día de pago posterior a la fecha de fin no genera período (un contrato de 12 meses tiene 12 períodos, no 13); el período cuya fecha límite cae en la fecha de fin sí se genera; un contrato más corto que su primer día de pago conserva un único período que vence en su fecha de fin; (2) el panel del inquilino muestra la **puntualidad** "N de M a tiempo" (definición debajo de la tabla de la sección 10); (3) el arrendador puede ver una **vista previa** del incremento o de la prórroga (mismo cálculo y mismos errores que al aplicarlos, sin guardar nada).
 
 **Cambios de la versión 2.18 frente a la 2.17** (entrega P1-B1, B-84/B-88/B-89): la regla 11 se amplía (los datos de recaudo y la llave Bre-B también se muestran con un contrato cerrado mientras quede al menos un período vencido sin pagar, para poder pagarlo, B-38); el arrendador (nombre, teléfono y llave Bre-B) se ve en el contrato del inquilino; cada período lleva una referencia de pago `REF-XXXXX-XXXXX`; la llave Bre-B es un campo del perfil del arrendador (texto de 3 a 60 caracteres, sin espacios).
 
@@ -340,6 +342,7 @@ Unidad e Inquilino (asociados automáticamente), descripción, adjunto opcional 
 - **Canon esperado** del período: el canon vigente en su fecha límite, según el historial de IPC.
 - **Estado de cada período:** Pagado (tiene un pago aprobado que cubre el canon), En revisión (tiene un pago pendiente), Parcial (los pagos aprobados suman menos que el canon), Por vencer (la fecha límite aún no llega) o Vencido (pasó la fecha límite sin pago aprobado ni pendiente).
 - Un período pasa a Vencido **al día siguiente** de su fecha límite, en hora de Colombia.
+- **Último período (B-92):** un día de pago posterior a la fecha de fin no genera período; si la fecha límite cae exactamente en la fecha de fin, sí. Excepción: un contrato más corto que su primer día de pago tiene un único período, que vence en su fecha de fin. La fecha efectiva de una terminación anticipada se trata igual que la fecha de fin.
 
 ### 5.16 Alerta
 
@@ -522,13 +525,15 @@ Pendiente de liquidar → Liquidado.
 | Módulo | Contenido |
 |---|---|
 | **Selector de contrato** | Aparece solo si tiene más de un contrato vinculado. Incluye la acción "Agregar contrato con código". |
-| **Mi Panel** | Del contrato elegido. Si está Activo: próximo período (monto y fecha límite), estado de pago, períodos vencidos, días restantes, alertas. Si no: aviso de contrato finalizado. |
+| **Mi Panel** | Del contrato elegido. Si está Activo: próximo período (monto y fecha límite), estado de pago, puntualidad, períodos vencidos, días restantes, alertas. Si no: aviso de contrato finalizado. |
 | **Mi Contrato** | Condiciones, historial de IPC, documentos (original y otrosíes), fotos de entrega y devolución. Siempre disponible. |
 | **Mis Pagos** | Datos de recaudo y llave Bre-B (con contrato Activo o cerrado con deuda vencida), referencia de pago de cada período, lista de períodos con su estado, reportar pago, historial de comprobantes. |
 | **Mis solicitudes** | Crear (solo con contrato Activo) y consultar. |
 | **Mis Documentos** | Contrato y otrosíes, comprobantes aprobados. |
 | **Terminación / no renovación** | Solicitar, confirmar la solicitud del Arrendador, cancelar la propia. |
 | **Liquidación de depósito** | Consulta, cuando exista. |
+
+**Puntualidad (B-87, definición operativa):** en el Mi Panel se muestra "N de M pagos a tiempo". M son los períodos cuya fecha límite ya pasó (anterior a hoy, en hora de Colombia) y que están Pagados, Parciales o Vencidos; los períodos En revisión no cuentan hasta que se resuelvan. N son los Pagados que se completaron a más tardar en su fecha límite: la fecha de pago es la fecha reportada del pago aprobado que hace que lo aprobado alcance el canon (los pagos del período se ordenan por fecha reportada y luego por creación). Un período pagado por adelantado cuenta como a tiempo. Aplica también a un contrato cerrado.
 
 ---
 
