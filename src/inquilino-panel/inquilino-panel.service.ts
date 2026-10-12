@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { firmarTolerante } from '../common/firma-tolerante';
 import {
   EstadoContrato,
+  EstadoPago,
   Momento,
   Prisma,
   RolSolicitante,
@@ -10,6 +11,7 @@ import {
 import { AlmacenamientoService } from '../almacenamiento/almacenamiento.service';
 import { contratoVinculadoDelInquilino } from '../common/contrato-vinculado-inquilino';
 import {
+  ContratoParaCuenta,
   periodosDeContrato,
   recaudoVisible,
   resumirDeuda,
@@ -20,6 +22,7 @@ import {
 } from '../common/estado-cuenta.util';
 import { diasEntreUTC } from '../common/fechas-contrato.util';
 import { hoyEnBogota } from '../common/hoy-bogota.util';
+import { Puntualidad, puntualidad } from '../common/puntualidad.util';
 import { referenciaPago } from '../common/referencia-pago.util';
 import { resolverIdContratoDelInquilino } from '../common/resolver-contrato-inquilino';
 import { resumenTerminacion } from '../common/terminacion.util';
@@ -53,7 +56,16 @@ const SELECT_CONTRATO_PORTAL = {
   incrementos_ipc: { orderBy: { fecha_aplicacion: 'asc' } },
   fotos_inventario: true,
   aviso_no_renovacion: true,
-  pagos: { select: { periodo: true, estado: true, monto_centavos: true } },
+  // fecha_reportada y creado_en: la puntualidad (B-87) necesita la fecha del pago que completa el canon.
+  pagos: {
+    select: {
+      periodo: true,
+      estado: true,
+      monto_centavos: true,
+      fecha_reportada: true,
+      creado_en: true,
+    },
+  },
 } as const satisfies Prisma.ContratoSelect;
 
 /**
@@ -114,6 +126,7 @@ export interface PanelContratoActivo {
   estado_pago: EstadoPagoPortal;
   proximo_periodo: PeriodoPanel | null;
   periodos_vencidos: DeudaVencidaPanel;
+  puntualidad: Puntualidad;
 }
 
 export type PanelContrato =
@@ -129,6 +142,7 @@ export type PanelContrato =
       contratoFinalizado: true;
       estado: EstadoContrato;
       periodos_vencidos: DeudaVencidaPanel;
+      puntualidad: Puntualidad;
     };
 
 const RANGO_ESTADO_LISTA: Partial<Record<EstadoContrato, number>> = {
@@ -231,6 +245,12 @@ export class InquilinoPanelService {
     const hoy = hoyEnBogota();
     const periodos = this.periodosDe(contrato, hoy);
     const deuda = this.deudaVencida(contrato.id, periodos);
+    // B-87: cuántos períodos ya vencidos se pagaron a tiempo (solo cuentan los pagos aprobados).
+    const puntual = puntualidad(
+      periodos,
+      contrato.pagos.filter((pago) => pago.estado === EstadoPago.APROBADO),
+      hoy,
+    );
 
     // VENCIDO o TERMINADO (B-88): sigue siendo "finalizado", pero con lo que quedó debiendo, para
     // poder pagarlo (B-38). La fecha de terminación efectiva ya la respeta `periodosDe`.
@@ -239,6 +259,7 @@ export class InquilinoPanelService {
         contratoFinalizado: true,
         estado: contrato.estado,
         periodos_vencidos: deuda,
+        puntualidad: puntual,
       };
     }
 
@@ -255,6 +276,7 @@ export class InquilinoPanelService {
         ? this.periodoDelPanel(contrato.id, proximo)
         : null,
       periodos_vencidos: deuda,
+      puntualidad: puntual,
     };
   }
 
@@ -583,15 +605,4 @@ export class InquilinoPanelService {
 }
 
 /** Lo que `calcularEstadoCuenta` necesita de un contrato del portal. */
-type ContratoConCuenta = Pick<
-  Prisma.ContratoGetPayload<{ select: typeof SELECT_CONTRATO_PORTAL }>,
-  | 'estado'
-  | 'fecha_inicio'
-  | 'fecha_fin'
-  | 'dia_pago'
-  | 'canon_centavos'
-  | 'terminacionAnticipadaConfirmadaEn'
-  | 'terminacion_fecha_efectiva'
-  | 'incrementos_ipc'
-  | 'pagos'
->;
+type ContratoConCuenta = ContratoParaCuenta;

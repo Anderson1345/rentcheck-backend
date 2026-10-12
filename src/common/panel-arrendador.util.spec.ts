@@ -340,11 +340,11 @@ describe('mora', () => {
       entradas({ contratos: [cerrado, terminado], unidades_total: 2 }),
       HOY,
     );
-    // cerrado: junio, julio, agosto y el último período, recortado a la fecha de fin (clave de
-    // septiembre); terminado: junio, julio y el recortado a la fecha efectiva (clave de agosto).
-    expect(panel.mora.periodos).toBe(7);
+    // cerrado: junio, julio y agosto; terminado: junio y julio (el día de pago de agosto es posterior a
+    // la fecha efectiva). B-92: ya no hay un último período extra recortado a la fecha de fin.
+    expect(panel.mora.periodos).toBe(5);
     expect(panel.mora.contratos).toBe(2);
-    expect(panel.mora.total_centavos).toBe(7 * MILLON);
+    expect(panel.mora.total_centavos).toBe(5 * MILLON);
     // Sin períodos en octubre: no entran al recaudo del mes.
     expect(panel.recaudo.contratos).toBe(0);
   });

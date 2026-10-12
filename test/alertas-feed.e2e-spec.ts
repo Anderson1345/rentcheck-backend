@@ -872,13 +872,15 @@ describe('Alertas: modelo con destinatario y feed por cursor (e2e)', () => {
       );
       const esquemas = Object.keys(documento.components.schemas).length;
       // Nuevas: 7 rutas con 7 operaciones y 7 esquemas (los 5 DTO y los enums TipoAlerta y TipoRecursoAlerta).
-      expect(rutas).toHaveLength(74 + 7);
-      expect(operaciones).toBe(86 + 7);
+      // P1-B2 agregó 2 rutas GET (vista previa de incremento y de prórroga) con 2 operaciones.
+      expect(rutas).toHaveLength(74 + 7 + 2);
+      expect(operaciones).toBe(86 + 7 + 2);
       // B0.7-B agregó 10 esquemas del Panel (9 DTO y el enum EstadoOcupacionUnidad), sin rutas nuevas.
       // B0.7-C documentó GET /contratos: 4 DTO y los enums EstadoPagoContrato y RolSolicitante.
       // P1-B1 documentó GET /inquilino/contratos/:id: 8 DTO y los enums TipoDocumentoContrato y Momento,
       // sin rutas nuevas.
-      expect(esquemas).toBe(60 + 7 + 10 + 6 + 10);
+      // P1-B2 documentó las dos vistas previas: 2 DTO de respuesta (los de consulta no son esquemas).
+      expect(esquemas).toBe(60 + 7 + 10 + 6 + 10 + 2);
     });
   });
 });

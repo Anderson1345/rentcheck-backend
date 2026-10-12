@@ -6,6 +6,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   Req,
   UseGuards,
 } from '@nestjs/common';
@@ -45,6 +46,12 @@ import { CorregirInquilinoContratoDto } from './dto/corregir-inquilino-contrato.
 import { CrearContratoDto } from './dto/crear-contrato.dto';
 import { ProrrogarContratoDto } from './dto/prorrogar-contrato.dto';
 import { SolicitarTerminacionAnticipadaDto } from './dto/solicitar-terminacion-anticipada.dto';
+import {
+  VistaPreviaIncrementoDto,
+  VistaPreviaIncrementoQueryDto,
+  VistaPreviaProrrogaDto,
+  VistaPreviaProrrogaQueryDto,
+} from './dto/vista-previa.dto';
 
 @ApiTags('Contratos')
 @Controller('contratos')
@@ -172,6 +179,58 @@ export class ContratoController {
   ) {
     validarCamposDeCorreccion(peticion.body, CAMPOS_CORREGIR_INQUILINO);
     return this.correccionService.corregirInquilino(id, arrendadorId, dto);
+  }
+
+  @Get(':id/incremento/vista-previa')
+  @ApiOperation({
+    summary: 'Vista previa del incremento anual (solo lectura)',
+    description:
+      'Cómo quedaría el canon si el incremento se aplicara hoy: canon actual y nuevo, porcentaje y fecha efectiva (hoy en Bogotá). Mismas reglas, mismos errores y mismos códigos que POST /contratos/:id/aplicar-incremento; no escribe nada (ni contrato, ni documento, ni otrosí, ni alerta).',
+  })
+  @ApiOkResponse({ type: VistaPreviaIncrementoDto })
+  @ApiBadRequestResponse({
+    description:
+      'PORCENTAJE_SUPERIOR_AL_IPC (vivienda) o parámetro inválido (VALIDACION).',
+  })
+  @ApiNotFoundResponse({
+    description: 'Contrato no encontrado o no pertenece al arrendador.',
+  })
+  @ApiConflictResponse({
+    description:
+      'CONTRATO_NO_ACTIVO, INCREMENTO_ANTES_DE_12_MESES o IPC_NO_CONFIGURADO.',
+  })
+  vistaPreviaIncremento(
+    @Param('id', ParseIdPipe) id: string,
+    @Query() consulta: VistaPreviaIncrementoQueryDto,
+    @ArrendadorActual() arrendadorId: string,
+  ) {
+    return this.contratoService.vistaPreviaIncremento(
+      id,
+      arrendadorId,
+      consulta,
+    );
+  }
+
+  @Get(':id/prorroga/vista-previa')
+  @ApiOperation({
+    summary: 'Vista previa de la prórroga (solo lectura)',
+    description:
+      'La nueva fecha de fin si el contrato se prorrogara hoy (por defecto, por el término inicial). Mismas reglas, mismos errores y mismos códigos que POST /contratos/:id/prorrogar; no escribe nada (ni contrato, ni prórroga, ni documento, ni otrosí, ni alerta).',
+  })
+  @ApiOkResponse({ type: VistaPreviaProrrogaDto })
+  @ApiBadRequestResponse({ description: 'Parámetro inválido (VALIDACION).' })
+  @ApiNotFoundResponse({
+    description: 'Contrato no encontrado o no pertenece al arrendador.',
+  })
+  @ApiConflictResponse({
+    description: 'CONTRATO_NO_ACTIVO o PRORROGA_FUERA_DE_VENTANA.',
+  })
+  vistaPreviaProrroga(
+    @Param('id', ParseIdPipe) id: string,
+    @Query() consulta: VistaPreviaProrrogaQueryDto,
+    @ArrendadorActual() arrendadorId: string,
+  ) {
+    return this.contratoService.vistaPreviaProrroga(id, arrendadorId, consulta);
   }
 
   @Post(':id/aplicar-incremento')

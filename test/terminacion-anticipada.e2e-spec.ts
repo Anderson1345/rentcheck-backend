@@ -48,6 +48,34 @@ const SOLICITUD_INVALIDA: number = HttpStatus.BAD_REQUEST;
 
 const iso = (fecha: Date): string => fecha.toISOString().slice(0, 10);
 
+/**
+ * Días de pago (el día `dia` de cada mes) que caen entre `inicio` y `fin`, ambos inclusive. B-92
+ * (Contexto 5.15): cada día de pago dentro del contrato es un período; uno posterior a la fecha de fin
+ * (o a la fecha efectiva) ya no genera período. Se cuenta aparte del servidor para que la prueba no
+ * dependa del día del mes en que se corra.
+ */
+function diasDePagoEntre(inicio: Date, fin: Date, dia: number): number {
+  let cuenta = 0;
+  for (
+    let mes = new Date(
+      Date.UTC(inicio.getUTCFullYear(), inicio.getUTCMonth(), 1),
+    );
+    mes.getTime() <= fin.getTime();
+    mes = new Date(Date.UTC(mes.getUTCFullYear(), mes.getUTCMonth() + 1, 1))
+  ) {
+    const diaDePago = new Date(
+      Date.UTC(mes.getUTCFullYear(), mes.getUTCMonth(), dia),
+    );
+    if (
+      diaDePago.getTime() >= inicio.getTime() &&
+      diaDePago.getTime() <= fin.getTime()
+    ) {
+      cuenta += 1;
+    }
+  }
+  return cuenta;
+}
+
 describe('Terminación anticipada por mutuo acuerdo (e2e)', () => {
   let app: INestApplication<App>;
   let prisma: PrismaService;
@@ -198,9 +226,14 @@ describe('Terminación anticipada por mutuo acuerdo (e2e)', () => {
     const periodos = (respuesta.body as { periodos: PeriodoRespuesta[] })
       .periodos;
 
-    // Inicio hace 6 meses y tope hace 3: los períodos que empiezan hasta el
-    // tope son 4 (sin tope serían 7).
-    expect(periodos).toHaveLength(4);
+    // Inicio hace 6 meses y tope hace 3: un período por cada día de pago (el 5) hasta el tope. B-92: ya
+    // no hay un período extra recortado al tope (antes eran siempre 4; sin tope serían 7).
+    const tope = sumarMesesUTC(hoy, -3);
+    expect(periodos).toHaveLength(
+      diasDePagoEntre(sumarMesesUTC(hoy, -6), tope, 5),
+    );
+    expect(periodos.length).toBeGreaterThanOrEqual(3);
+    expect(periodos.length).toBeLessThanOrEqual(4);
   }, 30000);
 
   it('un contrato terminado con fecha efectiva pasada no tiene períodos posteriores a ella', async () => {
@@ -228,7 +261,12 @@ describe('Terminación anticipada por mutuo acuerdo (e2e)', () => {
     const periodos = (respuesta.body as { periodos: PeriodoRespuesta[] })
       .periodos;
 
-    expect(periodos).toHaveLength(4);
+    // B-92: un período por cada día de pago hasta la fecha efectiva (antes eran siempre 4).
+    expect(periodos).toHaveLength(
+      diasDePagoEntre(sumarMesesUTC(hoy, -6), efectiva, 5),
+    );
+    expect(periodos.length).toBeGreaterThanOrEqual(3);
+    expect(periodos.length).toBeLessThanOrEqual(4);
   }, 30000);
 
   // ------------------------------------------------------------------

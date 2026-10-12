@@ -12,23 +12,16 @@ import {
   Prisma,
   RolSolicitante,
   TipoAlerta,
-  TipoPlantillaContrato,
   TipoProrroga,
 } from '@prisma/client';
 import { alertarAlInquilinoDelContrato } from '../alerta/crear-alerta';
 import { fechaDeAlerta } from '../alerta/textos-alerta';
 import { AlmacenamientoService } from '../almacenamiento/almacenamiento.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { calcularCanonNuevo } from '../common/canon-incremento.util';
 import {
   calcularEstadoCuenta,
   construirRespuestaEstadoCuenta,
 } from '../common/estado-cuenta.util';
-import { sumarDiasUTC } from '../common/fechas-contrato.util';
-import {
-  anioIpcParaIncremento,
-  incrementoDisponibleDesde,
-} from '../common/incremento-disponible.util';
 import { conFotoDeUnidadAnidada } from '../common/foto-perfil';
 import { resumenAvisoNoRenovacion } from '../common/aviso-no-renovacion.util';
 import { hoyEnBogota } from '../common/hoy-bogota.util';
@@ -42,7 +35,13 @@ import {
   generarCodigoAcceso,
 } from '../common/utils/codigo-acceso';
 import { normalizarYValidarDatosInquilino } from '../common/utils/normalizar-cedula';
-import { aplicarProrroga, mesesDelTerminoInicial } from './aplicar-prorroga';
+import { aplicarProrroga } from './aplicar-prorroga';
+import {
+  evaluarIncremento,
+  evaluarProrroga,
+  SELECT_CONTRATO_PARA_INCREMENTO,
+  SELECT_CONTRATO_PARA_PRORROGA,
+} from './reglas-incremento-prorroga';
 import { formatearCentavosAPesos } from './plantillas-contrato';
 import {
   fechaFinParaEstadoCuenta,
@@ -52,6 +51,12 @@ import { recalcularEstadoPagoContrato } from '../common/recalcular-estado-pago';
 import { AplicarIncrementoDto } from './dto/aplicar-incremento.dto';
 import { CrearContratoDto } from './dto/crear-contrato.dto';
 import { ProrrogarContratoDto } from './dto/prorrogar-contrato.dto';
+import {
+  VistaPreviaIncrementoDto,
+  VistaPreviaIncrementoQueryDto,
+  VistaPreviaProrrogaDto,
+  VistaPreviaProrrogaQueryDto,
+} from './dto/vista-previa.dto';
 import { DocumentoContratoService } from './documento-contrato.service';
 import {
   bloquearUnidad,
@@ -247,75 +252,21 @@ export class ContratoService {
     const resultado = await this.prisma.$transaction(async (tx) => {
       const contrato = await tx.contrato.findFirst({
         where: { id, unidad: { inmueble: { arrendador_id: arrendadorId } } },
-        select: {
-          id: true,
-          estado: true,
-          tipo_plantilla: true,
-          canon_centavos: true,
-          fecha_inicio: true,
-          incrementos_ipc: {
-            select: { fecha_aplicacion: true },
-            orderBy: { fecha_aplicacion: 'desc' },
-            take: 1,
-          },
-        },
+        select: SELECT_CONTRATO_PARA_INCREMENTO,
       });
 
       if (!contrato) {
         throw new NotFoundException('Contrato no encontrado.');
       }
-      if (contrato.estado !== EstadoContrato.ACTIVO) {
-        throw new ConflictException({
-          codigo: 'CONTRATO_NO_ACTIVO',
-          mensaje: 'El contrato no está activo.',
-        });
-      }
 
-      const puedeDesde = incrementoDisponibleDesde(
-        contrato.fecha_inicio,
-        contrato.incrementos_ipc[0]?.fecha_aplicacion ?? null,
-      );
-      if (hoy.getTime() < puedeDesde.getTime()) {
-        throw new ConflictException({
-          codigo: 'INCREMENTO_ANTES_DE_12_MESES',
-          mensaje:
-            'Solo se puede aplicar un incremento cuando pasaron 12 meses desde el último incremento o desde el inicio del contrato.',
-          detalles: {
-            puede_aplicarse_desde: puedeDesde.toISOString().slice(0, 10),
-          },
-        });
-      }
-
-      const anioIpc = anioIpcParaIncremento(hoy);
-      const ipc = await tx.configuracionIpc.findUnique({
-        where: { anio: anioIpc },
-      });
-      if (!ipc) {
-        throw new ConflictException({
-          codigo: 'IPC_NO_CONFIGURADO',
-          mensaje: `No hay un IPC configurado para el año ${anioIpc}.`,
-          detalles: { anio: anioIpc },
-        });
-      }
-
-      const ipcPorcentaje = ipc.porcentaje.toNumber();
-      const porcentaje = dto.porcentaje ?? ipcPorcentaje;
-      if (
-        contrato.tipo_plantilla ===
-          TipoPlantillaContrato.VIVIENDA_URBANA_LEY_820 &&
-        porcentaje > ipcPorcentaje
-      ) {
-        throw new BadRequestException({
-          codigo: 'PORCENTAJE_SUPERIOR_AL_IPC',
-          mensaje:
-            'En vivienda urbana el incremento no puede superar el IPC del año calendario anterior (Ley 820 de 2003, art. 20).',
-          detalles: { ipc_referencia_porcentaje: ipcPorcentaje },
-        });
-      }
-
-      const canonNuevo = calcularCanonNuevo(
-        contrato.canon_centavos,
+      // Las reglas y el cálculo son los mismos de la vista previa (reglas-incremento-prorroga.ts).
+      const {
+        canon_nuevo_centavos: canonNuevo,
         porcentaje,
+        anio_ipc: anioIpc,
+        ipc,
+      } = await evaluarIncremento(contrato, hoy, dto.porcentaje, (anio) =>
+        tx.configuracionIpc.findUnique({ where: { anio } }),
       );
 
       const resultado = await tx.contrato.updateMany({
@@ -369,6 +320,58 @@ export class ContratoService {
   }
 
   /**
+   * Vista previa de un incremento (B-90): cómo quedaría el canon si se aplicara hoy, con las MISMAS
+   * reglas y errores que `aplicarIncremento` (`evaluarIncremento`). Solo lee: sin transacción de
+   * escritura, sin otrosí, sin alerta.
+   */
+  async vistaPreviaIncremento(
+    id: string,
+    arrendadorId: string,
+    dto: VistaPreviaIncrementoQueryDto,
+  ): Promise<VistaPreviaIncrementoDto> {
+    const hoy = hoyEnBogota();
+    const contrato = await this.prisma.contrato.findFirst({
+      where: { id, unidad: { inmueble: { arrendador_id: arrendadorId } } },
+      select: SELECT_CONTRATO_PARA_INCREMENTO,
+    });
+    if (!contrato) {
+      throw new NotFoundException('Contrato no encontrado.');
+    }
+    const evaluacion = await evaluarIncremento(
+      contrato,
+      hoy,
+      dto.porcentaje,
+      (anio) => this.prisma.configuracionIpc.findUnique({ where: { anio } }),
+    );
+    return {
+      canon_actual_centavos: evaluacion.canon_actual_centavos,
+      canon_nuevo_centavos: evaluacion.canon_nuevo_centavos,
+      porcentaje: evaluacion.porcentaje,
+      fecha_efectiva: evaluacion.fecha_efectiva,
+    };
+  }
+
+  /**
+   * Vista previa de una prórroga manual (B-90): la nueva fecha de fin, con las MISMAS reglas y errores
+   * que `prorrogar` (`evaluarProrroga`). Solo lee.
+   */
+  async vistaPreviaProrroga(
+    id: string,
+    arrendadorId: string,
+    dto: VistaPreviaProrrogaQueryDto,
+  ): Promise<VistaPreviaProrrogaDto> {
+    const hoy = hoyEnBogota();
+    const contrato = await this.prisma.contrato.findFirst({
+      where: { id, unidad: { inmueble: { arrendador_id: arrendadorId } } },
+      select: SELECT_CONTRATO_PARA_PRORROGA,
+    });
+    if (!contrato) {
+      throw new NotFoundException('Contrato no encontrado.');
+    }
+    return evaluarProrroga(contrato, hoy, dto.meses);
+  }
+
+  /**
    * Prórroga manual (Ley 820, art. 6): solo dentro de los 90 días previos al
    * vencimiento. Alarga `fecha_fin` y no cambia el canon. Una vez confirmada,
    * genera el otrosí de prórroga (si falla, la prórroga queda aplicada y el
@@ -380,54 +383,15 @@ export class ContratoService {
     const resultado = await this.prisma.$transaction(async (tx) => {
       const contrato = await tx.contrato.findFirst({
         where: { id, unidad: { inmueble: { arrendador_id: arrendadorId } } },
-        select: {
-          id: true,
-          estado: true,
-          fecha_inicio: true,
-          fecha_fin: true,
-          prorrogas: {
-            select: { fecha_fin_anterior: true },
-            orderBy: [{ fecha_aplicacion: 'asc' }, { creado_en: 'asc' }],
-            take: 1,
-          },
-        },
+        select: SELECT_CONTRATO_PARA_PRORROGA,
       });
 
       if (!contrato) {
         throw new NotFoundException('Contrato no encontrado.');
       }
-      if (contrato.estado !== EstadoContrato.ACTIVO) {
-        throw new ConflictException({
-          codigo: 'CONTRATO_NO_ACTIVO',
-          mensaje: 'El contrato no está activo.',
-        });
-      }
 
-      const ventanaDesde = sumarDiasUTC(contrato.fecha_fin, -90);
-      if (
-        hoy.getTime() < ventanaDesde.getTime() ||
-        hoy.getTime() > contrato.fecha_fin.getTime()
-      ) {
-        throw new ConflictException({
-          codigo: 'PRORROGA_FUERA_DE_VENTANA',
-          mensaje:
-            'La prórroga solo se puede hacer dentro de los 90 días previos al vencimiento del contrato.',
-          detalles: {
-            puede_prorrogarse_desde: ventanaDesde.toISOString().slice(0, 10),
-            puede_prorrogarse_hasta: contrato.fecha_fin
-              .toISOString()
-              .slice(0, 10),
-          },
-        });
-      }
-
-      const meses =
-        dto.meses ??
-        mesesDelTerminoInicial(
-          contrato.fecha_inicio,
-          contrato.fecha_fin,
-          contrato.prorrogas[0]?.fecha_fin_anterior ?? null,
-        );
+      // Las reglas y el cálculo son los mismos de la vista previa (reglas-incremento-prorroga.ts).
+      const { meses } = evaluarProrroga(contrato, hoy, dto.meses);
 
       // Escritura condicional, fila Prorroga y recálculo de estado_pago (B-50)
       // en la misma transacción, antes de leer el contrato para la respuesta.
