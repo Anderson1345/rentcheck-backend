@@ -1,8 +1,10 @@
 # RentCheck — Contexto de producto para la aplicación móvil
 
-> **Versión del documento:** 2.19 — 12 de octubre de 2026. Es la especificación de producto vigente y la **fuente de verdad** de las reglas de negocio.
+> **Versión del documento:** 2.20 — 12 de octubre de 2026. Es la especificación de producto vigente y la **fuente de verdad** de las reglas de negocio.
 > **Propósito:** describir, en lenguaje de negocio, la lógica, los datos, las reglas, los estados, los permisos y los requisitos de seguridad y cumplimiento de RentCheck, para que un equipo (personas o una IA) pueda construir la **aplicación móvil nativa** sin ambigüedades.
 > **Fuera de alcance:** diseño visual y elección de tecnologías concretas (eso está en `RentCheck_Plan_Tecnico_App_Movil.md`).
+
+**Cambios de la versión 2.20 frente a la 2.19** (entrega N1-B1, recibos y verificación pública): (1) nuevas reglas 35 y 36: todo pago aprobado tiene un **recibo** (uno por pago, con número consecutivo por arrendador, huella y código QR) y existe una **página pública de verificación**; (2) "Mis Documentos" del inquilino incluye los recibos (la descarga en la app llega con N1-A).
 
 **Cambios de la versión 2.19 frente a la 2.18** (entrega P1-B2, B-87, B-90, B-92): (1) 5.15 se precisa: un día de pago posterior a la fecha de fin no genera período (un contrato de 12 meses tiene 12 períodos, no 13); el período cuya fecha límite cae en la fecha de fin sí se genera; un contrato más corto que su primer día de pago conserva un único período que vence en su fecha de fin; (2) el panel del inquilino muestra la **puntualidad** "N de M a tiempo" (definición debajo de la tabla de la sección 10); (3) el arrendador puede ver una **vista previa** del incremento o de la prórroga (mismo cálculo y mismos errores que al aplicarlos, sin guardar nada).
 
@@ -388,6 +390,8 @@ Destinatario (Arrendador o Inquilino), tipo (sección 11), mensaje, recurso rela
 32. Ningún PDF de contrato se sobrescribe: los cambios generan un nuevo documento versionado.
 33. Los datos del inquilino que escribe el Arrendador viven en el Contrato; nunca modifican el perfil global de la persona.
 34. Con un proveedor de correo configurado, una cuenta no inicia sesión hasta verificar su correo con un código de 6 dígitos (vigencia de 10 minutos, 5 intentos por código, 60 segundos entre reenvíos, máximo 5 envíos por hora por correo); el código nunca se guarda en claro ni se registra en logs. Sin proveedor configurado no se exige verificación. Las respuestas del reenvío no revelan si un correo existe.
+35. Todo pago **aprobado** tiene un **recibo en PDF**: uno solo por pago, con número consecutivo propio de cada arrendador (formato `R-000123`, nunca se reutiliza), huella SHA-256 del archivo y un código QR que lleva a la página de verificación. Se genera al aprobar el pago; si por una falla no se generó, se crea en la primera consulta y vuelve siempre el mismo. El recibo es una **constancia generada por RentCheck: no es factura electrónica ni documento equivalente** (lo dice el propio PDF). Lo ven el Arrendador del contrato y el Inquilino del contrato; un recibo ajeno responde como inexistente (404).
+36. La **página pública de verificación** (sin iniciar sesión) confirma si un código corresponde a un recibo emitido por RentCheck y muestra solo: "Auténtico" o "Anulado", el número, la fecha del pago, el monto, el período y la huella. **Nunca** muestra nombres, cédulas, direcciones ni datos del inmueble. Un código inexistente o mal formado responde igual que cualquier otro desconocido (404 uniforme), y la página tiene límite de consultas por dirección.
 
 ---
 
@@ -529,7 +533,7 @@ Pendiente de liquidar → Liquidado.
 | **Mi Contrato** | Condiciones, historial de IPC, documentos (original y otrosíes), fotos de entrega y devolución. Siempre disponible. |
 | **Mis Pagos** | Datos de recaudo y llave Bre-B (con contrato Activo o cerrado con deuda vencida), referencia de pago de cada período, lista de períodos con su estado, reportar pago, historial de comprobantes. |
 | **Mis solicitudes** | Crear (solo con contrato Activo) y consultar. |
-| **Mis Documentos** | Contrato y otrosíes, comprobantes aprobados. |
+| **Mis Documentos** | Contrato y otrosíes, comprobantes aprobados y recibos de los pagos aprobados (con verificación pública). |
 | **Terminación / no renovación** | Solicitar, confirmar la solicitud del Arrendador, cancelar la propia. |
 | **Liquidación de depósito** | Consulta, cuando exista. |
 
