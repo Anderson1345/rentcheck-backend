@@ -1,6 +1,6 @@
 # RentCheck — Hoja de ruta hacia la versión de demostración
 
-> **Versión 1.1 — 8 de octubre de 2026.** Estado: **propuesta**; D-21 decidida (sí: APK ya; A1 cerrada en código el 08/10/2026). Las demás decisiones de la sección 8 las toma Jesús.
+> **Versión 1.2 — 11 de octubre de 2026.** Estado: **propuesta**; D-21 decidida y A1 cerrada (APK instalado y probado el 11/10/2026). 11/10/2026: **D-20 cambia** (la web se hace después de la Fase 4, cuando las funciones de la app móvil estén establecidas, para no mantener dos clientes a la vez) y **D-17 se restringe** (la IA debe ser 100 % gratuita); P1-B se divide en P1-B1 y P1-B2. Las demás decisiones de la sección 8 se toman como recomendadas salvo que Jesús diga otra cosa.
 > Ordena todo lo que falta en un solo camino: lo pendiente del plan de rediseño (`RentCheck_Plan_Rediseno_UX.md` §4, pasos 7 a 11), las ideas de `RentCheck — Funciones que hacen la diferencia.md` y la versión web.
 > Cuando se apruebe, **reemplaza** el orden de esos dos documentos. Las reglas de negocio siguen en el documento 1 (Contexto), los B-xx en el documento 2 (Plan Técnico) y el estado de cada entrega en el documento 3 (instrucciones).
 
@@ -11,7 +11,7 @@
 - **Meta inmediata:** un **APK instalable** para mostrar en el SENA. Se puede tener **ya**, con lo que existe hoy, sin esperar nada más (Fase 0). Cada fase siguiente termina con un APK nuevo.
 - **La competencia ya hace lo básico**, y algo más de lo que decía el documento de funciones: hay quien ya da recibos y paz y salvo (Alquilando) y quien ya registra gastos e impuestos por inmueble y emite factura DIAN (MisPropiedades, desde USD 10 al mes). Esas funciones son **paridad**: hay que tenerlas, pero no hacen que alguien elija RentCheck.
 - **Lo que sí diferencia a RentCheck** (sección 3.3): app nativa para los **dos** roles y gratis con una unidad; las reglas de la Ley 820 **aplicadas por el sistema** (ya construido, falta mostrarlo); el **historial de buen pagador** que es del inquilino; el **lector de comprobantes con IA** con detección de duplicados; y el cobro amable por WhatsApp.
-- **Orden propuesto:** Fase 0 APK → Fase 1 pagos verificables → Fase 2 diferenciales (versión de demostración completa) → Fase 3 web → Fase 4 lo que necesita development build (push, Google) y pasarela → Fase 5 antes de usuarios reales.
+- **Orden propuesto (actualizado 11/10/2026):** Fase 0 APK ✅ → Fase 1 pagos verificables (P1-B1, P1-B2, P1-A1, P1-A2) → Fase 2 diferenciales (versión de demostración completa) → Fase 4 lo que necesita development build (push, Google) y pasarela → Fase 3 web (cuando las funciones de la app estén establecidas) → Fase 5 antes de usuarios reales.
 - **Web:** recomendación de construirla **desde el mismo proyecto Expo** (React Native Web), con diseño adaptado a pantalla ancha. Una sola base de código, mismas reglas y mismo estilo.
 - **Costo de todo el camino hasta la demostración: $0.** Lo único que cuesta (Play Store, dominio, IA de pago, Wompi en producción) queda en la Fase 5.
 
@@ -214,10 +214,10 @@ Queda congelado (`web-v1-congelada`) como historia. No se reutiliza: usa la API 
 |---|---|---|---|
 | **D-15** | ¿Qué ideas entran y en qué orden? | A) Fase 2 = recibos con verificación (1), lector con IA (3) e historial (2); WhatsApp (4) en la Fase 1; gastos (6) y acta (5) en la Fase 4 · B) la primera ola original del documento de funciones (1, 2, 3, 6) · C) solo 1, 3 y 4 | **A**: la diferencia antes que la paridad |
 | **D-16** | ¿Cuál es la IA del proyecto? | Lector de comprobantes (3) · asistente del contrato (7) · las dos | **3**: se prueba fácil y ahorra trabajo visible |
-| **D-17** | ¿Dónde corre la IA? | Gemini gratuito con datos de prueba · lectura dentro del teléfono · Gemini de pago | **Gemini gratuito con comprobantes de prueba** y aviso de privacidad (en el plan gratuito Google puede usar los datos); se cambia antes de usuarios reales |
+| **D-17** | ¿Dónde corre la IA? | Gemini gratuito con datos de prueba · lectura dentro del teléfono · Gemini de pago | **Jesús no tiene presupuesto: la IA debe ser gratuita (11/10/2026).** Gemini gratuito con comprobantes de prueba (verificar límites y condiciones vigentes al diseñar N2) y aviso de privacidad (en el plan gratuito Google puede usar los datos); se cambia antes de usuarios reales |
 | **D-18** | ¿Planes de precio? | A) Gratis (1 unidad), Propietario y Portafolio, como propuesta · B) solo Gratis y Propietario · C) no mostrar precios | **A**, en la landing (W4), sin cobro real |
 | **D-19** | ¿Cómo se construye la web? | A) mismo proyecto Expo · B) proyecto aparte | **A** (sección 7) |
-| **D-20** | ¿La web va antes que push y Google? | A) Fase 3 web, luego Fase 4 · B) push y Google primero | **A**, salvo que el SENA pida push o Google |
+| **D-20** | ¿La web va antes que push y Google? | A) Fase 3 web, luego Fase 4 · B) push y Google primero | **Cambiada por Jesús (11/10/2026):** la web (Fase 3) se ejecuta después de la Fase 4, cuando las funciones de la app móvil estén establecidas; la web reutiliza todo lo de la app y no se mantienen dos clientes en paralelo |
 | **D-21** | ¿Generamos ya el APK (Fase 0)? | Sí · esperar al final | **DECIDIDA (08/10/2026): sí.** A1 cerrada en código; falta la compilación |
 
 **Falta un dato: la fecha de la sustentación** (y si el SENA exige web, IA o algo puntual). Con esa fecha se decide hasta dónde se llega antes: la Fase 0 sola sirve para un avance; las Fases 0 a 2 son la demostración completa; la Fase 3 suma la web.
