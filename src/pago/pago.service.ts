@@ -5,6 +5,7 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { firmarTolerante } from '../common/firma-tolerante';
 import {
   EstadoContrato,
@@ -40,6 +41,7 @@ import {
   tipoDeComprobante,
 } from '../common/comprobante-tipo.util';
 import { calcularHuellaPago } from '../common/huella-idempotencia.util';
+import { referenciaPago } from '../common/referencia-pago.util';
 import {
   IdempotenciaService,
   ParametrosClave,
@@ -99,6 +101,7 @@ export class PagoService {
     private readonly prisma: PrismaService,
     private readonly almacenamiento: AlmacenamientoService,
     private readonly idempotencia: IdempotenciaService,
+    private readonly config: ConfigService,
   ) {}
 
   async crear(
@@ -507,13 +510,19 @@ export class PagoService {
   }
 
   private async exponerUrlFirmada<
-    T extends { id: string; comprobante_ruta: string | null },
+    T extends {
+      id: string;
+      contrato_id: string;
+      periodo: Date;
+      comprobante_ruta: string | null;
+    },
   >(
     pago: T,
   ): Promise<
     Omit<T, 'comprobante_ruta'> & {
       comprobante_url: string | null;
       comprobante_tipo: 'IMAGEN' | 'PDF' | null;
+      referencia: string;
     }
   > {
     const { comprobante_ruta, ...sinRuta } = pago;
@@ -531,6 +540,12 @@ export class PagoService {
       : sinRuta;
     return {
       ...resto,
+      // P1-B1: la referencia del período que cubre el pago, la misma que ve el inquilino en su cuenta.
+      referencia: referenciaPago(
+        this.config.getOrThrow<string>('JWT_SECRET'),
+        pago.contrato_id,
+        pago.periodo,
+      ),
       comprobante_tipo: tipoDeComprobante(comprobante_ruta),
       comprobante_url: await firmarTolerante(
         this.almacenamiento,
@@ -594,6 +609,7 @@ export class PagoService {
   private responderTransicion<
     T extends {
       id: string;
+      contrato_id: string;
       periodo: Date;
       comprobante_ruta: string | null;
       contrato: CopiaInquilino;

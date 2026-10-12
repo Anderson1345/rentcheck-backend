@@ -1,4 +1,5 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { firmarTolerante } from '../common/firma-tolerante';
 import {
   EstadoContrato,
@@ -9,17 +10,19 @@ import {
 import { AlmacenamientoService } from '../almacenamiento/almacenamiento.service';
 import { contratoVinculadoDelInquilino } from '../common/contrato-vinculado-inquilino';
 import {
-  calcularEstadoCuenta,
+  periodosDeContrato,
+  recaudoVisible,
+  resumirDeuda,
+} from '../common/deuda-contrato.util';
+import {
   construirRespuestaEstadoCuenta,
   PeriodoEstadoCuenta,
 } from '../common/estado-cuenta.util';
 import { diasEntreUTC } from '../common/fechas-contrato.util';
 import { hoyEnBogota } from '../common/hoy-bogota.util';
+import { referenciaPago } from '../common/referencia-pago.util';
 import { resolverIdContratoDelInquilino } from '../common/resolver-contrato-inquilino';
-import {
-  fechaFinParaEstadoCuenta,
-  resumenTerminacion,
-} from '../common/terminacion.util';
+import { resumenTerminacion } from '../common/terminacion.util';
 import { resumenAvisoNoRenovacion } from '../common/aviso-no-renovacion.util';
 import { AvisoNoRenovacionService } from '../contrato/aviso-no-renovacion.service';
 import { DocumentoContratoService } from '../contrato/documento-contrato.service';
@@ -53,6 +56,15 @@ const SELECT_CONTRATO_PORTAL = {
   pagos: { select: { periodo: true, estado: true, monto_centavos: true } },
 } as const satisfies Prisma.ContratoSelect;
 
+/**
+ * Detalle del contrato (`GET /inquilino/contratos/:id`): lo del portal más el arrendador, solo con
+ * nombre, teléfono y llave Bre-B (select explícito: nunca correo, cédula, hash ni rutas).
+ */
+const SELECT_DETALLE_CONTRATO = {
+  ...SELECT_CONTRATO_PORTAL,
+  arrendador: { select: { nombre: true, telefono: true, llave_breb: true } },
+} as const satisfies Prisma.ContratoSelect;
+
 const SELECT_CONTRATO_LISTA = {
   id: true,
   estado: true,
@@ -77,6 +89,22 @@ const SELECT_CONTRATO_LISTA = {
 
 type EstadoPagoPortal = 'al_dia' | 'en_mora' | 'pendiente';
 
+/** Un período del panel, con la referencia de pago que el inquilino escribe en su transferencia. */
+export interface PeriodoPanel {
+  periodo: Date;
+  fecha_limite: Date;
+  monto_centavos: number;
+  estado: PeriodoEstadoCuenta['estado'];
+  referencia: string;
+}
+
+/** La deuda vencida del contrato (períodos VENCIDO o PARCIAL): cantidad, total y el detalle. */
+export interface DeudaVencidaPanel {
+  cantidad: number;
+  total_pendiente_centavos: number;
+  periodos: PeriodoPanel[];
+}
+
 export interface PanelContratoActivo {
   contrato_id: string;
   estado: EstadoContrato;
@@ -84,13 +112,8 @@ export interface PanelContratoActivo {
   dias_restantes: number;
   canon_vigente_centavos: number;
   estado_pago: EstadoPagoPortal;
-  proximo_periodo: {
-    periodo: Date;
-    fecha_limite: Date;
-    monto_centavos: number;
-    estado: PeriodoEstadoCuenta['estado'];
-  } | null;
-  periodos_vencidos: { cantidad: number; total_pendiente_centavos: number };
+  proximo_periodo: PeriodoPanel | null;
+  periodos_vencidos: DeudaVencidaPanel;
 }
 
 export type PanelContrato =
@@ -102,7 +125,11 @@ export type PanelContrato =
       fecha_inicio: Date;
       fecha_fin: Date;
     }
-  | { contratoFinalizado: true; estado: EstadoContrato };
+  | {
+      contratoFinalizado: true;
+      estado: EstadoContrato;
+      periodos_vencidos: DeudaVencidaPanel;
+    };
 
 const RANGO_ESTADO_LISTA: Partial<Record<EstadoContrato, number>> = {
   [EstadoContrato.ACTIVO]: 0,
@@ -120,6 +147,7 @@ export class InquilinoPanelService {
     private readonly aviso: AvisoNoRenovacionService,
     private readonly vinculacion: VinculacionContratoService,
     private readonly documentos: DocumentoContratoService,
+    private readonly config: ConfigService,
   ) {}
 
   // ------------------------------------------------------------------
@@ -200,15 +228,20 @@ export class InquilinoPanelService {
       };
     }
 
-    if (contrato.estado !== EstadoContrato.ACTIVO) {
-      return { contratoFinalizado: true, estado: contrato.estado };
-    }
-
     const hoy = hoyEnBogota();
     const periodos = this.periodosDe(contrato, hoy);
-    const enMora = periodos.filter(
-      (p) => p.estado === 'VENCIDO' || p.estado === 'PARCIAL',
-    );
+    const deuda = this.deudaVencida(contrato.id, periodos);
+
+    // VENCIDO o TERMINADO (B-88): sigue siendo "finalizado", pero con lo que quedó debiendo, para
+    // poder pagarlo (B-38). La fecha de terminación efectiva ya la respeta `periodosDe`.
+    if (contrato.estado !== EstadoContrato.ACTIVO) {
+      return {
+        contratoFinalizado: true,
+        estado: contrato.estado,
+        periodos_vencidos: deuda,
+      };
+    }
+
     const proximo = periodos.find((p) => p.estado !== 'PAGADO');
 
     return {
@@ -219,22 +252,9 @@ export class InquilinoPanelService {
       canon_vigente_centavos: contrato.canon_centavos,
       estado_pago: construirRespuestaEstadoCuenta(periodos).estadoPago,
       proximo_periodo: proximo
-        ? {
-            periodo: proximo.periodo,
-            fecha_limite: proximo.fecha_limite,
-            monto_centavos: proximo.canon_vigente_centavos,
-            estado: proximo.estado,
-          }
+        ? this.periodoDelPanel(contrato.id, proximo)
         : null,
-      periodos_vencidos: {
-        cantidad: enMora.length,
-        total_pendiente_centavos: enMora.reduce(
-          (suma, p) =>
-            suma +
-            Math.max(0, p.canon_vigente_centavos - p.monto_aprobado_centavos),
-          0,
-        ),
-      },
+      periodos_vencidos: deuda,
     };
   }
 
@@ -243,7 +263,11 @@ export class InquilinoPanelService {
       this.prisma,
       inquilinoId,
       contratoId,
-      SELECT_CONTRATO_PORTAL,
+      SELECT_DETALLE_CONTRATO,
+    );
+    const mostrarRecaudo = recaudoVisible(
+      contrato.estado,
+      this.cantidadVencidosDeCerrado(contrato),
     );
 
     const fotosEntrega = contrato.fotos_inventario.filter(
@@ -263,10 +287,14 @@ export class InquilinoPanelService {
       dia_pago: contrato.dia_pago,
       forma_pago: contrato.forma_pago,
       deposito_centavos: contrato.deposito_centavos,
-      datos_recaudo:
-        contrato.estado === EstadoContrato.ACTIVO
-          ? contrato.datos_recaudo
-          : null,
+      // Regla 11 (ampliada en P1-B1): con el contrato ACTIVO o, cerrado, mientras quede deuda vencida.
+      datos_recaudo: mostrarRecaudo ? contrato.datos_recaudo : null,
+      // Solo estos tres campos del arrendador: nunca su correo, cédula, hash ni rutas (B-89).
+      arrendador: {
+        nombre: contrato.arrendador.nombre,
+        telefono: contrato.arrendador.telefono,
+        llave_breb: mostrarRecaudo ? contrato.arrendador.llave_breb : null,
+      },
       fecha_inicio: contrato.fecha_inicio,
       fecha_fin: contrato.fecha_fin,
       // OBSOLETO: usar `documentos` (CONTRATO_ORIGINAL v1 + otrosíes).
@@ -305,6 +333,7 @@ export class InquilinoPanelService {
     );
     return construirRespuestaEstadoCuenta(
       this.periodosDe(contrato, hoyEnBogota()),
+      (periodo) => this.referencia(contrato.id, periodo),
     );
   }
 
@@ -485,23 +514,56 @@ export class InquilinoPanelService {
     contrato: ContratoConCuenta,
     hoy: Date,
   ): PeriodoEstadoCuenta[] {
-    return calcularEstadoCuenta(
-      {
-        fecha_inicio: contrato.fecha_inicio,
-        fecha_fin: fechaFinParaEstadoCuenta({
-          estado: contrato.estado,
-          fecha_fin: contrato.fecha_fin,
-          terminacionAnticipadaConfirmadaEn:
-            contrato.terminacionAnticipadaConfirmadaEn,
-          terminacion_fecha_efectiva: contrato.terminacion_fecha_efectiva,
-        }),
-        dia_pago: contrato.dia_pago,
-        canon_centavos: contrato.canon_centavos,
-      },
-      contrato.incrementos_ipc,
-      contrato.pagos,
-      hoy,
+    return periodosDeContrato(contrato, hoy);
+  }
+
+  /** Referencia de pago del período (P1-B1): determinista, con la clave derivada del secreto JWT. */
+  private referencia(contratoId: string, periodo: Date): string {
+    return referenciaPago(
+      this.config.getOrThrow<string>('JWT_SECRET'),
+      contratoId,
+      periodo,
     );
+  }
+
+  private periodoDelPanel(
+    contratoId: string,
+    periodo: PeriodoEstadoCuenta,
+  ): PeriodoPanel {
+    return {
+      periodo: periodo.periodo,
+      fecha_limite: periodo.fecha_limite,
+      monto_centavos: periodo.canon_vigente_centavos,
+      estado: periodo.estado,
+      referencia: this.referencia(contratoId, periodo.periodo),
+    };
+  }
+
+  /** Cantidad, total y detalle de los períodos VENCIDO o PARCIAL (la fórmula de siempre del panel). */
+  private deudaVencida(
+    contratoId: string,
+    periodos: PeriodoEstadoCuenta[],
+  ): DeudaVencidaPanel {
+    const deuda = resumirDeuda(periodos);
+    return {
+      cantidad: deuda.cantidad,
+      total_pendiente_centavos: deuda.total_pendiente_centavos,
+      periodos: deuda.vencidos.map((p) => this.periodoDelPanel(contratoId, p)),
+    };
+  }
+
+  /**
+   * Períodos vencidos de un contrato VENCIDO o TERMINADO (0 en cualquier otro estado, donde no se
+   * necesita): decide si el recaudo sigue visible.
+   */
+  private cantidadVencidosDeCerrado(contrato: ContratoConCuenta): number {
+    if (
+      contrato.estado !== EstadoContrato.VENCIDO &&
+      contrato.estado !== EstadoContrato.TERMINADO_ANTICIPADAMENTE
+    ) {
+      return 0;
+    }
+    return resumirDeuda(this.periodosDe(contrato, hoyEnBogota())).cantidad;
   }
 
   private async exponerUrlFirmada<

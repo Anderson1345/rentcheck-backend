@@ -876,7 +876,9 @@ describe('Alertas: modelo con destinatario y feed por cursor (e2e)', () => {
       expect(operaciones).toBe(86 + 7);
       // B0.7-B agregó 10 esquemas del Panel (9 DTO y el enum EstadoOcupacionUnidad), sin rutas nuevas.
       // B0.7-C documentó GET /contratos: 4 DTO y los enums EstadoPagoContrato y RolSolicitante.
-      expect(esquemas).toBe(60 + 7 + 10 + 6);
+      // P1-B1 documentó GET /inquilino/contratos/:id: 8 DTO y los enums TipoDocumentoContrato y Momento,
+      // sin rutas nuevas.
+      expect(esquemas).toBe(60 + 7 + 10 + 6 + 10);
     });
   });
 });

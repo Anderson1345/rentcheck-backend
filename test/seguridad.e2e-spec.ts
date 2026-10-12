@@ -289,9 +289,11 @@ describe('Seguridad (e2e)', () => {
     expect(typeof cuerpo.message).toBe('string');
   });
 
-  // i. B-32: datos_recaudo solo se muestra con contrato ACTIVO.
-  it('i. datos_recaudo sale en null cuando el contrato no está activo', async () => {
-    const { contrato } = await prepararContrato('i');
+  // i. B-32: datos_recaudo solo se muestra con contrato ACTIVO. P1-B1 amplía la regla 11: un contrato
+  // cerrado con períodos vencidos sin pagar TAMBIÉN lo muestra (ver recaudo-contrato-cerrado.e2e-spec.ts);
+  // aquí el contrato cerrado queda al día, sin deuda, y por eso sigue en null.
+  it('i. datos_recaudo sale en null cuando el contrato no está activo (y no debe nada)', async () => {
+    const { access_token, contrato } = await prepararContrato('i');
     const inquilinoToken = await autenticarInquilino(
       app,
       contrato.codigo_acceso?.codigo ?? '',
@@ -305,6 +307,36 @@ describe('Seguridad (e2e)', () => {
     const cuerpoActivo = activo.body as { datos_recaudo: unknown };
     expect(typeof cuerpoActivo.datos_recaudo).toBe('string');
     expect(cuerpoActivo.datos_recaudo).toBe('Bancolombia ahorros 123456789');
+
+    // Sin deuda: todos los períodos del contrato quedan pagados antes de cerrarlo.
+    const cuenta = await request(app.getHttpServer())
+      .get(`/contratos/${contrato.id}/estado-cuenta`)
+      .set('Authorization', `Bearer ${access_token}`)
+      .expect(HttpStatus.OK);
+    const { arrendador_id } = await prisma.contrato.findUniqueOrThrow({
+      where: { id: contrato.id },
+      select: { arrendador_id: true },
+    });
+    for (const p of (
+      cuenta.body as {
+        periodos: Array<{
+          periodo: string;
+          fechaLimite: string;
+          canonVigenteCentavos: number;
+        }>;
+      }
+    ).periodos) {
+      await prisma.pago.create({
+        data: {
+          arrendador_id,
+          contrato_id: contrato.id,
+          monto_centavos: p.canonVigenteCentavos,
+          fecha_reportada: new Date(p.fechaLimite),
+          periodo: new Date(p.periodo),
+          estado: 'APROBADO',
+        },
+      });
+    }
 
     await prisma.contrato.update({
       where: { id: contrato.id },

@@ -1,6 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { EstadoContrato, Prisma, TipoAlerta } from '@prisma/client';
 import { alertarAlArrendadorDelContrato } from '../alerta/crear-alerta';
+import {
+  periodosDeContrato,
+  recaudoVisible,
+  resumirDeuda,
+  SELECT_PARA_CUENTA,
+} from '../common/deuda-contrato.util';
+import { hoyEnBogota } from '../common/hoy-bogota.util';
 import { PrismaService } from '../prisma/prisma.service';
 import { errorCodigoNoValido } from './codigo-no-valido.exception';
 import { IntentosCodigoService } from './intentos-codigo.service';
@@ -128,14 +135,43 @@ export class VinculacionContratoService {
       const { unidad, datos_recaudo, inquilino_id, ...resto } = contrato;
       void inquilino_id;
       const { inmueble, ...datosUnidad } = unidad;
+      // Regla 11 (ampliada en P1-B1): los datos de recaudo con el contrato ACTIVO o, cerrado, mientras
+      // quede deuda vencida; la misma regla que el detalle del contrato.
+      const vencidos = await this.cantidadVencidosDeCerrado(
+        tx,
+        contrato.id,
+        contrato.estado,
+      );
       return {
         ...resto,
-        // Regla 11: los datos de recaudo solo con el contrato ACTIVO.
-        datos_recaudo:
-          contrato.estado === EstadoContrato.ACTIVO ? datos_recaudo : null,
+        datos_recaudo: recaudoVisible(contrato.estado, vencidos)
+          ? datos_recaudo
+          : null,
         unidad: datosUnidad,
         inmueble,
       };
     });
+  }
+
+  /**
+   * Períodos vencidos de un contrato VENCIDO o TERMINADO (0 en cualquier otro estado, donde no
+   * hace falta): decide si el recaudo sigue visible.
+   */
+  private async cantidadVencidosDeCerrado(
+    tx: Prisma.TransactionClient,
+    contratoId: string,
+    estado: EstadoContrato,
+  ): Promise<number> {
+    if (
+      estado !== EstadoContrato.VENCIDO &&
+      estado !== EstadoContrato.TERMINADO_ANTICIPADAMENTE
+    ) {
+      return 0;
+    }
+    const cuenta = await tx.contrato.findUniqueOrThrow({
+      where: { id: contratoId },
+      select: SELECT_PARA_CUENTA,
+    });
+    return resumirDeuda(periodosDeContrato(cuenta, hoyEnBogota())).cantidad;
   }
 }
