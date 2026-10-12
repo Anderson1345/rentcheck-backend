@@ -1,8 +1,10 @@
 # RentCheck — Contexto de producto para la aplicación móvil
 
-> **Versión del documento:** 2.17 — 3 de octubre de 2026. Es la especificación de producto vigente y la **fuente de verdad** de las reglas de negocio.
+> **Versión del documento:** 2.18 — 11 de octubre de 2026. Es la especificación de producto vigente y la **fuente de verdad** de las reglas de negocio.
 > **Propósito:** describir, en lenguaje de negocio, la lógica, los datos, las reglas, los estados, los permisos y los requisitos de seguridad y cumplimiento de RentCheck, para que un equipo (personas o una IA) pueda construir la **aplicación móvil nativa** sin ambigüedades.
 > **Fuera de alcance:** diseño visual y elección de tecnologías concretas (eso está en `RentCheck_Plan_Tecnico_App_Movil.md`).
+
+**Cambios de la versión 2.18 frente a la 2.17** (entrega P1-B1, B-84/B-88/B-89): la regla 11 se amplía (los datos de recaudo y la llave Bre-B también se muestran con un contrato cerrado mientras quede al menos un período vencido sin pagar, para poder pagarlo, B-38); el arrendador (nombre, teléfono y llave Bre-B) se ve en el contrato del inquilino; cada período lleva una referencia de pago `REF-XXXXX-XXXXX`; la llave Bre-B es un campo del perfil del arrendador (texto de 3 a 60 caracteres, sin espacios).
 
 **Cambios de la versión 2.17 frente a la 2.16** (entrega B0.7-B, B-82): definiciones operativas de los indicadores nuevos del Panel del arrendador (quién me debe, cómo va el año, por inmueble, ocupación por unidad, solicitudes abiertas) debajo de la tabla de la sección 9.
 
@@ -359,7 +361,7 @@ Destinatario (Arrendador o Inquilino), tipo (sección 11), mensaje, recurso rela
 8. Una Unidad nunca tiene más de un Contrato Activo al mismo tiempo.
 9. No se puede confirmar un Contrato si el Arrendador no tiene cédula registrada.
 10. El canon base de la Unidad es solo una referencia; el canon vigente vive en el Contrato.
-11. Los datos de recaudo solo se muestran al inquilino con un contrato Activo en esa Unidad.
+11. Los datos de recaudo y la llave Bre-B del arrendador se muestran al inquilino con un contrato Activo o, ya cerrado (Finalizado o terminado anticipadamente), mientras le quede al menos un período vencido sin pagar. Con un contrato Programado o Cancelado no se muestran.
 12. El Inquilino reporta el pago de un período; el Arrendador lo aprueba o lo rechaza. El estado de pago del contrato **se recalcula** a partir de todos los períodos, nunca se fija directamente.
 13. Si el Inquilino reporta un nuevo comprobante **para el mismo período** mientras hay uno Pendiente, el nuevo reemplaza al anterior, que queda como "Reemplazado" en el historial. Pagos de períodos distintos nunca se reemplazan entre sí.
 14. Aplicar un incremento de IPC cambia solo el canon (el canon nuevo rige para los períodos cuya fecha límite es igual o posterior a la fecha de aplicación; un período ya pagado por adelantado con el canon anterior queda debiendo la diferencia), requiere 12 meses desde el último incremento o desde el inicio, y en vivienda no puede superar el IPC del año calendario anterior. Genera un otrosí.
@@ -522,7 +524,7 @@ Pendiente de liquidar → Liquidado.
 | **Selector de contrato** | Aparece solo si tiene más de un contrato vinculado. Incluye la acción "Agregar contrato con código". |
 | **Mi Panel** | Del contrato elegido. Si está Activo: próximo período (monto y fecha límite), estado de pago, períodos vencidos, días restantes, alertas. Si no: aviso de contrato finalizado. |
 | **Mi Contrato** | Condiciones, historial de IPC, documentos (original y otrosíes), fotos de entrega y devolución. Siempre disponible. |
-| **Mis Pagos** | Datos de recaudo (solo con contrato Activo), lista de períodos con su estado, reportar pago, historial de comprobantes. |
+| **Mis Pagos** | Datos de recaudo y llave Bre-B (con contrato Activo o cerrado con deuda vencida), referencia de pago de cada período, lista de períodos con su estado, reportar pago, historial de comprobantes. |
 | **Mis solicitudes** | Crear (solo con contrato Activo) y consultar. |
 | **Mis Documentos** | Contrato y otrosíes, comprobantes aprobados. |
 | **Terminación / no renovación** | Solicitar, confirmar la solicitud del Arrendador, cancelar la propia. |
