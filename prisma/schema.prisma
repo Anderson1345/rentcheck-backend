@@ -30,6 +30,7 @@ model Arrendador {
   pagos               Pago[]
   solicitudes_mantenimiento SolicitudMantenimiento[] 
   alertas             Alerta[]
+  documentos_emitidos DocumentoEmitido[]
 }
 
 
@@ -174,6 +175,7 @@ model Contrato {
   pagos                 Pago[]
   fotos_inventario      FotoInventario[]
   alertas               Alerta[]
+  documentos_emitidos   DocumentoEmitido[]
 }
 
 
@@ -318,8 +320,40 @@ model Pago {
   creado_en       DateTime    @default(now())
   actualizado_en  DateTime    @updatedAt
   alertas         Alerta[]
+  documento_emitido DocumentoEmitido?
 }
 
+
+/// Tipos de documento que RentCheck emite y numera por arrendador (N1-B1). El paz y salvo se implementa en N1-B2.
+enum TipoDocumentoEmitido {
+  RECIBO
+  PAZ_Y_SALVO
+}
+
+/// Recibo (o paz y salvo) emitido por RentCheck, con número consecutivo por (arrendador, tipo), huella SHA-256 del PDF
+/// y un código aleatorio para verificarlo en la página pública. Inmutable: nunca se borra; una anulación solo pone
+/// `anulado_en` (B-45). Un recibo por pago aprobado (`pago_id` único); el paz y salvo lleva `fecha_corte`.
+model DocumentoEmitido {
+  id                  String               @id @default(uuid()) @db.Uuid
+  arrendador_id       String               @db.Uuid
+  arrendador          Arrendador           @relation(fields: [arrendador_id], references: [id], onDelete: Restrict)
+  contrato_id         String               @db.Uuid
+  contrato            Contrato             @relation(fields: [contrato_id], references: [id], onDelete: Restrict)
+  tipo                TipoDocumentoEmitido
+  numero              Int
+  /// Aleatorio (100 bits); va en el QR. No se deriva del número ni del pago.
+  codigo_verificacion String
+  ruta                String
+  hash_sha256         String
+  emitido_en          DateTime             @default(now())
+  pago_id             String?              @unique @db.Uuid
+  pago                Pago?                @relation(fields: [pago_id], references: [id], onDelete: Restrict)
+  fecha_corte         DateTime?            @db.Date
+  anulado_en          DateTime?
+
+  @@unique([arrendador_id, tipo, numero])
+  @@unique([codigo_verificacion])
+}
 
 enum UrgenciaMantenimiento {
   BAJO

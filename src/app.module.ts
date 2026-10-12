@@ -13,6 +13,7 @@ import { InmuebleModule } from './inmueble/inmueble.module';
 import { InquilinoModule } from './inquilino/inquilino.module';
 import { ContratoModule } from './contrato/contrato.module';
 import { PagoModule } from './pago/pago.module';
+import { ReciboModule } from './recibo/recibo.module';
 import { FotoInventarioModule } from './foto-inventario/foto-inventario.module';
 import { SolicitudMantenimientoModule } from './solicitud-mantenimiento/solicitud-mantenimiento.module';
 import { InquilinoPanelModule } from './inquilino-panel/inquilino-panel.module';
@@ -31,6 +32,7 @@ import { AlmacenamientoModule } from './almacenamiento/almacenamiento.module';
     InquilinoModule,
     ContratoModule,
     PagoModule,
+    ReciboModule,
     FotoInventarioModule,
     SolicitudMantenimientoModule,
     InquilinoPanelModule,

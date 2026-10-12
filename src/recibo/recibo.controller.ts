@@ -1,0 +1,116 @@
+import { Controller, Get, Param, UseGuards } from '@nestjs/common';
+import {
+  ApiBearerAuth,
+  ApiConflictResponse,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
+import {
+  ArrendadorActual,
+  ArrendadorGuard,
+  InquilinoActual,
+  InquilinoGuard,
+  JwtAuthGuard,
+} from '../auth/auth.module';
+import { ParseIdPipe } from '../common/pipes/parse-id.pipe';
+import {
+  PagoConReciboDto,
+  ReciboRespuestaDto,
+} from './dto/recibo-respuesta.dto';
+import { ReciboService } from './recibo.service';
+
+const SIN_SESION = 'Falta el token, está vencido o no es del rol esperado.';
+
+/** Recibo de un pago aprobado, para el arrendador dueño del pago. */
+@ApiTags('Recibos')
+@Controller('pagos')
+@UseGuards(JwtAuthGuard, ArrendadorGuard)
+@ApiBearerAuth()
+export class ReciboController {
+  constructor(private readonly recibos: ReciboService) {}
+
+  @Get(':id/recibo')
+  @ApiOperation({
+    summary: 'Recibo en PDF de un pago aprobado (arrendador)',
+    description:
+      'Devuelve el recibo del pago con su número consecutivo (R-000123), la huella SHA-256 del PDF, la URL firmada y temporal para descargarlo y el enlace público de verificación (el del código QR). Si el pago está aprobado y todavía no tiene recibo (aprobado antes de los recibos, o la generación falló), se crea en este momento; pedirlo de nuevo devuelve el mismo.',
+  })
+  @ApiOkResponse({
+    type: ReciboRespuestaDto,
+    description: 'El recibo del pago.',
+  })
+  @ApiUnauthorizedResponse({ description: SIN_SESION })
+  @ApiNotFoundResponse({
+    description: 'El pago no existe o no pertenece al arrendador autenticado.',
+  })
+  @ApiConflictResponse({
+    description: 'PAGO_NO_APROBADO: solo los pagos aprobados tienen recibo.',
+  })
+  obtener(
+    @Param('id', ParseIdPipe) id: string,
+    @ArrendadorActual() arrendadorId: string,
+  ) {
+    return this.recibos.reciboDeArrendador(id, arrendadorId);
+  }
+}
+
+/** Recibos de los pagos aprobados de un contrato vinculado al inquilino. */
+@ApiTags('Recibos')
+@Controller('inquilino')
+@UseGuards(JwtAuthGuard, InquilinoGuard)
+@ApiBearerAuth()
+export class ReciboInquilinoController {
+  constructor(private readonly recibos: ReciboService) {}
+
+  @Get('contratos/:id/recibos')
+  @ApiOperation({
+    summary: 'Pagos aprobados de un contrato con su recibo (inquilino)',
+    description:
+      'Solo los pagos APROBADOS del contrato, del más reciente al más antiguo. `recibo` es null mientras no se haya emitido; se emite con GET /inquilino/contratos/:id/pagos/:pagoId/recibo.',
+  })
+  @ApiOkResponse({
+    type: PagoConReciboDto,
+    isArray: true,
+    description: 'Pagos aprobados y su recibo (o null).',
+  })
+  @ApiUnauthorizedResponse({ description: SIN_SESION })
+  @ApiNotFoundResponse({
+    description:
+      'El contrato no existe, es de otro inquilino, no está vinculado o está cancelado.',
+  })
+  listar(
+    @Param('id', ParseIdPipe) id: string,
+    @InquilinoActual() inquilinoId: string,
+  ) {
+    return this.recibos.recibosDelInquilino(inquilinoId, id);
+  }
+
+  @Get('contratos/:id/pagos/:pagoId/recibo')
+  @ApiOperation({
+    summary: 'Recibo en PDF de un pago aprobado (inquilino)',
+    description:
+      'Devuelve el recibo del pago (número, huella SHA-256, URL firmada y temporal, enlace de verificación). Si todavía no existe, lo crea; pedirlo de nuevo devuelve el mismo.',
+  })
+  @ApiOkResponse({
+    type: ReciboRespuestaDto,
+    description: 'El recibo del pago.',
+  })
+  @ApiUnauthorizedResponse({ description: SIN_SESION })
+  @ApiNotFoundResponse({
+    description:
+      'El contrato o el pago no existen, o no son del inquilino autenticado.',
+  })
+  @ApiConflictResponse({
+    description: 'PAGO_NO_APROBADO: solo los pagos aprobados tienen recibo.',
+  })
+  obtener(
+    @Param('id', ParseIdPipe) id: string,
+    @Param('pagoId', ParseIdPipe) pagoId: string,
+    @InquilinoActual() inquilinoId: string,
+  ) {
+    return this.recibos.reciboDelInquilino(inquilinoId, id, pagoId);
+  }
+}

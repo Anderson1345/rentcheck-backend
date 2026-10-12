@@ -1,0 +1,22 @@
+import { Module } from '@nestjs/common';
+import { AlmacenamientoModule } from '../almacenamiento/almacenamiento.module';
+import { AuthModule } from '../auth/auth.module';
+import { PrismaService } from '../prisma/prisma.service';
+import {
+  ReciboController,
+  ReciboInquilinoController,
+} from './recibo.controller';
+import { ReciboService } from './recibo.service';
+import { VerificacionController } from './verificacion.controller';
+
+@Module({
+  imports: [AuthModule, AlmacenamientoModule],
+  controllers: [
+    ReciboController,
+    ReciboInquilinoController,
+    VerificacionController,
+  ],
+  providers: [ReciboService, PrismaService],
+  exports: [ReciboService],
+})
+export class ReciboModule {}

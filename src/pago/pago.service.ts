@@ -47,6 +47,7 @@ import {
   ParametrosClave,
 } from '../idempotencia/idempotencia.service';
 import { CrearPagoDto } from './dto/crear-pago.dto';
+import { ReciboService } from '../recibo/recibo.service';
 import { PeriodoCuentaPago, periodoCuentaDelPago } from './periodo-cuenta.util';
 import {
   RechazarPagoDto,
@@ -102,6 +103,7 @@ export class PagoService {
     private readonly almacenamiento: AlmacenamientoService,
     private readonly idempotencia: IdempotenciaService,
     private readonly config: ConfigService,
+    private readonly recibos: ReciboService,
   ) {}
 
   async crear(
@@ -415,6 +417,9 @@ export class PagoService {
       arrendadorId,
       EstadoPago.APROBADO,
     );
+    // El recibo se emite DESPUÉS del commit (los archivos van fuera de transacciones) y sin propagar
+    // errores: la aprobación ya quedó firme; si la generación falla, se crea al pedir el recibo (N1-B1).
+    await this.recibos.generarSinPropagarErrores(id);
     return this.responderTransicion(transicion);
   }
 
