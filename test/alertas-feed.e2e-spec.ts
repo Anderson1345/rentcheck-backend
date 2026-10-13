@@ -864,7 +864,7 @@ describe('Alertas: modelo con destinatario y feed por cursor (e2e)', () => {
       );
     });
 
-    it('cuenta de rutas y esquemas (antes: 74 rutas, 86 operaciones, 60 esquemas; ahora 86, 98 y 98)', () => {
+    it('cuenta de rutas y esquemas (antes: 74 rutas, 86 operaciones, 60 esquemas; ahora 90, 103 y 99)', () => {
       const rutas = Object.keys(documento.paths);
       const operaciones = rutas.reduce(
         (n, ruta) => n + Object.keys(documento.paths[ruta]).length,
@@ -875,15 +875,18 @@ describe('Alertas: modelo con destinatario y feed por cursor (e2e)', () => {
       // P1-B2 agregó 2 rutas GET (vista previa de incremento y de prórroga) con 2 operaciones.
       // N1-B1 documentó 3 rutas GET de recibos (arrendador, lista del inquilino y recibo del inquilino);
       // la página pública /verificar/... está fuera de Swagger.
-      expect(rutas).toHaveLength(74 + 7 + 2 + 3);
-      expect(operaciones).toBe(86 + 7 + 2 + 3);
+      // N1-B2 documentó 4 rutas del paz y salvo (5 operaciones: emitir y listar del arrendador, descarga del
+      // arrendador, lista y descarga del inquilino).
+      expect(rutas).toHaveLength(74 + 7 + 2 + 3 + 4);
+      expect(operaciones).toBe(86 + 7 + 2 + 3 + 5);
       // B0.7-B agregó 10 esquemas del Panel (9 DTO y el enum EstadoOcupacionUnidad), sin rutas nuevas.
       // B0.7-C documentó GET /contratos: 4 DTO y los enums EstadoPagoContrato y RolSolicitante.
       // P1-B1 documentó GET /inquilino/contratos/:id: 8 DTO y los enums TipoDocumentoContrato y Momento,
       // sin rutas nuevas.
       // P1-B2 documentó las dos vistas previas: 2 DTO de respuesta (los de consulta no son esquemas).
       // N1-B1: 3 DTO de recibos (ReciboRespuestaDto, ReciboEnListaDto y PagoConReciboDto).
-      expect(esquemas).toBe(60 + 7 + 10 + 6 + 10 + 2 + 3);
+      // N1-B2: PazYSalvoRespuestaDto.
+      expect(esquemas).toBe(60 + 7 + 10 + 6 + 10 + 2 + 3 + 1);
     });
   });
 });

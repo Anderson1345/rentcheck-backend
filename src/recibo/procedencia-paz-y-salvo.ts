@@ -1,0 +1,67 @@
+import { EstadoContrato } from '@prisma/client';
+import { resumirDeuda } from '../common/deuda-contrato.util';
+import type { PeriodoEstadoCuenta } from '../common/estado-cuenta.util';
+
+export type ProcedenciaPazYSalvo =
+  | { procede: true }
+  | { procede: false; motivo: 'ESTADO_CONTRATO' }
+  | {
+      procede: false;
+      motivo: 'DEUDA_VENCIDA';
+      cantidad: number;
+      /** Dinero siempre en centavos. */
+      total_pendiente_centavos: number;
+    }
+  | { procede: false; motivo: 'PAGO_EN_REVISION' };
+
+const ESTADOS_QUE_ADMITEN = new Set<EstadoContrato>([
+  EstadoContrato.ACTIVO,
+  EstadoContrato.VENCIDO,
+  EstadoContrato.TERMINADO_ANTICIPADAMENTE,
+]);
+
+/**
+ * ¿Se puede emitir el paz y salvo con corte en `hoy`? (Regla de N1-B2.)
+ * 1. El contrato debe estar ACTIVO, VENCIDO o TERMINADO_ANTICIPADAMENTE (ESTADO_CONTRATO).
+ * 2. Ningún período en mora: VENCIDO o PARCIAL (la regla de `resumirDeuda`) ni PENDIENTE con fecha límite
+ *    anterior a hoy (si el cálculo aún no lo marcó) → DEUDA_VENCIDA, con cantidad y total pendiente.
+ * 3. Ningún período EN_REVISION: un comprobante sin resolver impide certificar → PAGO_EN_REVISION.
+ * Los PENDIENTE con fecha límite de hoy o futura y los PAGADO no bloquean. Manda el orden de arriba.
+ */
+export function evaluarProcedencia(datos: {
+  estadoContrato: EstadoContrato;
+  periodos: PeriodoEstadoCuenta[];
+  hoy: Date;
+}): ProcedenciaPazYSalvo {
+  if (!ESTADOS_QUE_ADMITEN.has(datos.estadoContrato)) {
+    return { procede: false, motivo: 'ESTADO_CONTRATO' };
+  }
+
+  const deuda = resumirDeuda(datos.periodos);
+  const pendientesVencidos = datos.periodos.filter(
+    (p) =>
+      p.estado === 'PENDIENTE' &&
+      p.fecha_limite.getTime() < datos.hoy.getTime(),
+  );
+  const cantidad = deuda.cantidad + pendientesVencidos.length;
+  if (cantidad > 0) {
+    return {
+      procede: false,
+      motivo: 'DEUDA_VENCIDA',
+      cantidad,
+      total_pendiente_centavos:
+        deuda.total_pendiente_centavos +
+        pendientesVencidos.reduce(
+          (suma, p) =>
+            suma +
+            Math.max(0, p.canon_vigente_centavos - p.monto_aprobado_centavos),
+          0,
+        ),
+    };
+  }
+
+  if (datos.periodos.some((p) => p.estado === 'EN_REVISION')) {
+    return { procede: false, motivo: 'PAGO_EN_REVISION' };
+  }
+  return { procede: true };
+}

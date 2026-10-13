@@ -3,6 +3,11 @@ import { AlmacenamientoModule } from '../almacenamiento/almacenamiento.module';
 import { AuthModule } from '../auth/auth.module';
 import { PrismaService } from '../prisma/prisma.service';
 import {
+  PazYSalvoController,
+  PazYSalvoInquilinoController,
+} from './paz-y-salvo.controller';
+import { PazYSalvoService } from './paz-y-salvo.service';
+import {
   ReciboController,
   ReciboInquilinoController,
 } from './recibo.controller';
@@ -14,9 +19,11 @@ import { VerificacionController } from './verificacion.controller';
   controllers: [
     ReciboController,
     ReciboInquilinoController,
+    PazYSalvoController,
+    PazYSalvoInquilinoController,
     VerificacionController,
   ],
-  providers: [ReciboService, PrismaService],
+  providers: [ReciboService, PazYSalvoService, PrismaService],
   exports: [ReciboService],
 })
 export class ReciboModule {}

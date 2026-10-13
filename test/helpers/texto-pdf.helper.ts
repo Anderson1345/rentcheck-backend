@@ -25,7 +25,18 @@ function flujosDelPdf(pdf: Buffer): string[] {
  * espacio en blanco se normaliza. Incluye también el texto literal del diccionario de información.
  */
 export function textoDelPdf(pdf: Buffer): string {
-  const partes: string[] = [pdf.toString('latin1')];
+  return textoDecodificado(pdf, [pdf.toString('latin1')]);
+}
+
+/**
+ * Solo lo que el documento muestra (el texto de sus páginas), sin los bytes crudos del archivo: sirve para
+ * afirmar que algo NO aparece sin que una coincidencia casual dentro de los datos comprimidos lo falsee.
+ */
+export function textoVisibleDelPdf(pdf: Buffer): string {
+  return textoDecodificado(pdf, []);
+}
+
+function textoDecodificado(pdf: Buffer, partes: string[]): string {
   for (const contenido of flujosDelPdf(pdf)) {
     const arreglos = /\[([^\]]*)\]\s*TJ/g;
     let arreglo: RegExpExecArray | null;

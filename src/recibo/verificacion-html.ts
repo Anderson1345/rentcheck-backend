@@ -101,3 +101,53 @@ ${estado}
 <p class="nota">Para comprobar tu archivo, calcula su huella SHA-256 y compárala con la de arriba: deben ser idénticas.</p>`,
   );
 }
+
+/** Lo único que la página pública puede mostrar de un paz y salvo: nada personal ni de dinero. */
+export interface ResultadoVerificacionPazYSalvo {
+  anulado: boolean;
+  /** "PS-000045". */
+  etiqueta: string;
+  /** Día hasta el que se certificó (el de la emisión, en Bogotá). */
+  fecha_corte: Date;
+  /** SHA-256 del PDF emitido, en hexadecimal. */
+  hash_sha256: string;
+}
+
+/**
+ * Página pública de verificación de un paz y salvo. Con `null` (código inválido, inexistente o de otro
+ * tipo de documento) dice solo "No encontrado". Con un resultado muestra el estado, el número, la fecha de
+ * corte y la huella SHA-256; nunca nombres, dirección, montos, ids ni rutas.
+ */
+export function paginaVerificacionPazYSalvo(
+  resultado: ResultadoVerificacionPazYSalvo | null,
+): string {
+  if (resultado === null) {
+    return documento(
+      'No encontrado',
+      `<h1>No encontrado</h1>
+<p class="estado sin">No encontrado</p>
+<p>No encontramos un paz y salvo con ese código. Revisa que el enlace o el código QR estén completos.</p>`,
+    );
+  }
+  const estado = resultado.anulado
+    ? '<p class="estado anulado">Anulado</p>'
+    : '<p class="estado ok">Auténtico</p>';
+  const titulo = resultado.anulado
+    ? 'Paz y salvo anulado'
+    : 'Paz y salvo auténtico';
+  const aviso = resultado.anulado
+    ? 'Este paz y salvo fue emitido por RentCheck pero ya no es válido.'
+    : 'Este paz y salvo de cánones de arrendamiento fue emitido por RentCheck.';
+  return documento(
+    titulo,
+    `<h1>${escaparHtml(titulo)}</h1>
+${estado}
+<p>${escaparHtml(aviso)}</p>
+<dl>
+<dt>Número de documento</dt><dd>${escaparHtml(resultado.etiqueta)}</dd>
+<dt>Fecha de corte</dt><dd>${escaparHtml(fechaLarga(resultado.fecha_corte))}</dd>
+<dt>Huella SHA-256 del PDF</dt><dd>${escaparHtml(resultado.hash_sha256)}</dd>
+</dl>
+<p class="nota">Para comprobar tu archivo, calcula su huella SHA-256 y compárala con la de arriba: deben ser idénticas.</p>`,
+  );
+}

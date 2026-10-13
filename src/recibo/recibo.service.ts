@@ -10,28 +10,24 @@ import {
   Prisma,
   TipoDocumentoEmitido,
 } from '@prisma/client';
-import { createHash } from 'crypto';
 import { AlmacenamientoService } from '../almacenamiento/almacenamiento.service';
 import { contratoVinculadoDelInquilino } from '../common/contrato-vinculado-inquilino';
 import { firmarTolerante } from '../common/firma-tolerante';
 import { PrismaService } from '../prisma/prisma.service';
+import { ColaPorClave } from './cola-por-clave';
 import {
   PagoConReciboDto,
   ReciboRespuestaDto,
 } from './dto/recibo-respuesta.dto';
+import { emitirNumerado } from './emision-numerada';
 import { construirPdfRecibo } from './recibo-pdf';
 import {
   esCodigoVerificacionValido,
   etiquetaDocumento,
-  generarCodigoVerificacion,
   normalizarCodigoVerificacion,
-  rutaDeDocumento,
   urlVerificacion,
 } from './recibo.util';
 import { ResultadoVerificacion } from './verificacion-html';
-
-/** Cuántas veces se reintenta el número si otra instancia lo toma primero. */
-const INTENTOS_DE_NUMERO = 12;
 
 const SELECT_PAGO_PARA_RECIBO = {
   id: true,
@@ -72,7 +68,7 @@ function errorPagoNoAprobado() {
 export class ReciboService {
   private readonly logger = new Logger(ReciboService.name);
   /** Emisiones en curso por arrendador: en esta instancia se hacen de a una (la base decide el resto). */
-  private readonly enCurso = new Map<string, Promise<unknown>>();
+  private readonly cola = new ColaPorClave();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -91,34 +87,6 @@ export class ReciboService {
     return this.prisma.documentoEmitido.findUnique({
       where: { pago_id: pagoId },
     });
-  }
-
-  private async eliminarArchivoHuerfano(ruta: string): Promise<void> {
-    try {
-      await this.almacenamiento.eliminarArchivo(ruta);
-    } catch {
-      this.logger.warn('No se pudo eliminar un archivo huérfano de recibo.');
-    }
-  }
-
-  /** Ejecuta `tarea` después de las emisiones anteriores del mismo arrendador. */
-  private enSerie<T>(
-    arrendadorId: string,
-    tarea: () => Promise<T>,
-  ): Promise<T> {
-    const anterior = this.enCurso.get(arrendadorId) ?? Promise.resolve();
-    const actual = anterior.then(tarea, tarea);
-    const cola = actual.then(
-      () => undefined,
-      () => undefined,
-    );
-    this.enCurso.set(arrendadorId, cola);
-    void cola.then(() => {
-      if (this.enCurso.get(arrendadorId) === cola) {
-        this.enCurso.delete(arrendadorId);
-      }
-    });
-    return actual;
   }
 
   /**
@@ -141,90 +109,35 @@ export class ReciboService {
       throw errorPagoNoAprobado();
     }
 
-    return this.enSerie(pago.arrendador_id, async () => {
-      let numeroMinimo = 1;
-      for (let intento = 1; intento <= INTENTOS_DE_NUMERO; intento += 1) {
-        const yaCreado = await this.buscarPorPago(pagoId);
-        if (yaCreado) {
-          return yaCreado;
-        }
-        const ultimo = await this.prisma.documentoEmitido.aggregate({
-          where: {
-            arrendador_id: pago.arrendador_id,
-            tipo: TipoDocumentoEmitido.RECIBO,
-          },
-          _max: { numero: true },
-        });
-        const numero = Math.max((ultimo._max.numero ?? 0) + 1, numeroMinimo);
-        const codigo = generarCodigoVerificacion();
-        const emitidoEn = new Date();
-        const etiqueta = etiquetaDocumento(TipoDocumentoEmitido.RECIBO, numero);
-
-        const buffer = await construirPdfRecibo({
-          etiqueta,
-          numero,
-          emitido_en: emitidoEn,
-          arrendador_nombre: pago.arrendador.nombre,
-          inquilino_nombre: pago.contrato.inquilino_nombre,
-          inmueble_direccion: pago.contrato.unidad.inmueble.direccion,
-          unidad_nombre: pago.contrato.unidad.nombre,
-          periodo: pago.periodo,
-          monto_centavos: pago.monto_centavos,
-          fecha_reportada: pago.fecha_reportada,
-          url_verificacion: urlVerificacion(codigo),
-        });
-        const hash = createHash('sha256').update(buffer).digest('hex');
-        const ruta = rutaDeDocumento(
-          pago.arrendador_id,
-          TipoDocumentoEmitido.RECIBO,
-          numero,
-          hash,
-        );
-
-        // Si la subida falla, no hay fila y no se consumió ningún número.
-        await this.almacenamiento.subirArchivo(
-          buffer,
-          ruta,
-          'application/pdf',
-          false,
-        );
-
-        let creadas: number;
-        try {
-          ({ count: creadas } = await this.insertarFila({
-            arrendador_id: pago.arrendador_id,
-            contrato_id: pago.contrato_id,
-            tipo: TipoDocumentoEmitido.RECIBO,
-            numero,
-            codigo_verificacion: codigo,
-            ruta,
-            hash_sha256: hash,
-            emitido_en: emitidoEn,
-            pago_id: pagoId,
-          }));
-        } catch (error) {
-          await this.eliminarArchivoHuerfano(ruta);
-          throw error;
-        }
-
-        if (creadas === 1) {
-          return this.prisma.documentoEmitido.findUniqueOrThrow({
-            where: { pago_id: pagoId },
-          });
-        }
-
-        // count = 0: o el pago ya tiene recibo (otra petición lo creó) o otra instancia tomó este número.
-        await this.eliminarArchivoHuerfano(ruta);
-        const creadoPorOtra = await this.buscarPorPago(pagoId);
-        if (creadoPorOtra) {
-          return creadoPorOtra;
-        }
-        numeroMinimo = numero + 1;
-      }
-      throw new Error(
-        `No fue posible asignar un número de recibo al pago ${pagoId}.`,
-      );
-    });
+    const { documento } = await this.cola.ejecutar(pago.arrendador_id, () =>
+      emitirNumerado({
+        prisma: this.prisma,
+        almacenamiento: this.almacenamiento,
+        logger: this.logger,
+        arrendadorId: pago.arrendador_id,
+        contratoId: pago.contrato_id,
+        tipo: TipoDocumentoEmitido.RECIBO,
+        vinculo: { pago_id: pagoId },
+        existente: () => this.buscarPorPago(pagoId),
+        insertarFila: (datos) => this.insertarFila(datos),
+        descripcion: `de recibo al pago ${pagoId}`,
+        construirPdf: (contexto) =>
+          construirPdfRecibo({
+            etiqueta: contexto.etiqueta,
+            numero: contexto.numero,
+            emitido_en: contexto.emitidoEn,
+            arrendador_nombre: pago.arrendador.nombre,
+            inquilino_nombre: pago.contrato.inquilino_nombre,
+            inmueble_direccion: pago.contrato.unidad.inmueble.direccion,
+            unidad_nombre: pago.contrato.unidad.nombre,
+            periodo: pago.periodo,
+            monto_centavos: pago.monto_centavos,
+            fecha_reportada: pago.fecha_reportada,
+            url_verificacion: contexto.urlVerificacion,
+          }),
+      }),
+    );
+    return documento;
   }
 
   /**
