@@ -15,6 +15,7 @@ import { JwtAuthGuard } from './jwt-auth.guard';
 import { JwtStrategy } from './jwt.strategy';
 import { RecuperacionContrasenaController } from './recuperacion-contrasena.controller';
 import { RecuperacionContrasenaService } from './recuperacion-contrasena.service';
+import { IaModule } from '../ia/ia.module';
 import { VerificacionCorreoController } from './verificacion-correo.controller';
 import { VerificacionCorreoService } from './verificacion-correo.service';
 
@@ -22,6 +23,7 @@ import { VerificacionCorreoService } from './verificacion-correo.service';
   imports: [
     AlmacenamientoModule,
     CorreoModule,
+    IaModule,
     VinculacionModule,
     PassportModule.register({ defaultStrategy: 'jwt' }),
     JwtModule.registerAsync({

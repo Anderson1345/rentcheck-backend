@@ -18,6 +18,7 @@ import { FotoInventarioModule } from './foto-inventario/foto-inventario.module';
 import { SolicitudMantenimientoModule } from './solicitud-mantenimiento/solicitud-mantenimiento.module';
 import { InquilinoPanelModule } from './inquilino-panel/inquilino-panel.module';
 import { AlmacenamientoModule } from './almacenamiento/almacenamiento.module';
+import { IaModule } from './ia/ia.module';
 
 @Module({
   imports: [
@@ -37,6 +38,7 @@ import { AlmacenamientoModule } from './almacenamiento/almacenamiento.module';
     SolicitudMantenimientoModule,
     InquilinoPanelModule,
     AlmacenamientoModule,
+    IaModule,
   ],
   controllers: [AppController],
   providers: [

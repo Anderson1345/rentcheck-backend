@@ -158,6 +158,7 @@ describe('Verificación de correo (e2e)', () => {
       expect(r.body).toEqual({
         verificacion_correo: true,
         recuperacion_contrasena: true,
+        ia: { activa: false },
       });
     });
 
@@ -553,6 +554,7 @@ describe('Verificación de correo (e2e)', () => {
       expect(r.body).toEqual({
         verificacion_correo: false,
         recuperacion_contrasena: false,
+        ia: { activa: false },
       });
     });
 
@@ -690,6 +692,7 @@ describe('Verificación de correo (e2e)', () => {
       expect(r.body).toEqual({
         verificacion_correo: true,
         recuperacion_contrasena: true,
+        ia: { activa: false },
       });
       await app.close();
     });
