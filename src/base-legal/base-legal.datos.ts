@@ -10,7 +10,7 @@ export const ENTRADAS_BASE_LEGAL: readonly EntradaBaseLegal[] = [
     resumen:
       'El contrato de arrendamiento de vivienda urbana se prorroga en iguales condiciones y por el mismo término inicial, siempre que cada parte haya cumplido sus obligaciones y el arrendatario acepte los reajustes de canon que la ley autoriza.',
     visiblePara: ['ARRENDADOR', 'INQUILINO'],
-    etiquetas: ['prorroga', 'renovacion', 'contrato', 'plazo'],
+    etiquetas: ['prorroga', 'renovacion', 'contrato', 'plazo', 'renovar'],
     fuenteUrl:
       'https://www.funcionpublica.gov.co/eva/gestornormativo/norma.php?i=8738',
     fechaVerificacion: '2026-11-22',
@@ -38,7 +38,16 @@ export const ENTRADAS_BASE_LEGAL: readonly EntradaBaseLegal[] = [
     resumen:
       'El canon mensual de una vivienda urbana no puede superar el 1 % del valor comercial del inmueble, y ese valor comercial no puede estimarse por encima de dos veces el avalúo catastral vigente. El valor del tope lo calcula el servidor; este texto solo explica la regla.',
     visiblePara: ['ARRENDADOR'],
-    etiquetas: ['canon', 'tope', 'precio', 'avaluo', 'valor', 'limite'],
+    etiquetas: [
+      'canon',
+      'tope',
+      'precio',
+      'avaluo',
+      'valor',
+      'limite',
+      'cobrar',
+      'maximo',
+    ],
     fuenteUrl:
       'https://www.funcionpublica.gov.co/eva/gestornormativo/norma.php?i=8738',
     fechaVerificacion: '2026-11-22',
@@ -52,7 +61,15 @@ export const ENTRADAS_BASE_LEGAL: readonly EntradaBaseLegal[] = [
     resumen:
       'Cada 12 meses de vigencia al mismo precio, el arrendador puede aumentar el canon hasta un máximo del 100 % del aumento del IPC del año anterior, sin pasar el límite del artículo 18. Debe avisar al arrendatario el valor y la fecha del reajuste por correo autorizado o por el mecanismo pactado; sin ese aviso el aumento no se puede exigir.',
     visiblePara: ['ARRENDADOR', 'INQUILINO'],
-    etiquetas: ['reajuste', 'incremento', 'ipc', 'aumento', 'canon'],
+    etiquetas: [
+      'reajuste',
+      'incremento',
+      'ipc',
+      'aumento',
+      'canon',
+      'subir',
+      'alza',
+    ],
     fuenteUrl:
       'https://www.funcionpublica.gov.co/eva/gestornormativo/norma.php?i=8738',
     fechaVerificacion: '2026-11-22',
@@ -72,6 +89,9 @@ export const ENTRADAS_BASE_LEGAL: readonly EntradaBaseLegal[] = [
       'indemnizacion',
       'prorroga',
       'arrendador',
+      'sacar',
+      'desalojar',
+      'echar',
     ],
     fuenteUrl:
       'https://www.funcionpublica.gov.co/eva/gestornormativo/norma.php?i=8738',
@@ -93,6 +113,9 @@ export const ENTRADAS_BASE_LEGAL: readonly EntradaBaseLegal[] = [
       'causales',
       'arrendador',
       'indemnizacion',
+      'sacar',
+      'desalojar',
+      'echar',
     ],
     fuenteUrl:
       'https://www.funcionpublica.gov.co/eva/gestornormativo/norma.php?i=8738',
@@ -134,6 +157,12 @@ export const ENTRADAS_BASE_LEGAL: readonly EntradaBaseLegal[] = [
       'anticipada',
       'inquilino',
       'arrendatario',
+      'irme',
+      'irse',
+      'salir',
+      'mudarme',
+      'desocupar',
+      'entregar',
     ],
     fuenteUrl:
       'https://www.funcionpublica.gov.co/eva/gestornormativo/norma.php?i=8738',
@@ -154,6 +183,12 @@ export const ENTRADAS_BASE_LEGAL: readonly EntradaBaseLegal[] = [
       'vencimiento',
       'inquilino',
       'arrendatario',
+      'irme',
+      'irse',
+      'salir',
+      'mudarme',
+      'desocupar',
+      'entregar',
     ],
     fuenteUrl:
       'https://www.funcionpublica.gov.co/eva/gestornormativo/norma.php?i=8738',

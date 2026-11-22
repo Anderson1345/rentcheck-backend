@@ -45,14 +45,17 @@ describe('ENTRADAS_BASE_LEGAL', () => {
       { rol: 'INQUILINO' },
     );
     const ids = resultados.map((entrada) => entrada.id);
+    const idsEsperados = [
+      'ley820-art24-num4-terminacion-anticipada-inquilino',
+      'ley820-art24-num5-terminacion-vencimiento-inquilino',
+    ];
+    const primerosDos = ids.slice(0, 2);
 
-    expect(ids).toEqual(
-      expect.arrayContaining([
-        expect.stringMatching(
-          /^ley820-art24-num[45]-terminacion-(anticipada-inquilino|vencimiento-inquilino)$/,
-        ),
-      ]),
+    expect(primerosDos).toHaveLength(2);
+    expect(primerosDos.every((id) => id.startsWith('ley820-art24-'))).toBe(
+      true,
     );
+    expect(new Set(primerosDos)).toEqual(new Set(idsEsperados));
   });
 
   it('(g) encuentra primero el reajuste al buscar por canon e IPC', () => {
@@ -81,6 +84,37 @@ describe('ENTRADAS_BASE_LEGAL', () => {
     expect(texto).toContain('Ley 820 de 2003, art.');
     expect(texto).toContain(
       'https://www.funcionpublica.gov.co/eva/gestornormativo/norma.php?i=8738',
+    );
+  });
+
+  it('(j) encuentra terminación por el arrendador al buscar cómo sacar a alguien', () => {
+    const resultados = buscarBaseLegal('me quieren sacar del apartamento', {
+      rol: 'INQUILINO',
+    });
+    const ids = resultados.map((entrada) => entrada.id);
+
+    expect(ids).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(
+          /^ley820-art22-num[78]-terminacion-(prorroga|vencimiento)$/,
+        ),
+      ]),
+    );
+  });
+
+  it('(k) limita la consulta de cobro al arrendador y devuelve primero el tope', () => {
+    const resultadosArrendador = buscarBaseLegal(
+      'cuánto puedo cobrar de arriendo',
+      { rol: 'ARRENDADOR' },
+    );
+    const resultadosInquilino = buscarBaseLegal(
+      'cuánto puedo cobrar de arriendo',
+      { rol: 'INQUILINO' },
+    );
+
+    expect(resultadosArrendador[0]?.id).toBe('ley820-art18-tope-canon');
+    expect(resultadosInquilino.map((entrada) => entrada.id)).not.toContain(
+      'ley820-art18-tope-canon',
     );
   });
 });
