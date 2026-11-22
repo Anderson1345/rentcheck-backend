@@ -71,3 +71,68 @@ Las pruebas e2e usan rentcheck_test (.env.test). Nunca apuntes pruebas a la base
 - Leer o imprimir .env, .env.test o credenciales. Si necesitas saber si existe una variable, pregunta.
 - Cambiar código fuera del alcance del prompt.
 - Push, merge o force-push.
+
+
+## Trabajo en paralelo
+
+Varias IA trabajan a la vez, cada una en su propio *git worktree* (carpeta `carriles\backend-<carril>` junto a este repositorio), con su rama, su puerto y sus bases. Las herramientas están en `..\_herramientas\` (carpeta hermana de este repositorio) y se ejecutan con `powershell -ExecutionPolicy Bypass -File <script>`: `carril.ps1` (crear, cambiar, cerrar y listar carriles), `verificar-zona.ps1` (comprueba tu zona) e `integrar.ps1` (lo usa Jesús para fusionar).
+
+### (a) El encabezado CARRIL de un prompt
+Un prompt que empieza con `CARRIL: B | REPO: ... | RAMA: ... | ZONA: ... | DUEÑO DE COMPARTIDOS: ...` te dice quién eres y qué puedes tocar. `CARRIL` es la letra de tu carril (A es la carpeta principal; B, C y D son worktrees), `ZONA` son los patrones de archivos que puedes modificar o crear y `DUEÑO DE COMPARTIDOS` es el único carril que puede tocar los archivos compartidos de abajo. Trabaja siempre dentro de la carpeta de tu carril, en tu rama, y nunca en `main`.
+
+### (b) Tu zona
+Solo puedes **modificar o crear** archivos que casen con los patrones de tu ZONA. Todo lo demás es **solo lectura**, aunque creas que arreglarlo es obvio.
+
+### (c) Archivos compartidos de este repositorio
+Solo los toca el dueño indicado en el prompt. Si no eres el dueño, cualquier cambio en ellos cuenta como "fuera de zona" (lo detecta `verificar-zona.ps1`, que lee esta lista).
+
+<!-- COMPARTIDOS:INICIO -->
+- `prisma/schema.prisma`
+- `prisma/migrations/**`
+- `package.json`
+- `package-lock.json`
+- `src/app.module.ts`
+- `src/main.ts`
+- `src/configurar-app.ts`
+- `src/common/**`
+- `test/helpers/**`
+- `**/jest*.json` — los `jest*.json`: el de la raíz (si existe) y `test/jest-e2e.json`
+- `.env*`
+- `scripts/sembrar-datos-prueba.js`
+- `AGENTS.md`
+- `CLAUDE.md`
+- `docs/**`
+<!-- COMPARTIDOS:FIN -->
+
+### (d) Si necesitas algo fuera de tu zona
+No lo cambies. Escríbelo en el reporte como **PETICIÓN DE CAMBIO**: qué archivo, qué cambio exacto y por qué lo necesitas. El dueño lo aplica.
+
+### (e) Reglas de los carriles B/C/D
+No modifican pruebas existentes (solo agregan pruebas nuevas dentro de su zona; si un fixture existente debe cambiar, es una PETICIÓN DE CAMBIO) y no agregan dependencias.
+
+### (f) Puertos y bases por carril
+Puertos: A (carpeta principal) **3000**, B **3001**, C **3002**, D **3003** (variable `PORT` del `.env` del carril; `src/main.ts` la lee).
+Bases: A usa `rentcheck` (desarrollo) y `rentcheck_test` (pruebas). Cada carril usa `rentcheck_<c>` y `rentcheck_test_<c>` (por ejemplo `rentcheck_b` y `rentcheck_test_b`), en el PostgreSQL local; `carril.ps1` las crea y migra la de pruebas.
+Bucket de Supabase: el e2e usa SUPABASE_PREFIJO_RUTA (de .env.test) y al terminar BORRA todo lo que cuelga de ese prefijo. Para que un carril no borre los archivos de otro, carril.ps1 Crear agrega a la copia de .env.test del carril el sufijo -<c> (por ejemplo -b) al prefijo; viene encendido por defecto (se apaga con -SinSufijoBucket). No cambies ese valor ni lo imprimas; el carril A conserva el prefijo original.
+
+### (g) Pruebas por carril
+- **Carril A** (verificación completa, desde la carpeta principal): `npx prisma generate; npx tsc --noEmit; npm run lint; npm run test:e2e` (en PowerShell 5.1 se separan con `;`, no con `&&`).
+- **Carriles B/C/D**: solo lo de tu zona, con un solo proceso de jest:
+  - `npx tsc --noEmit`
+  - `npx eslint <archivos de tu zona>` (por ejemplo `npx eslint "src/recibo/**/*.ts"`). **No uses `npm run lint` en B/C/D**: su script lleva `--fix` y reescribe archivos de todo el repositorio, también fuera de tu zona.
+  - Pruebas unitarias de tu carpeta: `npx jest --maxWorkers=1 src/<tu-carpeta>` (por ejemplo `npx jest --maxWorkers=1 src/recibo`).
+  - UN archivo e2e: `npm run test:e2e -- --maxWorkers=1 <parte-del-nombre>` (por ejemplo `npm run test:e2e -- --maxWorkers=1 fechas-helper`; el texto se compara con la ruta del archivo, y `npm run test:e2e -- --listTests <texto>` muestra qué archivos casan sin correrlos). Va contra `rentcheck_test_<c>` (lo lee de `.env.test`).
+  - Si falta el esquema en la base de pruebas del carril: `npm run test:e2e:setup`.
+  - No corras el e2e completo en B/C/D: lo corre el carril A al integrar.
+
+### (h) Antes del commit
+Corre `verificar-zona.ps1` con tu zona y pega la salida en el reporte. Desde tu carpeta de carril (`carriles\backend-<carril>`):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File ..\..\_herramientas\verificar-zona.ps1 -Carpeta . -Permitidos "src/recibo/**","test/recibo*.e2e-spec.ts"
+```
+
+Termina con código 1 si hay algún archivo `FUERA DE ZONA`: corrígelo (revierte o conviértelo en PETICIÓN DE CAMBIO) antes de hacer commit. El dueño de los compartidos agrega `-Dueno`.
+
+### (i) Lo que B/C/D nunca hacen
+Nunca corren `npm run sembrar` (borra los datos de la base de desarrollo del carril) ni hacen push, merge o force-push (eso es de Jesús, con `integrar.ps1`).
