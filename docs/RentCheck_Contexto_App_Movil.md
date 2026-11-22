@@ -1,8 +1,10 @@
 # RentCheck — Contexto de producto para la aplicación móvil
 
-> **Versión del documento:** 2.20 — 12 de octubre de 2026. Es la especificación de producto vigente y la **fuente de verdad** de las reglas de negocio.
+> **Versión del documento:** 2.21 — 12 de octubre de 2026. Es la especificación de producto vigente y la **fuente de verdad** de las reglas de negocio.
 > **Propósito:** describir, en lenguaje de negocio, la lógica, los datos, las reglas, los estados, los permisos y los requisitos de seguridad y cumplimiento de RentCheck, para que un equipo (personas o una IA) pueda construir la **aplicación móvil nativa** sin ambigüedades.
 > **Fuera de alcance:** diseño visual y elección de tecnologías concretas (eso está en `RentCheck_Plan_Tecnico_App_Movil.md`).
+
+**Cambios de la versión 2.21 frente a la 2.20** (entrega N1-B2, paz y salvo): nuevas reglas 37 y 38 (emisión del paz y salvo de cánones y su verificación pública); la regla 36 y "Mis Documentos" cubren también el paz y salvo.
 
 **Cambios de la versión 2.20 frente a la 2.19** (entrega N1-B1, recibos y verificación pública): (1) nuevas reglas 35 y 36: todo pago aprobado tiene un **recibo** (uno por pago, con número consecutivo por arrendador, huella y código QR) y existe una **página pública de verificación**; (2) "Mis Documentos" del inquilino incluye los recibos (la descarga en la app llega con N1-A).
 
@@ -392,6 +394,8 @@ Destinatario (Arrendador o Inquilino), tipo (sección 11), mensaje, recurso rela
 34. Con un proveedor de correo configurado, una cuenta no inicia sesión hasta verificar su correo con un código de 6 dígitos (vigencia de 10 minutos, 5 intentos por código, 60 segundos entre reenvíos, máximo 5 envíos por hora por correo); el código nunca se guarda en claro ni se registra en logs. Sin proveedor configurado no se exige verificación. Las respuestas del reenvío no revelan si un correo existe.
 35. Todo pago **aprobado** tiene un **recibo en PDF**: uno solo por pago, con número consecutivo propio de cada arrendador (formato `R-000123`, nunca se reutiliza), huella SHA-256 del archivo y un código QR que lleva a la página de verificación. Se genera al aprobar el pago; si por una falla no se generó, se crea en la primera consulta y vuelve siempre el mismo. El recibo es una **constancia generada por RentCheck: no es factura electrónica ni documento equivalente** (lo dice el propio PDF). Lo ven el Arrendador del contrato y el Inquilino del contrato; un recibo ajeno responde como inexistente (404).
 36. La **página pública de verificación** (sin iniciar sesión) confirma si un código corresponde a un recibo emitido por RentCheck y muestra solo: "Auténtico" o "Anulado", el número, la fecha del pago, el monto, el período y la huella. **Nunca** muestra nombres, cédulas, direcciones ni datos del inmueble. Un código inexistente o mal formado responde igual que cualquier otro desconocido (404 uniforme), y la página tiene límite de consultas por dirección.
+37. El **Arrendador** puede emitir un **paz y salvo de cánones** de un contrato, con **fecha de corte = hoy** (hora de Bogotá, calculada por el servidor; no se elige otra fecha). Solo procede si el contrato está Activo, Vencido o Terminado anticipadamente y **no tiene** períodos vencidos o con pago parcial, ni pagos en revisión; los períodos que aún no vencen no lo impiden. Si no procede, se informa el motivo (contrato en otro estado, deuda vencida con su cantidad y total pendiente en centavos, o pago en revisión). Tiene numeración propia por arrendador (`PS-000045`, aparte de los recibos), huella SHA-256 y QR; si ya existe uno vigente del mismo contrato y la misma fecha, se entrega ese y no se consume otro número. El documento certifica **solo cánones de arrendamiento**: aclara que no cubre servicios públicos, administración, daños ni depósito de garantía, y que es una constancia de RentCheck, no factura electrónica. Lo ven el Arrendador y el Inquilino del contrato (lo ajeno responde 404).
+38. La página pública de verificación del paz y salvo (ruta propia, distinta de la del recibo) muestra solo "Auténtico" o "Anulado", el número, la fecha de corte y la huella; sin nombres, direcciones ni montos. Un código de recibo no se verifica en la ruta del paz y salvo ni al revés (404).
 
 ---
 
@@ -533,7 +537,7 @@ Pendiente de liquidar → Liquidado.
 | **Mi Contrato** | Condiciones, historial de IPC, documentos (original y otrosíes), fotos de entrega y devolución. Siempre disponible. |
 | **Mis Pagos** | Datos de recaudo y llave Bre-B (con contrato Activo o cerrado con deuda vencida), referencia de pago de cada período, lista de períodos con su estado, reportar pago, historial de comprobantes. |
 | **Mis solicitudes** | Crear (solo con contrato Activo) y consultar. |
-| **Mis Documentos** | Contrato y otrosíes, comprobantes aprobados y recibos de los pagos aprobados (con verificación pública). |
+| **Mis Documentos** | Contrato y otrosíes, comprobantes aprobados recibos de los pagos aprobados y paz y salvo de cánones (con verificación pública). |
 | **Terminación / no renovación** | Solicitar, confirmar la solicitud del Arrendador, cancelar la propia. |
 | **Liquidación de depósito** | Consulta, cuando exista. |
 
