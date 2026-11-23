@@ -26,6 +26,11 @@ import {
 } from '../common/foto-perfil';
 import { bloquearUnidad } from '../contrato/reglas-contrato';
 import { PrismaService } from '../prisma/prisma.service';
+import {
+  centavosABigInt,
+  type ConMontosComoNumero,
+  inmuebleConMontosComoNumero,
+} from './avaluo.util';
 import { CrearInmuebleDto } from './dto/crear-inmueble.dto';
 import { ActualizarInmuebleDto } from './dto/actualizar-inmueble.dto';
 import { CrearUnidadDto } from './dto/crear-unidad.dto';
@@ -36,8 +41,9 @@ type InmuebleConUnidades = Prisma.InmuebleGetPayload<{
   include: { unidades: true };
 }>;
 
+// Los montos de avalúo salen como number (centavos enteros): nunca un BigInt crudo en el JSON.
 type InmuebleConUnidadesConUrl = Omit<
-  InmuebleConUnidades,
+  ConMontosComoNumero<InmuebleConUnidades>,
   'foto_portada_ruta'
 > & { foto_portada_url: string | null };
 
@@ -150,6 +156,14 @@ export class InmuebleService {
           ciudad: dto.ciudad,
           estrato: dto.estrato ?? null,
           matricula_inmobiliaria: dto.matricula_inmobiliaria,
+          avaluo_catastral_centavos: centavosABigInt(
+            dto.avaluo_catastral_centavos ?? null,
+          ),
+          avaluo_anio: dto.avaluo_anio ?? null,
+          valor_comercial_centavos: centavosABigInt(
+            dto.valor_comercial_centavos ?? null,
+          ),
+          barrio: dto.barrio ?? null,
         },
       });
 
@@ -221,9 +235,20 @@ export class InmuebleService {
       }
     }
 
+    // Los montos llegan como number y se guardan como BigInt; sin el campo no cambia, con null se borra.
+    const { avaluo_catastral_centavos, valor_comercial_centavos, ...resto } =
+      dto;
     const resultado = await this.prisma.inmueble.updateMany({
       where: { id, arrendador_id: arrendadorId },
-      data: dto,
+      data: {
+        ...resto,
+        ...(avaluo_catastral_centavos !== undefined && {
+          avaluo_catastral_centavos: centavosABigInt(avaluo_catastral_centavos),
+        }),
+        ...(valor_comercial_centavos !== undefined && {
+          valor_comercial_centavos: centavosABigInt(valor_comercial_centavos),
+        }),
+      },
     });
     if (resultado.count === 0) {
       return null;
@@ -619,6 +644,8 @@ export class InmuebleService {
     T extends {
       id: string;
       foto_portada_ruta: string | null;
+      avaluo_catastral_centavos: bigint | null;
+      valor_comercial_centavos: bigint | null;
       unidades?: Array<{
         id: string;
         inmueble_id: string;
@@ -628,9 +655,12 @@ export class InmuebleService {
   >(
     inmueble: T,
   ): Promise<
-    Omit<T, 'foto_portada_ruta'> & { foto_portada_url: string | null }
+    Omit<ConMontosComoNumero<T>, 'foto_portada_ruta'> & {
+      foto_portada_url: string | null;
+    }
   > {
-    const { foto_portada_ruta, ...resto } = inmueble;
+    const { foto_portada_ruta, ...resto } =
+      inmuebleConMontosComoNumero(inmueble);
     const conUnidades = resto.unidades
       ? {
           ...resto,
