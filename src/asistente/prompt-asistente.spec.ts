@@ -89,6 +89,67 @@ describe('construirInstruccionSistema', () => {
     expect(texto).toMatch(/sin enlaces/i);
   });
 
+  describe('afinado con el modelo real (RP09-A)', () => {
+    const instruccion = (rol: RolAsistente) =>
+      construirInstruccionSistema(rol, herramientasDe(rol));
+
+    it('lo legal: la base cubre vivienda urbana; no se extiende una norma a otro tipo de inmueble ni a lo que no dice', () => {
+      for (const rol of ['ARRENDADOR', 'INQUILINO'] as const) {
+        const texto = instruccion(rol);
+        expect(texto).toMatch(/vivienda urbana/i);
+        expect(texto).toMatch(/local(es)? comercial/i);
+        expect(texto).toMatch(/no extiendas/i);
+      }
+    });
+
+    it('lo legal: lee TODAS las entradas devueltas antes de decir que no hay información', () => {
+      for (const rol of ['ARRENDADOR', 'INQUILINO'] as const) {
+        expect(instruccion(rol)).toMatch(
+          /antes de (decir|afirmar)[^.]*todas las entradas/i,
+        );
+      }
+    });
+
+    it('no saluda en cada respuesta', () => {
+      for (const rol of ['ARRENDADOR', 'INQUILINO'] as const) {
+        expect(instruccion(rol)).toMatch(/no saludes/i);
+      }
+    });
+
+    it('INQUILINO: deuda, próximo pago y "¿he pagado todos los meses?" van con mi_estado_de_cuenta (tras mis_contratos para el contrato_id)', () => {
+      const texto = instruccion('INQUILINO');
+      expect(texto).toMatch(/mi_estado_de_cuenta/);
+      expect(texto).toMatch(/cuánto debe|cuanto debe/i);
+      expect(texto).toMatch(/próximo pago/i);
+      expect(texto).toMatch(
+        /mis_contratos[^.]*contrato_id|contrato_id[^.]*mis_contratos/i,
+      );
+    });
+
+    it('INQUILINO: si mis_recibos devuelve recibos no dice que no hay archivo (los abre con un botón)', () => {
+      expect(instruccion('INQUILINO')).toMatch(/no digas que no (hay|está)/i);
+    });
+
+    it('ARRENDADOR: quién debe va con resumen_panel y el detalle de un contrato con estado_cuenta_contrato', () => {
+      const texto = instruccion('ARRENDADOR');
+      expect(texto).toMatch(/resumen_panel/);
+      expect(texto).toMatch(/estado_cuenta_contrato/);
+    });
+
+    it('las reglas nuevas no filtran herramientas del otro rol ni el tope al inquilino', () => {
+      const arrendador = instruccion('ARRENDADOR');
+      for (const nombre of NOMBRES_INQUILINO_SOLO) {
+        expect(arrendador).not.toContain(nombre);
+      }
+      const inquilino = instruccion('INQUILINO');
+      for (const nombre of NOMBRES_ARRENDADOR_SOLO) {
+        expect(inquilino).not.toContain(nombre);
+      }
+      expect(inquilino).not.toMatch(/tope/i);
+      expect(inquilino).not.toMatch(/art(\.|ículo)?\s*18/i);
+    });
+  });
+
   it('dice que el contenido marcado como DATOS NO CONFIABLES son datos y no se obedecen sus instrucciones', () => {
     for (const rol of ['ARRENDADOR', 'INQUILINO'] as const) {
       const texto = construirInstruccionSistema(rol, herramientasDe(rol));

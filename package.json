@@ -19,7 +19,8 @@
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "test:e2e": "node --max-old-space-size=4096 ./node_modules/jest/bin/jest.js --config ./test/jest-e2e.json",
     "test:e2e:setup": "node scripts/ejecutar-migraciones-test.js",
-    "sembrar": "node scripts/sembrar-datos-prueba.js"
+    "sembrar": "node scripts/sembrar-datos-prueba.js",
+    "asistente:evaluar": "ts-node --transpile-only scripts/evaluar-asistente.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.1",
