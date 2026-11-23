@@ -56,6 +56,21 @@ export class VistaPreviaIncrementoDto {
   /** Día en que regiría: hoy en Bogotá (el incremento es inmediato; medianoche UTC del día). */
   @ApiProperty({ type: String, format: 'date-time' })
   fecha_efectiva!: Date;
+
+  /**
+   * Tope legal del canon de la unidad (RP06-A), en centavos; null si no hay (sin avalúo, no es vivienda
+   * o es parte de un inmueble). Solo lo ve el arrendador.
+   */
+  @ApiProperty({ type: Number, nullable: true, example: 80000000 })
+  tope_canon_centavos!: number | null;
+
+  /** `true` si `canon_nuevo_centavos` supera el tope: aplicar el incremento pedirá `confirmar_supera_tope`. */
+  @ApiProperty({ example: false })
+  supera_tope_legal!: boolean;
+
+  /** Advertencias del cálculo del tope (p. ej. AVALUO_DE_ANIO_ANTERIOR); vacío si no hay tope. */
+  @ApiProperty({ type: [String], example: [] })
+  advertencias_tope!: string[];
 }
 
 export class VistaPreviaProrrogaDto {

@@ -249,6 +249,10 @@ describe('Vistas previas de incremento y prórroga (e2e, B-90)', () => {
         canon_nuevo_centavos: 1_051_000,
         porcentaje: 5.1,
         fecha_efectiva: '2027-03-15T00:00:00.000Z',
+        // RP06-A: el inmueble de la prueba no tiene avalúo, así que no hay tope.
+        tope_canon_centavos: null,
+        supera_tope_legal: false,
+        advertencias_tope: [],
       });
     });
 

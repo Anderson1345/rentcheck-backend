@@ -185,7 +185,7 @@ export class ContratoController {
   @ApiOperation({
     summary: 'Vista previa del incremento anual (solo lectura)',
     description:
-      'Cómo quedaría el canon si el incremento se aplicara hoy: canon actual y nuevo, porcentaje y fecha efectiva (hoy en Bogotá). Mismas reglas, mismos errores y mismos códigos que POST /contratos/:id/aplicar-incremento; no escribe nada (ni contrato, ni documento, ni otrosí, ni alerta).',
+      'Cómo quedaría el canon si el incremento se aplicara hoy: canon actual y nuevo, porcentaje y fecha efectiva (hoy en Bogotá), más el tope legal del canon de la vivienda (tope_canon_centavos, supera_tope_legal y advertencias_tope, calculados con el canon nuevo; null/false/[] si no hay tope). Mismas reglas, mismos errores y mismos códigos que POST /contratos/:id/aplicar-incremento; no escribe nada (ni contrato, ni documento, ni otrosí, ni alerta).',
   })
   @ApiOkResponse({ type: VistaPreviaIncrementoDto })
   @ApiBadRequestResponse({
@@ -251,7 +251,7 @@ export class ContratoController {
   })
   @ApiConflictResponse({
     description:
-      'CONTRATO_NO_ACTIVO, INCREMENTO_ANTES_DE_12_MESES, IPC_NO_CONFIGURADO o INCREMENTO_YA_APLICADO.',
+      'CONTRATO_NO_ACTIVO, INCREMENTO_ANTES_DE_12_MESES, IPC_NO_CONFIGURADO, INCREMENTO_YA_APLICADO o CANON_SUPERA_TOPE_LEGAL (el canon nuevo supera el tope legal de la vivienda; `detalles` trae `tope_centavos` y `canon_centavos`; se repite con `confirmar_supera_tope: true`).',
   })
   aplicarIncremento(
     @Param('id', ParseIdPipe) id: string,
@@ -422,7 +422,8 @@ export class ContratoController {
     description: 'La unidad o el inquilino no pertenecen al arrendador.',
   })
   @ApiConflictResponse({
-    description: 'La unidad ya tiene un contrato activo.',
+    description:
+      'La unidad ya tiene un contrato activo, o CANON_SUPERA_TOPE_LEGAL (vivienda cuyo canon supera el tope legal calculado con el avalúo del inmueble; `detalles` trae `tope_centavos` y `canon_centavos`; se repite con `confirmar_supera_tope: true`).',
   })
   crear(
     @Body() dto: CrearContratoDto,

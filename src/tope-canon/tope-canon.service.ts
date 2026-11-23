@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import { anioActualEnBogota } from '../inmueble/avaluo.util';
 import { PrismaService } from '../prisma/prisma.service';
 import {
@@ -17,13 +18,15 @@ export class TopeCanonService {
   /**
    * Tope de la unidad, que debe ser del arrendador del token (si no, 404, igual que una inexistente).
    * `ahora` solo se inyecta en las pruebas: el año de comparación es el de America/Bogota.
+   * `cliente` permite leer con la transacción abierta (aplicar un incremento); por defecto, Prisma.
    */
   async obtenerTopeUnidad(
     arrendadorId: string,
     unidadId: string,
     ahora: Date = new Date(),
+    cliente: Pick<Prisma.TransactionClient, 'unidad'> = this.prisma,
   ): Promise<RespuestaTopeCanon> {
-    const unidad = await this.prisma.unidad.findFirst({
+    const unidad = await cliente.unidad.findFirst({
       where: { id: unidadId, inmueble: { arrendador_id: arrendadorId } },
       select: {
         tipo: true,
