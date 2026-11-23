@@ -4,7 +4,7 @@ import {
   InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
-import { EstadoContrato, Prisma } from '@prisma/client';
+import { EstadoContrato, Prisma, TipoPlantillaContrato } from '@prisma/client';
 import { hoyEnBogota } from '../common/hoy-bogota.util';
 import { recalcularEstadoPagoContrato } from '../common/recalcular-estado-pago';
 import {
@@ -13,6 +13,8 @@ import {
 } from '../common/utils/codigo-acceso';
 import { normalizarCamposInquilino } from '../common/utils/normalizar-cedula';
 import { PrismaService } from '../prisma/prisma.service';
+import { exigirConfirmacionSiSuperaTope } from '../tope-canon/exigir-confirmacion-tope';
+import { TopeCanonService } from '../tope-canon/tope-canon.service';
 import { ContratoService } from './contrato.service';
 import { CorregirContratoDto } from './dto/corregir-contrato.dto';
 import { CorregirInquilinoContratoDto } from './dto/corregir-inquilino-contrato.dto';
@@ -92,6 +94,7 @@ export class CorreccionContratoService {
     private readonly prisma: PrismaService,
     private readonly contratos: ContratoService,
     private readonly documentos: DocumentoContratoService,
+    private readonly topeCanon: TopeCanonService,
   ) {}
 
   // ------------------------------------------------------------------
@@ -196,6 +199,27 @@ export class CorreccionContratoService {
             }
             cambiaPdf = cambiaCuenta = true;
           }
+        }
+
+        // RP08-A (D-23): si el canon NUEVO supera el tope legal de la vivienda se pide confirmación
+        // explícita, igual que al crear. Va DESPUÉS de todas las demás validaciones (estado editable,
+        // depósito, fechas, traslape) y ANTES de escribir; solo cuando el canon cambia (reenviar el
+        // mismo canon, o corregir otro campo, no vuelve a avisar). Sin avalúo no hay tope.
+        if (
+          data.canon_centavos !== undefined &&
+          actual.tipo_plantilla ===
+            TipoPlantillaContrato.VIVIENDA_URBANA_LEY_820
+        ) {
+          exigirConfirmacionSiSuperaTope(
+            dto.canon_centavos ?? actual.canon_centavos,
+            await this.topeCanon.obtenerTopeUnidad(
+              arrendadorId,
+              actual.unidad_id,
+              new Date(),
+              tx,
+            ),
+            dto.confirmar_supera_tope,
+          );
         }
 
         if (Object.keys(data).length === 0) {

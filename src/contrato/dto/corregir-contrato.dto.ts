@@ -1,5 +1,6 @@
 import { Type } from 'class-transformer';
 import {
+  IsBoolean,
   IsDate,
   IsInt,
   IsNotEmpty,
@@ -64,4 +65,14 @@ export class CorregirContratoDto {
   @IsDate()
   @FechaFinPosteriorAFechaInicio()
   fecha_fin?: Date;
+
+  /**
+   * Solo vivienda (VIVIENDA_URBANA_LEY_820), y solo cuando el canon cambia. Si el canon nuevo supera
+   * el tope legal calculado con el avalúo del inmueble, la corrección se rechaza con 409
+   * CANON_SUPERA_TOPE_LEGAL salvo que se envíe `true` (D-23: se advierte y se pide confirmación
+   * explícita; no se bloquea). No es un campo corregible: por sí solo no cuenta para SIN_CAMPOS.
+   */
+  @IsOptional()
+  @IsBoolean()
+  confirmar_supera_tope?: boolean;
 }
