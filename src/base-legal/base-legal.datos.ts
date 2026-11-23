@@ -478,7 +478,7 @@ export const ENTRADAS_BASE_LEGAL: readonly EntradaBaseLegal[] = [
     id: 'ley820-art11-comprobante-pago',
     norma: 'Ley 820 de 2003',
     articulo: '11',
-    titulo: 'Comprobante del pago del arriendo',
+    titulo: 'Comprobante de pago',
     resumen:
       'Quien reciba el pago del arriendo (el arrendador o la persona autorizada) debe entregar un comprobante escrito con la fecha, el valor y el período pagado. Si se niega a hacerlo, el arrendatario puede pedir la intervención de la autoridad competente.',
     visiblePara: ['ARRENDADOR', 'INQUILINO'],
