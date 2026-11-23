@@ -8,10 +8,10 @@ describe('ENTRADAS_BASE_LEGAL', () => {
     expect(() => validarEntradasBaseLegal(ENTRADAS_BASE_LEGAL)).not.toThrow();
   });
 
-  it('(b) contiene exactamente nueve ids únicos', () => {
+  it('(b) contiene exactamente quince ids únicos', () => {
     const ids = ENTRADAS_BASE_LEGAL.map((entrada) => entrada.id);
 
-    expect(ENTRADAS_BASE_LEGAL).toHaveLength(9);
+    expect(ENTRADAS_BASE_LEGAL).toHaveLength(15);
     expect(new Set(ids).size).toBe(ids.length);
   });
 
@@ -116,5 +116,52 @@ describe('ENTRADAS_BASE_LEGAL', () => {
     expect(resultadosInquilino.map((entrada) => entrada.id)).not.toContain(
       'ley820-art18-tope-canon',
     );
+  });
+
+  it('(l) encuentra primero la regla sobre subarrendar una habitación', () => {
+    const resultados = buscarBaseLegal('puedo subarrendar una habitación', {
+      rol: 'INQUILINO',
+    });
+
+    expect(resultados[0]?.id).toBe('ley820-art17-subarriendo-cesion');
+  });
+
+  it('(m) encuentra primero el descuento por reparaciones del arriendo', () => {
+    const resultados = buscarBaseLegal('descontar reparaciones del arriendo', {
+      rol: 'INQUILINO',
+    });
+
+    expect(resultados[0]?.id).toBe(
+      'ley820-art27-descuento-reparaciones',
+    );
+  });
+
+  it('(n) encuentra primero las garantías por servicios públicos', () => {
+    const resultados = buscarBaseLegal(
+      'me exigen garantía por los servicios públicos',
+      { rol: 'INQUILINO' },
+    );
+
+    expect(resultados[0]?.id).toBe('ley820-art15-servicios-publicos');
+  });
+
+  it('(o) encuentra primero la consignación si el arrendador no recibe', () => {
+    const resultados = buscarBaseLegal(
+      'el arrendador se niega a recibir el pago, consignación',
+      { rol: 'INQUILINO' },
+    );
+
+    expect(resultados[0]?.id).toBe(
+      'ley820-art10-consignacion-extrajudicial',
+    );
+  });
+
+  it('(p) encuentra primero la multa por no entregar copia del contrato', () => {
+    const resultados = buscarBaseLegal(
+      'multa por no entregar copia del contrato',
+      { rol: 'ARRENDADOR' },
+    );
+
+    expect(resultados[0]?.id).toBe('ley820-art8-obligaciones-arrendador');
   });
 });

@@ -195,4 +195,128 @@ export const ENTRADAS_BASE_LEGAL: readonly EntradaBaseLegal[] = [
     fechaVerificacion: '2026-11-22',
     estado: 'VERIFICADA',
   },
+  {
+    id: 'ley820-art8-obligaciones-arrendador',
+    norma: 'Ley 820 de 2003',
+    articulo: '8',
+    titulo: 'Obligaciones del arrendador',
+    resumen:
+      'El arrendador debe entregar el inmueble en la fecha convenida y en buen estado de servicio, seguridad y sanidad, mantener los servicios y usos convenidos en buen estado, y entregar al arrendatario copia del contrato con firmas originales dentro de los 10 días siguientes a su celebración. Si no entrega la copia, la autoridad puede sancionarlo, a petición de parte, con una multa de 3 mensualidades de arrendamiento.',
+    visiblePara: ['ARRENDADOR', 'INQUILINO'],
+    etiquetas: [
+      'obligaciones',
+      'arrendador',
+      'copia',
+      'multa',
+      'entrega',
+      'servicios',
+    ],
+    fuenteUrl:
+      'https://www.funcionpublica.gov.co/eva/gestornormativo/norma.php?i=8738',
+    fechaVerificacion: '2026-11-22',
+    estado: 'VERIFICADA',
+  },
+  {
+    id: 'ley820-art10-consignacion-extrajudicial',
+    norma: 'Ley 820 de 2003',
+    articulo: '10',
+    titulo: 'Pago por consignación cuando el arrendador no recibe',
+    resumen:
+      'Si el arrendador se niega a recibir el pago del canon, el arrendatario debe consignarlo a favor del arrendador en una entidad autorizada dentro de los 5 días hábiles siguientes al vencimiento del plazo pactado y avisarle por servicio postal autorizado dentro de los 5 días siguientes a la consignación. Si no cumple, queda en mora. Los pagos posteriores se pueden hacer directamente o por consignación, a elección del arrendatario.',
+    visiblePara: ['ARRENDADOR', 'INQUILINO'],
+    etiquetas: [
+      'consignacion',
+      'pago',
+      'mora',
+      'recibir',
+      'negarse',
+      'entidad',
+    ],
+    fuenteUrl:
+      'https://www.funcionpublica.gov.co/eva/gestornormativo/norma.php?i=8738',
+    fechaVerificacion: '2026-11-22',
+    estado: 'VERIFICADA',
+  },
+  {
+    id: 'ley820-art15-servicios-publicos',
+    norma: 'Ley 820 de 2003',
+    articulo: '15',
+    titulo: 'Servicios públicos a cargo del arrendatario',
+    resumen:
+      'Cuando el arrendatario paga los servicios públicos, el arrendador puede exigir garantías o fianzas que no superen el cargo fijo, la conexión y el consumo de 2 períodos consecutivos de facturación. Si el arrendatario no las entrega dentro de los 15 días hábiles siguientes a la celebración del contrato, el arrendador puede darlo por terminado.',
+    visiblePara: ['ARRENDADOR', 'INQUILINO'],
+    etiquetas: [
+      'servicios',
+      'publicos',
+      'garantia',
+      'fianza',
+      'agua',
+      'luz',
+    ],
+    fuenteUrl:
+      'https://www.funcionpublica.gov.co/eva/gestornormativo/norma.php?i=8738',
+    fechaVerificacion: '2026-11-22',
+    estado: 'VERIFICADA',
+  },
+  {
+    id: 'ley820-art17-subarriendo-cesion',
+    norma: 'Ley 820 de 2003',
+    articulo: '17',
+    titulo: 'Subarriendo y cesión del contrato',
+    resumen:
+      'El arrendatario no puede ceder el contrato ni subarrendar el inmueble sin autorización expresa del arrendador. Si lo hace, el arrendador puede terminar el contrato y exigir la entrega del inmueble, o celebrar uno nuevo con los ocupantes reales.',
+    visiblePara: ['ARRENDADOR', 'INQUILINO'],
+    etiquetas: [
+      'subarriendo',
+      'subarrendar',
+      'cesion',
+      'ceder',
+      'autorizacion',
+      'ocupantes',
+    ],
+    fuenteUrl:
+      'https://www.funcionpublica.gov.co/eva/gestornormativo/norma.php?i=8738',
+    fechaVerificacion: '2026-11-22',
+    estado: 'VERIFICADA',
+  },
+  {
+    id: 'ley820-art26-derecho-retencion',
+    norma: 'Ley 820 de 2003',
+    articulo: '26',
+    titulo: 'Derecho de retención del arrendatario',
+    resumen:
+      'Cuando el arrendador deba pagar una indemnización al arrendatario, este no puede ser privado del inmueble sin haberla recibido o sin que se le haya asegurado debidamente su pago.',
+    visiblePara: ['ARRENDADOR', 'INQUILINO'],
+    etiquetas: [
+      'retencion',
+      'retener',
+      'indemnizacion',
+      'desalojo',
+      'inmueble',
+    ],
+    fuenteUrl:
+      'https://www.funcionpublica.gov.co/eva/gestornormativo/norma.php?i=8738',
+    fechaVerificacion: '2026-11-22',
+    estado: 'VERIFICADA',
+  },
+  {
+    id: 'ley820-art27-descuento-reparaciones',
+    norma: 'Ley 820 de 2003',
+    articulo: '27',
+    titulo: 'Descuento por reparaciones indispensables',
+    resumen:
+      'Salvo pacto en contrario, el arrendatario puede descontar de la renta el costo de las reparaciones indispensables no locativas. Cada descuento no puede pasar del 30 % de la renta; si el costo es mayor, puede seguir descontando hasta completarlo. Si al terminar el contrato queda un saldo sin pagar, puede retener el inmueble hasta que el arrendador lo pague.',
+    visiblePara: ['ARRENDADOR', 'INQUILINO'],
+    etiquetas: [
+      'reparaciones',
+      'descuento',
+      'arreglos',
+      'indispensables',
+      'renta',
+    ],
+    fuenteUrl:
+      'https://www.funcionpublica.gov.co/eva/gestornormativo/norma.php?i=8738',
+    fechaVerificacion: '2026-11-22',
+    estado: 'VERIFICADA',
+  },
 ];
