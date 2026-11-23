@@ -12,8 +12,8 @@ describe('leerConfiguracionIa', () => {
   it('valores por defecto de tiempo y cuotas', () => {
     expect(leerConfiguracionIa({})).toMatchObject({
       tiempoMaximoMs: 10000,
-      cuotaUsuarioDia: 30,
-      cuotaGlobalDia: 300,
+      cuotaUsuarioDia: 120,
+      cuotaGlobalDia: 800,
     });
   });
 

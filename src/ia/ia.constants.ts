@@ -12,8 +12,13 @@ export const MODELO_GEMINI_POR_DEFECTO = 'gemini-3.8-flash';
 export const MODELO_FALSO = 'modelo-falso';
 
 export const TIEMPO_MAXIMO_MS_POR_DEFECTO = 10_000;
-export const CUOTA_USUARIO_DIA_POR_DEFECTO = 30;
-export const CUOTA_GLOBAL_DIA_POR_DEFECTO = 300;
+/**
+ * Cuotas por día de Bogotá. Un mensaje del asistente puede gastar hasta 4 llamadas al modelo, así que 120 por
+ * usuario son unos 30 mensajes al día. El global se mantiene por debajo de 1.000 (el límite diario gratuito
+ * de Groq por modelo, verificado el 22/11/2026): 800 deja margen para reintentos y para otras tareas.
+ */
+export const CUOTA_USUARIO_DIA_POR_DEFECTO = 120;
+export const CUOTA_GLOBAL_DIA_POR_DEFECTO = 800;
 
 /** Vigencia de una respuesta en la caché en memoria. */
 export const VIGENCIA_CACHE_MS = 24 * 60 * 60 * 1000;

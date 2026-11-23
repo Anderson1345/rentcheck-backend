@@ -19,6 +19,7 @@ import { SolicitudMantenimientoModule } from './solicitud-mantenimiento/solicitu
 import { InquilinoPanelModule } from './inquilino-panel/inquilino-panel.module';
 import { AlmacenamientoModule } from './almacenamiento/almacenamiento.module';
 import { IaModule } from './ia/ia.module';
+import { AsistenteModule } from './asistente/asistente.module';
 
 @Module({
   imports: [
@@ -39,6 +40,7 @@ import { IaModule } from './ia/ia.module';
     InquilinoPanelModule,
     AlmacenamientoModule,
     IaModule,
+    AsistenteModule,
   ],
   controllers: [AppController],
   providers: [

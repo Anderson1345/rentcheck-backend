@@ -46,6 +46,9 @@ function enteroPositivo(
  * APAGADA: el sistema funciona exactamente como sin ella. Un error aquí impide
  * el arranque; los mensajes nombran las variables pero nunca imprimen valores
  * (ni claves).
+ *
+ * Cuotas por defecto: 120 por usuario y 800 globales al día (un mensaje del
+ * asistente puede gastar hasta 4 llamadas; el global queda por debajo de 1.000).
  */
 export function leerConfiguracionIa(
   env: Record<string, string | undefined>,
