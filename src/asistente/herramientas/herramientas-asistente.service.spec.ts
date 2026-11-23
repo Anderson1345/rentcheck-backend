@@ -18,6 +18,12 @@ const mocks = () => ({
   recibosDelInquilino: jest.fn(),
   listarDeArrendador: jest.fn(),
 });
+const UUIDS = [
+  '11111111-1111-4111-8111-111111111111',
+  '22222222-2222-4222-8222-222222222222',
+  '33333333-3333-4333-8333-333333333333',
+  '44444444-4444-4444-8444-444444444444',
+];
 describe('HerramientasAsistenteService', () => {
   let service: HerramientasAsistenteService;
   let pagoMock: ReturnType<typeof mocks>;
@@ -100,6 +106,31 @@ describe('HerramientasAsistenteService', () => {
     expect(JSON.stringify(r.datos).length).toBeLessThanOrEqual(6000);
     expect(r.datos?.truncado).toBe(true);
   });
+  it('crea hasta tres acciones con los ids de los morosos ya mapeados', async () => {
+    panelMock.obtener.mockResolvedValue({
+      mora: { contratos: 4, periodos: 4, total_centavos: 400 },
+      morosos: UUIDS.map((id) => ({
+        contrato_id: id,
+        unidad: { nombre: 'Unidad' },
+        inquilino: { nombre: 'Inquilino' },
+        periodos: 1,
+        monto_centavos: 100,
+        dias_mora: 5,
+      })),
+      recaudo: {},
+      ocupacion: {},
+      pendientes: { contratos_por_vencer: { cantidad: 0, contratos: [] } },
+    });
+    const resultado = await service.ejecutar(
+      'resumen_panel',
+      {},
+      { rol: 'ARRENDADOR', arrendadorId: 'token-id' },
+    );
+    expect(resultado.acciones).toHaveLength(3);
+    expect(
+      resultado.acciones?.map((accion) => accion.destino.contratoId),
+    ).toEqual(UUIDS.slice(0, 3));
+  });
   it('convierte NotFoundException y oculta errores internos', async () => {
     contratoMock.obtenerEstadoCuenta
       .mockRejectedValueOnce(new NotFoundException('dato privado'))
@@ -108,20 +139,48 @@ describe('HerramientasAsistenteService', () => {
     expect(
       await service.ejecutar(
         'estado_cuenta_contrato',
-        { contrato_id: 'c' },
+        { contrato_id: UUIDS[0] },
         ctx,
       ),
     ).toMatchObject({ error: 'NO_ENCONTRADO' });
     expect(
       await service.ejecutar(
         'estado_cuenta_contrato',
-        { contrato_id: 'c' },
+        { contrato_id: UUIDS[0] },
         ctx,
       ),
     ).toMatchObject({
       error: 'ERROR_INTERNO',
       mensaje: 'No fue posible consultar la información.',
     });
+  });
+  it('rechaza contratos que no sean UUID antes de consultar servicios', async () => {
+    const contexto = { rol: 'ARRENDADOR' as const, arrendadorId: 'a' };
+    for (const contratoId of ['abc', '1; drop']) {
+      const resultado = await service.ejecutar(
+        'estado_cuenta_contrato',
+        { contrato_id: contratoId },
+        contexto,
+      );
+      expect(resultado).toMatchObject({ error: 'PARAMETROS_INVALIDOS' });
+    }
+    for (const nombre of [
+      'documentos_contrato',
+      'mi_estado_de_cuenta',
+      'mis_recibos',
+      'mis_pagos',
+    ]) {
+      const esArrendador = nombre === 'documentos_contrato';
+      const resultado = await service.ejecutar(
+        nombre,
+        { contrato_id: 'abc' },
+        esArrendador ? contexto : { rol: 'INQUILINO', inquilinoId: 'i' },
+      );
+      expect(resultado).toMatchObject({ error: 'PARAMETROS_INVALIDOS' });
+    }
+    expect(contratoMock.obtenerEstadoCuenta).not.toHaveBeenCalled();
+    expect(contratoMock.listar).not.toHaveBeenCalled();
+    expect(pagoMock.listarMios).not.toHaveBeenCalled();
   });
   it('aplica visibilidad de base legal y valida consultas', async () => {
     const inq = await service.ejecutar(

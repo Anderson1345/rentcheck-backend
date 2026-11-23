@@ -20,7 +20,6 @@ import {
   mapearContratosInquilino,
   mapearDocumentos,
   mapearEstadoCuenta,
-  mapearMorosos,
   mapearPagos,
   mapearPanel,
   mapearPazYSalvos,
@@ -93,13 +92,14 @@ export class HerramientasAsistenteService {
           const vencimientos = datos.contratos_por_vencer as {
             contratos?: unknown[];
           };
-          datos.morosos = morososCompletos.slice(0, 10);
+          const morososRecortados = morososCompletos.slice(0, 10);
+          datos.morosos = morososRecortados;
           if (vencimientos.contratos) {
             vencimientos.contratos = vencimientos.contratos.slice(0, 5);
           }
-          const morosos = mapearMorosos(datos.morosos);
-          const acciones = morosos.slice(0, 3).flatMap((m) =>
-            typeof m.contratoId === 'string'
+          const acciones = morososRecortados.slice(0, 3).flatMap((item) => {
+            const m = item as Record<string, unknown>;
+            return typeof m.contratoId === 'string'
               ? [
                   {
                     tipo: 'ABRIR_PANTALLA' as const,
@@ -110,8 +110,8 @@ export class HerramientasAsistenteService {
                     },
                   },
                 ]
-              : [],
-          );
+              : [];
+          });
           respuesta = { ok: true, datos, acciones };
           break;
         }
@@ -350,17 +350,17 @@ export class HerramientasAsistenteService {
       'mi_estado_de_cuenta',
       'mis_recibos',
     ].includes(nombre);
+    const uuid =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     if (
       requiereContrato &&
-      (typeof params.contrato_id !== 'string' ||
-        params.contrato_id.trim().length === 0)
+      (typeof params.contrato_id !== 'string' || !uuid.test(params.contrato_id))
     )
       return null;
     if (
       nombre === 'mis_pagos' &&
       params.contrato_id !== undefined &&
-      (typeof params.contrato_id !== 'string' ||
-        params.contrato_id.trim().length === 0)
+      (typeof params.contrato_id !== 'string' || !uuid.test(params.contrato_id))
     )
       return null;
     return typeof params.contrato_id === 'string'

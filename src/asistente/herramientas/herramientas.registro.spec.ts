@@ -43,8 +43,15 @@ describe('mapeadores de herramientas', () => {
         contrato_id: 'c1',
         monto_centavos: 100,
         fecha_reportada: '2026-01-01',
-        metodo: 'transferencia',
-        correo: SECRETO,
+        periodo: new Date('2025-12-01T00:00:00Z'),
+        estado: 'APROBADO',
+        inquilino: {
+          id: 'i1',
+          nombre: 'Nombre de prueba',
+          cedula: SECRETO,
+          telefono: SECRETO,
+        },
+        comprobante_url: SECRETO,
       },
     ]);
     const ca = mapearContratosArrendador([
@@ -66,6 +73,15 @@ describe('mapeadores de herramientas', () => {
       },
     ]);
     expect(salida(pago, ca, ci)).not.toContain(SECRETO);
+    expect(pago[0]).toMatchObject({
+      pagoId: 'p1',
+      contratoId: 'c1',
+      fecha: '2026-01-01',
+      periodo: '2025-12-01',
+      inquilino: 'Nombre de prueba',
+      estado: 'APROBADO',
+    });
+    expect(pago[0]).not.toHaveProperty('metodo');
   });
   it('minimiza estados de cuenta', () => {
     const estado = mapearEstadoCuenta({
@@ -81,6 +97,78 @@ describe('mapeadores de herramientas', () => {
       ],
     });
     expect(salida(estado)).not.toContain(SECRETO);
+  });
+  it('resume saldos y lista los períodos según mora, revisión y proximidad', () => {
+    const pagados = Array.from({ length: 18 }, (_, i) => ({
+      periodo: new Date(Date.UTC(2024, i, 1)),
+      fechaLimite: new Date(Date.UTC(2024, i, 5)),
+      canonVigenteCentavos: 10000,
+      montoAprobadoCentavos: 10000,
+      estado: 'PAGADO',
+    }));
+    const entrada = mapearEstadoCuenta({
+      estadoPago: 'en_mora',
+      periodos: [
+        ...pagados,
+        {
+          periodo: new Date('2026-01-01T00:00:00Z'),
+          fechaLimite: new Date('2026-01-05T00:00:00Z'),
+          canonVigenteCentavos: 10000,
+          montoAprobadoCentavos: 2500,
+          estado: 'VENCIDO',
+        },
+        {
+          periodo: new Date('2026-02-01T00:00:00Z'),
+          fechaLimite: new Date('2026-02-05T00:00:00Z'),
+          canonVigenteCentavos: 10000,
+          montoAprobadoCentavos: 5000,
+          estado: 'PARCIAL',
+        },
+        {
+          periodo: new Date('2026-03-01T00:00:00Z'),
+          fechaLimite: new Date('2026-03-05T00:00:00Z'),
+          canonVigenteCentavos: 10000,
+          montoAprobadoCentavos: 0,
+          estado: 'EN_REVISION',
+        },
+        ...[4, 5, 6].map((month) => ({
+          periodo: new Date(Date.UTC(2026, month - 1, 1)),
+          fechaLimite: new Date(Date.UTC(2026, month - 1, 5)),
+          canonVigenteCentavos: 10000,
+          montoAprobadoCentavos: 0,
+          estado: 'PENDIENTE',
+        })),
+      ],
+    });
+    expect(entrada).toMatchObject({
+      periodos_vencidos: 1,
+      periodos_parciales: 1,
+      periodos_pagados: 18,
+      periodos_en_revision: 1,
+      saldo_en_mora_centavos: 12500,
+      periodos: [
+        { periodo: '2026-01-01', estado: 'VENCIDO' },
+        { periodo: '2026-02-01', estado: 'PARCIAL' },
+        { periodo: '2026-03-01', estado: 'EN_REVISION' },
+      ],
+      proximo_periodo: { periodo: '2026-04-01', estado: 'PENDIENTE' },
+      ultimo_pagado: { periodo: '2025-06-01', estado: 'PAGADO' },
+    });
+    expect(entrada).not.toHaveProperty('saldo_centavos');
+    expect(entrada).not.toHaveProperty('saldo_cop');
+  });
+  it('marca truncamiento cuando hay más de 12 períodos relevantes', () => {
+    const resultado = mapearEstadoCuenta({
+      periodos: Array.from({ length: 13 }, (_, i) => ({
+        periodo: new Date(Date.UTC(2025, i, 1)),
+        canonVigenteCentavos: 100,
+        montoAprobadoCentavos: 0,
+        estado: 'VENCIDO',
+      })),
+    });
+    expect(resultado.periodos).toHaveLength(12);
+    expect(resultado.periodos_vencidos).toBe(13);
+    expect(resultado.truncado).toBe(true);
   });
   it('minimiza documentos, paz y salvos y recibos aunque traigan URLs', () => {
     const docs = mapearDocumentos([

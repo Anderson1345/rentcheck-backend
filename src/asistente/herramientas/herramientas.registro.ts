@@ -1,4 +1,5 @@
 import { DefinicionHerramienta } from './herramientas.tipos';
+import { formatearCop } from './formatear-cop';
 
 const sinParametros = {
   type: 'object' as const,
@@ -125,7 +126,7 @@ export function mapearMorosos(valor: unknown): Record<string, unknown>[] {
       inquilino: texto(inquilino.nombre),
       periodos: numero(r.periodos),
       saldo_centavos: saldo,
-      saldo_cop: cop(saldo),
+      saldo_cop: formatearCop(saldo),
       dias_mora: numero(r.dias_mora),
     };
   });
@@ -157,12 +158,12 @@ export function mapearPanel(valor: unknown): Record<string, unknown> {
     mes: texto(r.mes),
     calculado_para: texto(r.calculado_para),
     ingresos_mes_centavos: ingresos,
-    ingresos_mes_cop: cop(ingresos),
+    ingresos_mes_cop: formatearCop(ingresos),
     mora: {
       contratos: mora.contratos,
       periodos: mora.periodos,
       total_centavos: m,
-      total_cop: cop(m),
+      total_cop: formatearCop(m),
     },
     morosos,
     contratos_por_vencer: {
@@ -188,23 +189,22 @@ export function mapearPanel(valor: unknown): Record<string, unknown> {
     },
   };
 }
-function cop(centavos: number): string {
-  const pesos = Math.trunc(Math.abs(centavos) / 100);
-  return `${centavos < 0 ? '-' : ''}$${String(pesos).replace(/\B(?=(\d{3})+(?!\d))/g, '.')}`;
-}
-
 export function mapearPagos(valor: unknown): Record<string, unknown>[] {
   return comoLista(valor).map((item) => {
     const r = comoRegistro(item);
     const contrato = comoRegistro(r.contrato);
+    const inquilino = comoRegistro(r.inquilino);
     const centavos = numero(r.monto_centavos) ?? 0;
     return {
       pagoId: texto(r.id) ?? texto(r.pago_id),
       contratoId: texto(r.contrato_id) ?? texto(contrato.id),
       monto_centavos: centavos,
-      monto_cop: cop(centavos),
+      monto_cop: formatearCop(centavos),
       fecha: fecha(r.fecha_reportada),
-      metodo: texto(r.metodo) ?? texto(r.forma_pago),
+      periodo: fecha(r.periodo),
+      ...(texto(inquilino.nombre)
+        ? { inquilino: texto(inquilino.nombre) }
+        : {}),
       estado: texto(r.estado),
     };
   });
@@ -222,7 +222,7 @@ export function mapearContratosArrendador(
       unidad: texto(unidad.nombre),
       inquilino: texto(inquilino.nombre) ?? texto(r.inquilino_nombre),
       canon_centavos: centavos,
-      canon_cop: cop(centavos),
+      canon_cop: formatearCop(centavos),
       estado: texto(r.estado),
       fecha_fin: fecha(r.fecha_fin),
     };
@@ -259,30 +259,49 @@ export function mapearEstadoCuenta(valor: unknown): Record<string, unknown> {
       fecha_limite: fecha(p.fechaLimite) ?? fecha(p.fecha_limite),
       estado: texto(p.estado),
       canon_centavos: canon,
-      canon_cop: cop(canon),
+      canon_cop: formatearCop(canon),
       pagado_centavos: pagado,
-      pagado_cop: cop(pagado),
+      pagado_cop: formatearCop(pagado),
       saldo_centavos: saldo,
-      saldo_cop: cop(saldo),
+      saldo_cop: formatearCop(saldo),
     };
   });
-  const seleccion = periodos.slice(0, 12);
-  const vencidos = seleccion.filter((p) => p.estado === 'VENCIDO').length;
-  const parciales = seleccion.filter((p) => p.estado === 'PARCIAL').length;
-  const pagados = seleccion.filter((p) => p.estado === 'PAGADO').length;
-  const saldo = seleccion.reduce(
-    (s, p) => s + (typeof p.saldo_centavos === 'number' ? p.saldo_centavos : 0),
-    0,
+  const porPeriodoAscendente = [...periodos].sort((a, b) =>
+    String(a.periodo).localeCompare(String(b.periodo)),
   );
+  const periodoRelevante = porPeriodoAscendente.filter(
+    (p) =>
+      p.estado === 'VENCIDO' ||
+      p.estado === 'PARCIAL' ||
+      p.estado === 'EN_REVISION',
+  );
+  const seleccion = periodoRelevante.slice(0, 12);
+  const vencidos = periodos.filter((p) => p.estado === 'VENCIDO').length;
+  const parciales = periodos.filter((p) => p.estado === 'PARCIAL').length;
+  const pagados = periodos.filter((p) => p.estado === 'PAGADO').length;
+  const enRevision = periodos.filter((p) => p.estado === 'EN_REVISION').length;
+  const saldoEnMora = periodos.reduce((s, p) => {
+    if (p.estado !== 'VENCIDO' && p.estado !== 'PARCIAL') return s;
+    return s + (typeof p.saldo_centavos === 'number' ? p.saldo_centavos : 0);
+  }, 0);
+  const proximo =
+    porPeriodoAscendente.find((p) => p.estado === 'PENDIENTE') ?? null;
+  const pagadosOrdenados = porPeriodoAscendente.filter(
+    (p) => p.estado === 'PAGADO',
+  );
+  const ultimoPagado = pagadosOrdenados[pagadosOrdenados.length - 1] ?? null;
   return {
     estado_pago: r.estadoPago ?? r.estado_pago,
     periodos_vencidos: vencidos,
     periodos_parciales: parciales,
     periodos_pagados: pagados,
-    saldo_centavos: saldo,
-    saldo_cop: cop(saldo),
+    periodos_en_revision: enRevision,
+    saldo_en_mora_centavos: saldoEnMora,
+    saldo_en_mora_cop: formatearCop(saldoEnMora),
     periodos: seleccion,
-    ...(periodos.length > seleccion.length ? { truncado: true } : {}),
+    proximo_periodo: proximo,
+    ultimo_pagado: ultimoPagado,
+    ...(periodoRelevante.length > seleccion.length ? { truncado: true } : {}),
   };
 }
 export function mapearDocumentos(valor: unknown): Record<string, unknown>[] {
@@ -305,7 +324,7 @@ export function mapearRecibos(valor: unknown): Record<string, unknown>[] {
       pagoId: texto(r.pago_id),
       periodo: fecha(r.periodo),
       monto_centavos: monto,
-      monto_cop: cop(monto),
+      monto_cop: formatearCop(monto),
       recibo: r.recibo
         ? {
             numero: texto(recibo.numero),
