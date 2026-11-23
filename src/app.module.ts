@@ -20,6 +20,7 @@ import { InquilinoPanelModule } from './inquilino-panel/inquilino-panel.module';
 import { AlmacenamientoModule } from './almacenamiento/almacenamiento.module';
 import { IaModule } from './ia/ia.module';
 import { AsistenteModule } from './asistente/asistente.module';
+import { TopeCanonModule } from './tope-canon/tope-canon.module';
 
 @Module({
   imports: [
@@ -41,6 +42,7 @@ import { AsistenteModule } from './asistente/asistente.module';
     AlmacenamientoModule,
     IaModule,
     AsistenteModule,
+    TopeCanonModule,
   ],
   controllers: [AppController],
   providers: [
