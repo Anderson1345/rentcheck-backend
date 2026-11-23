@@ -467,6 +467,54 @@ describe('AsistenteService', () => {
       expect(tercero).toContain('$9.999.999');
     });
 
+    it('una cifra inventada SIN "$" ("1.600.000 pesos") también regenera UNA vez con aviso', async () => {
+      const { servicio, ia, herramientas } = crear();
+      herramientas.ejecutar.mockResolvedValue({
+        ok: true,
+        datos: { saldo_cop: '$1.500.000' },
+      });
+      ia.generarJson
+        .mockResolvedValueOnce(usa('resumen_panel'))
+        .mockResolvedValueOnce(responde('Te deben 1.600.000 pesos.'))
+        .mockResolvedValueOnce(responde('Te deben 1.500.000 pesos.'));
+      const r = await servicio.responder({ mensaje: '¿quién me debe?' }, ARR);
+      expect(r.respuesta).toBe('Te deben 1.500.000 pesos.');
+      expect(ia.generarJson).toHaveBeenCalledTimes(3);
+      const tercero = (ia.generarJson.mock.calls[2][0] as { texto: string })
+        .texto;
+      expect(tercero).toContain('AVISO_DEL_SISTEMA');
+      expect(tercero).toContain('1.600.000 pesos');
+    });
+
+    it('una cifra en millones inventada que persiste: texto fijo seguro', async () => {
+      const { servicio, ia, herramientas } = crear();
+      herramientas.ejecutar.mockResolvedValue({
+        ok: true,
+        datos: { saldo_cop: '$1.500.000' },
+      });
+      ia.generarJson
+        .mockResolvedValueOnce(usa('resumen_panel'))
+        .mockResolvedValueOnce(responde('Te deben 2 millones.'))
+        .mockResolvedValueOnce(responde('Te deben 2,5 millones.'));
+      const r = await servicio.responder({ mensaje: '¿quién me debe?' }, ARR);
+      expect(r.respuesta).toBe(TEXTO_CIFRAS_NO_VERIFICADAS);
+      expect(ia.generarJson).toHaveBeenCalledTimes(3);
+    });
+
+    it('la misma cifra en otra forma (1,5 millones) pasa sin regenerar', async () => {
+      const { servicio, ia, herramientas } = crear();
+      herramientas.ejecutar.mockResolvedValue({
+        ok: true,
+        datos: { saldo_cop: '$1.500.000' },
+      });
+      ia.generarJson
+        .mockResolvedValueOnce(usa('resumen_panel'))
+        .mockResolvedValueOnce(responde('Te deben 1,5 millones.'));
+      const r = await servicio.responder({ mensaje: '¿quién me debe?' }, ARR);
+      expect(r.respuesta).toBe('Te deben 1,5 millones.');
+      expect(ia.generarJson).toHaveBeenCalledTimes(2);
+    });
+
     it('si la cifra inventada persiste: texto fijo seguro y se conservan las acciones', async () => {
       const { servicio, ia, herramientas } = crear();
       herramientas.ejecutar.mockResolvedValue({
