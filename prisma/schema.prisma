@@ -506,3 +506,29 @@ model CodigoCorreo {
 
   @@index([correo, proposito, creado_en])
 }
+
+enum ResultadoUsoIa {
+  OK
+  CACHE
+  ERROR
+  CUOTA
+  TIEMPO
+}
+
+/// Una llamada al módulo de IA (IA0-B). SOLO metadatos: nunca el texto, la imagen ni la respuesta.
+/// `usuario_id` es el id del arrendador o inquilino que la pidió (sin clave foránea: es histórico de uso).
+model UsoIa {
+  id             String         @id @default(uuid()) @db.Uuid
+  usuario_id     String?
+  tarea          String
+  proveedor      String
+  modelo         String
+  resultado      ResultadoUsoIa
+  duracion_ms    Int
+  tokens_entrada Int?
+  tokens_salida  Int?
+  creado_en      DateTime       @default(now())
+
+  @@index([creado_en])
+  @@index([usuario_id, creado_en])
+}

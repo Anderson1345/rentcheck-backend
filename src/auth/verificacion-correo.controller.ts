@@ -20,14 +20,14 @@ export class VerificacionCorreoController {
 
   @Get('capacidades')
   @ApiOperation({
-    summary: 'Qué funciones dependen del proveedor de correo',
+    summary: 'Qué funciones dependen de proveedores externos (correo, IA)',
     description:
-      'Ambas son true solo si hay un proveedor configurado (CORREO_PROVEEDOR distinto de desactivado). La recuperación de contraseña se implementa en B0.4-D2; aquí solo se reporta el mismo valor.',
+      'verificacion_correo y recuperacion_contrasena son true solo si hay un proveedor de correo configurado (CORREO_PROVEEDOR distinto de desactivado). ia.activa es true solo si hay un proveedor de IA configurado (IA_PROVEEDOR); sin él, ninguna función de IA se ofrece.',
   })
   @ApiResponse({
     status: HttpStatus.OK,
     description:
-      '{ verificacion_correo: boolean, recuperacion_contrasena: boolean }',
+      '{ verificacion_correo: boolean, recuperacion_contrasena: boolean, ia: { activa: boolean } }',
   })
   capacidades() {
     return this.verificacion.capacidades();
