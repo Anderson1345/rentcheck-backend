@@ -7,7 +7,7 @@ import {
   RespuestaCanal,
 } from './canal-ia.interface';
 import { AlmacenUsoIa, RegistroUso } from './ia-uso.service';
-import { IaService } from './ia.service';
+import { crearPresupuestoEspera, IaService } from './ia.service';
 import { ConfiguracionIa } from './ia.config';
 
 class Datos {
@@ -40,7 +40,10 @@ class UsoEnMemoria implements AlmacenUsoIa {
     return Promise.resolve(
       this.filas.filter(
         (f) =>
-          ['OK', 'ERROR', 'TIEMPO'].includes(f.resultado) &&
+          // Igual que UsoIaService: cuentan los intentos que RESPONDIERON (OK, o ERROR con tokens: JSON que
+          // no validó); un 429, un 5xx o un tiempo agotado no cuentan.
+          (f.resultado === 'OK' ||
+            (f.resultado === 'ERROR' && f.tokensEntrada !== undefined)) &&
           f.creadoEn >= filtro.desde &&
           f.creadoEn < filtro.hasta &&
           (filtro.usuarioId === undefined || f.usuarioId === filtro.usuarioId),
@@ -267,16 +270,16 @@ describe('IaService', () => {
     });
   });
 
-  describe('429 del proveedor', () => {
-    it('con Retry-After de 3 s o menos espera y reintenta UNA vez', async () => {
+  describe('429 del proveedor (proveedor ocupado)', () => {
+    it('con Retry-After de 8 s o menos espera y reintenta UNA vez', async () => {
       jest.useFakeTimers();
       const { servicio, canal } = crear();
       canal.configurar('t', [
-        new ErrorProveedorIa('CUOTA', 'x', 3000),
+        new ErrorProveedorIa('CUOTA', 'x', 8000),
         OK_VALIDO,
       ]);
       const promesa = servicio.generarJson(peticion());
-      await jest.advanceTimersByTimeAsync(2999);
+      await jest.advanceTimersByTimeAsync(7999);
       expect(canal.llamadas).toHaveLength(1);
       await jest.advanceTimersByTimeAsync(1);
       const r = await promesa;
@@ -294,15 +297,27 @@ describe('IaService', () => {
       expect(canal.llamadas).toHaveLength(2);
     });
 
-    it('con Retry-After mayor de 3 s no espera: IA_CUOTA_AGOTADA (429) sin reintentar', async () => {
+    it('con Retry-After mayor de 8 s no espera: 429 IA_PROVEEDOR_OCUPADO (no IA_CUOTA_AGOTADA) sin reintentar', async () => {
       const { servicio, canal } = crear();
-      canal.fallar('t', new ErrorProveedorIa('CUOTA', 'x', 3001));
+      canal.fallar('t', new ErrorProveedorIa('CUOTA', 'x', 8001));
       const e = await error(servicio.generarJson(peticion()));
-      expect(e).toMatchObject({ status: 429, codigo: 'IA_CUOTA_AGOTADA' });
+      expect(e).toMatchObject({ status: 429, codigo: 'IA_PROVEEDOR_OCUPADO' });
       expect(canal.llamadas).toHaveLength(1);
     });
 
-    it('si el reintento también da 429: IA_CUOTA_AGOTADA tras dos llamadas', async () => {
+    it('un Retry-After de 4 s (que antes se rechazaba por pasar de 3 s) ahora se espera', async () => {
+      jest.useFakeTimers();
+      const { servicio, canal } = crear();
+      canal.configurar('t', [
+        new ErrorProveedorIa('CUOTA', 'x', 4000),
+        OK_VALIDO,
+      ]);
+      const promesa = servicio.generarJson(peticion());
+      await jest.advanceTimersByTimeAsync(4000);
+      await expect(promesa).resolves.toMatchObject({ desdeCache: false });
+    });
+
+    it('si el reintento también da 429: IA_PROVEEDOR_OCUPADO tras dos llamadas', async () => {
       jest.useFakeTimers();
       const { servicio, canal } = crear();
       canal.fallar('t', new ErrorProveedorIa('CUOTA', 'x', 1000));
@@ -310,12 +325,170 @@ describe('IaService', () => {
       await jest.advanceTimersByTimeAsync(1000);
       expect(await promesa).toMatchObject({
         status: 429,
-        codigo: 'IA_CUOTA_AGOTADA',
+        codigo: 'IA_PROVEEDOR_OCUPADO',
       });
       expect(canal.llamadas).toHaveLength(2);
     });
 
-    it('la espera por 429 del proveedor no cuenta como cuota propia agotada: cada llamada al proveedor sí cuenta', async () => {
+    it('el mensaje es el de "muy ocupado" y trae reintentar_en_segundos (redondeado hacia arriba) cuando el proveedor da Retry-After', async () => {
+      const { servicio, canal } = crear();
+      canal.fallar('t', new ErrorProveedorIa('CUOTA', 'x', 20_500));
+      try {
+        await servicio.generarJson(peticion());
+        throw new Error('debía fallar');
+      } catch (e) {
+        expect(e).toBeInstanceOf(HttpException);
+        expect((e as HttpException).getStatus()).toBe(429);
+        expect((e as HttpException).getResponse()).toEqual({
+          codigo: 'IA_PROVEEDOR_OCUPADO',
+          mensaje:
+            'El asistente está muy ocupado. Intenta de nuevo en unos segundos.',
+          detalles: { reintentar_en_segundos: 21 },
+        });
+      }
+    });
+
+    it('sin Retry-After del proveedor no inventa reintentar_en_segundos', async () => {
+      jest.useFakeTimers();
+      const { servicio, canal } = crear();
+      canal.fallar('t', new ErrorProveedorIa('CUOTA', 'x'));
+      const promesa = servicio
+        .generarJson(peticion())
+        .catch((e: HttpException) => e);
+      await jest.advanceTimersByTimeAsync(1000);
+      const e = (await promesa) as HttpException;
+      expect(e.getResponse()).toEqual({
+        codigo: 'IA_PROVEEDOR_OCUPADO',
+        mensaje:
+          'El asistente está muy ocupado. Intenta de nuevo en unos segundos.',
+      });
+    });
+
+    it('cuota propia sigue siendo IA_CUOTA_AGOTADA: si al volver de la espera ya no hay cupo, se informa la cuota propia', async () => {
+      jest.useFakeTimers();
+      const { servicio, canal, uso } = crear({ cuotaUsuarioDia: 1 });
+      canal.configurar('t', [
+        new ErrorProveedorIa('CUOTA', 'x', 500),
+        OK_VALIDO,
+      ]);
+      // El intento fallido no cuenta (no respondió): sigue habiendo cupo y el reintento sale bien.
+      const promesa = servicio.generarJson(peticion());
+      await jest.advanceTimersByTimeAsync(500);
+      await expect(promesa).resolves.toMatchObject({ desdeCache: false });
+      expect(uso.filas.map((f) => f.resultado)).toEqual(['ERROR', 'OK']);
+      // Ahora sí se llegó al límite propio: IA_CUOTA_AGOTADA, sin llamar al proveedor.
+      const e = await error(
+        servicio.generarJson(peticion({ texto: 'otro texto' })),
+      );
+      expect(e).toMatchObject({ status: 429, codigo: 'IA_CUOTA_AGOTADA' });
+    });
+
+    it('un intento que terminó en 429 NO consume la cuota del usuario', async () => {
+      const { servicio, canal } = crear({ cuotaUsuarioDia: 2 });
+      canal.fallar('t', new ErrorProveedorIa('CUOTA', 'x', 9000));
+      for (let i = 0; i < 5; i++) {
+        const e = await error(
+          servicio.generarJson(peticion({ texto: `intento ${i}` })),
+        );
+        // Siempre "proveedor ocupado", nunca "cuota propia agotada" por culpa de los 429.
+        expect(e.codigo).toBe('IA_PROVEEDOR_OCUPADO');
+      }
+    });
+
+    describe('presupuesto de espera por mensaje', () => {
+      it('máximo 2 esperas: la tercera 429 del mismo mensaje no espera y responde IA_PROVEEDOR_OCUPADO', async () => {
+        jest.useFakeTimers();
+        const { servicio, canal } = crear();
+        const presupuestoEspera = crearPresupuestoEspera();
+        for (const texto of ['paso 1', 'paso 2']) {
+          canal.configurar('t', [
+            new ErrorProveedorIa('CUOTA', 'x', 1000),
+            OK_VALIDO,
+          ]);
+          const p = servicio.generarJson(
+            peticion({ texto, presupuestoEspera }),
+          );
+          await jest.advanceTimersByTimeAsync(1000);
+          await p;
+        }
+        expect(presupuestoEspera.esperas).toBe(2);
+        canal.fallar('t', new ErrorProveedorIa('CUOTA', 'x', 500));
+        const llamadasAntes = canal.llamadas.length;
+        const e = await error(
+          servicio.generarJson(
+            peticion({ texto: 'paso 3', presupuestoEspera }),
+          ),
+        );
+        expect(e).toMatchObject({
+          status: 429,
+          codigo: 'IA_PROVEEDOR_OCUPADO',
+        });
+        expect(canal.llamadas.length - llamadasAntes).toBe(1); // sin reintento
+      });
+
+      it('máximo 12 s en total: una espera que lo rebasa no se hace', async () => {
+        jest.useFakeTimers();
+        const { servicio, canal } = crear();
+        const presupuestoEspera = crearPresupuestoEspera();
+        canal.configurar('t', [
+          new ErrorProveedorIa('CUOTA', 'x', 8000),
+          OK_VALIDO,
+        ]);
+        const primero = servicio.generarJson(
+          peticion({ texto: 'paso 1', presupuestoEspera }),
+        );
+        await jest.advanceTimersByTimeAsync(8000);
+        await primero;
+        expect(presupuestoEspera).toMatchObject({
+          esperas: 1,
+          msGastados: 8000,
+        });
+
+        // 8 + 5 = 13 s > 12 s: no espera.
+        canal.fallar('t', new ErrorProveedorIa('CUOTA', 'x', 5000));
+        const e = await error(
+          servicio.generarJson(
+            peticion({ texto: 'paso 2', presupuestoEspera }),
+          ),
+        );
+        expect(e.codigo).toBe('IA_PROVEEDOR_OCUPADO');
+
+        // 8 + 4 = 12 s: justo cabe.
+        canal.configurar('t', [
+          new ErrorProveedorIa('CUOTA', 'x', 4000),
+          OK_VALIDO,
+        ]);
+        const tercero = servicio.generarJson(
+          peticion({ texto: 'paso 3', presupuestoEspera }),
+        );
+        await jest.advanceTimersByTimeAsync(4000);
+        await expect(tercero).resolves.toMatchObject({ desdeCache: false });
+        expect(presupuestoEspera).toMatchObject({
+          esperas: 2,
+          msGastados: 12_000,
+        });
+      });
+
+      it('sin presupuesto en la petición, cada generarJson tiene el suyo (los otros módulos no cambian)', async () => {
+        jest.useFakeTimers();
+        const { servicio, canal } = crear();
+        for (const texto of ['a', 'b', 'c']) {
+          canal.configurar('t', [
+            new ErrorProveedorIa('CUOTA', 'x', 1000),
+            OK_VALIDO,
+          ]);
+          const p = servicio.generarJson(peticion({ texto }));
+          await jest.advanceTimersByTimeAsync(1000);
+          await expect(p).resolves.toBeDefined();
+        }
+      });
+
+      it('crearPresupuestoEspera empieza en cero', () => {
+        expect(crearPresupuestoEspera()).toEqual({ esperas: 0, msGastados: 0 });
+      });
+    });
+
+    it('la espera por 429 del proveedor queda registrada como ERROR sin tokens (no cuenta) y el reintento como OK', async () => {
       jest.useFakeTimers();
       const { servicio, canal, uso } = crear();
       canal.configurar('t', [
@@ -326,6 +499,7 @@ describe('IaService', () => {
       await jest.advanceTimersByTimeAsync(500);
       await promesa;
       expect(uso.filas.map((f) => f.resultado)).toEqual(['ERROR', 'OK']);
+      expect(uso.filas[0].tokensEntrada).toBeUndefined();
     });
   });
 
@@ -442,13 +616,35 @@ describe('IaService', () => {
       expect(canal.llamadas).toHaveLength(1);
     });
 
-    it('un intento que llegó al proveedor y falló también cuenta', async () => {
-      const { servicio, canal } = crear({ cuotaUsuarioDia: 1 });
-      canal.fallar('t', new ErrorProveedorIa('SERVIDOR', 'x'));
-      await error(servicio.generarJson(peticion({ texto: 'a' })));
-      const e = await error(servicio.generarJson(peticion({ texto: 'b' })));
-      expect(e.codigo).toBe('IA_CUOTA_AGOTADA');
-      expect(canal.llamadas).toHaveLength(1);
+    it.each(['SERVIDOR', 'RECHAZADA', 'RESPUESTA_INVALIDA', 'TIEMPO'] as const)(
+      'un intento sin respuesta del proveedor (%s) NO consume la cuota del usuario (RP10-A)',
+      async (tipo) => {
+        const { servicio, canal } = crear({ cuotaUsuarioDia: 1 });
+        canal.fallar('t', new ErrorProveedorIa(tipo, 'x'));
+        for (const texto of ['a', 'b', 'c']) {
+          const e = await error(servicio.generarJson(peticion({ texto })));
+          // Siempre "no disponible": el fallo del proveedor nunca se vuelve "cuota agotada".
+          expect(e.codigo).toBe('IA_NO_DISPONIBLE');
+        }
+        expect(canal.llamadas).toHaveLength(3);
+      },
+    );
+
+    it('una respuesta con JSON inválido SÍ cuenta (el proveedor respondió y gastó una llamada), aunque no reporte tokens', async () => {
+      const { servicio, canal, uso } = crear({ cuotaUsuarioDia: 1 });
+      canal.configurar('t', 'basura');
+      await error(servicio.generarJson(peticion()));
+      // El canal falso no reporta tokens: el servicio anota 0 para marcar "respondió".
+      // Ese intento ya agotó la cuota de 1: la reparación se bloquea (fila CUOTA) sin llamar de nuevo.
+      expect(uso.filas.map((f) => f.resultado)).toEqual(['ERROR', 'CUOTA']);
+      expect(uso.filas[0].tokensEntrada).toBe(0);
+      expect(uso.filas[0].tokensSalida).toBe(0);
+      expect(
+        await uso.contarIntentos({
+          desde: new Date(0),
+          hasta: new Date(Date.now() + 1000),
+        }),
+      ).toBe(1);
     });
 
     it('la reparación de JSON inválido también respeta la cuota (no hay segunda llamada si ya se agotó)', async () => {

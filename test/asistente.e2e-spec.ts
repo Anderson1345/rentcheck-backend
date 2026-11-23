@@ -8,6 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { AppModule } from '../src/app.module';
 import { configurarApp } from '../src/configurar-app';
 import { CanalIaFalso } from '../src/ia/canal-falso';
+import { ErrorProveedorIa } from '../src/ia/canal-ia.interface';
 import { CANAL_IA } from '../src/ia/ia.constants';
 import { PrismaService } from '../src/prisma/prisma.service';
 import {
@@ -353,6 +354,52 @@ describe('Asistente de chat (e2e, ASIS-B1)', () => {
     // Solo metadatos de la llamada al modelo (sin el mensaje).
     expect(JSON.stringify(filas)).not.toContain('hola');
     expect(filas[0].tarea).toBe('asistente-paso');
+  });
+
+  describe('proveedor ocupado vs cuota propia (RP10-A)', () => {
+    it('un 429 del proveedor que no se puede esperar responde 429 IA_PROVEEDOR_OCUPADO con reintentar_en_segundos, no IA_CUOTA_AGOTADA', async () => {
+      // Retry-After de 20 s: pasa de los 8 s que el servidor está dispuesto a esperar.
+      canal.fallar(
+        'asistente-paso',
+        new ErrorProveedorIa('CUOTA', 'x', 20_000),
+      );
+      const r = await mensaje(tokenArrendador, {
+        mensaje: 'prueba de proveedor ocupado',
+      }).expect(HttpStatus.TOO_MANY_REQUESTS);
+      expect(r.body).toMatchObject({
+        statusCode: 429,
+        codigo: 'IA_PROVEEDOR_OCUPADO',
+        mensaje:
+          'El asistente está muy ocupado. Intenta de nuevo en unos segundos.',
+        detalles: { reintentar_en_segundos: 20 },
+      });
+      expect(canal.llamadas).toHaveLength(1);
+    });
+
+    it('esos intentos fallidos no consumen la cuota del usuario (no hay filas que cuenten)', async () => {
+      const antes = await prisma.usoIa.findMany({
+        where: { tarea: 'asistente-paso' },
+        select: { id: true },
+      });
+      canal.fallar(
+        'asistente-paso',
+        new ErrorProveedorIa('CUOTA', 'x', 20_000),
+      );
+      await mensaje(tokenArrendador, { mensaje: 'otra prueba ocupada' }).expect(
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+      const nuevas = (
+        await prisma.usoIa.findMany({
+          where: {
+            tarea: 'asistente-paso',
+            id: { notIn: antes.map((f) => f.id) },
+          },
+        })
+      ).filter((f) => f.creado_en.getTime() > 0);
+      expect(nuevas.map((f) => f.resultado)).toEqual(['ERROR']);
+      // Sin tokens: el conteo de la cuota los ignora (ver FILTRO_INTENTOS_QUE_CUENTAN).
+      expect(nuevas[0].tokens_entrada).toBeNull();
+    });
   });
 
   describe('con la IA apagada', () => {

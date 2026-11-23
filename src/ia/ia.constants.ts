@@ -25,10 +25,16 @@ export const VIGENCIA_CACHE_MS = 24 * 60 * 60 * 1000;
 /** Máximo de respuestas en la caché en memoria. */
 export const MAXIMO_ENTRADAS_CACHE = 200;
 
-/** Un 429 del proveedor solo se espera si su Retry-After es de este tiempo o menos. */
-export const ESPERA_MAXIMA_429_MS = 3000;
+/** Un 429 del proveedor solo se espera si su Retry-After es de este tiempo o menos (RP10-A: antes 3 s). */
+export const ESPERA_MAXIMA_429_MS = 8000;
 /** Espera cuando el proveedor responde 429 sin Retry-After. */
 export const ESPERA_429_SIN_CABECERA_MS = 1000;
+/**
+ * Presupuesto de espera por 429 de UN mensaje del asistente (que puede hacer hasta 4 llamadas al modelo):
+ * máximo 2 esperas y 12 s en total. Superado, se responde 429 IA_PROVEEDOR_OCUPADO sin esperar más.
+ */
+export const MAXIMO_ESPERAS_POR_MENSAJE = 2;
+export const PRESUPUESTO_ESPERA_MS = 12_000;
 
 /** Tope de tokens de la respuesta (una extracción JSON es corta). */
 export const MAXIMO_TOKENS_RESPUESTA = 2048;

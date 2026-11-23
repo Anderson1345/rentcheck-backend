@@ -296,6 +296,64 @@ describe('AsistenteService', () => {
     });
   });
 
+  describe('presupuesto de espera por 429 (RP10-A)', () => {
+    const presupuestoDe = (llamada: unknown) =>
+      (llamada as [{ presupuestoEspera?: object }])[0].presupuestoEspera;
+
+    it('todos los pasos de UN mensaje comparten el mismo presupuesto de espera', async () => {
+      const { servicio, ia, herramientas } = crear();
+      herramientas.ejecutar.mockResolvedValue({ ok: true, datos: {} });
+      ia.generarJson
+        .mockResolvedValueOnce(usa('resumen_panel'))
+        .mockResolvedValueOnce(usa('pagos_por_validar'))
+        .mockResolvedValueOnce(responde('listo'));
+      await servicio.responder({ mensaje: 'hola' }, ARR);
+      expect(ia.generarJson).toHaveBeenCalledTimes(3);
+      const primero = presupuestoDe(ia.generarJson.mock.calls[0]);
+      expect(primero).toEqual({ esperas: 0, msGastados: 0 });
+      expect(presupuestoDe(ia.generarJson.mock.calls[1])).toBe(primero);
+      expect(presupuestoDe(ia.generarJson.mock.calls[2])).toBe(primero);
+    });
+
+    it('cada mensaje tiene el suyo: lo gastado por uno no afecta al siguiente', async () => {
+      const { servicio, ia } = crear();
+      ia.generarJson.mockResolvedValue(responde('ok'));
+      await servicio.responder({ mensaje: 'uno' }, ARR);
+      await servicio.responder({ mensaje: 'dos' }, ARR);
+      const a = presupuestoDe(ia.generarJson.mock.calls[0]);
+      const b = presupuestoDe(ia.generarJson.mock.calls[1]);
+      expect(a).toBeDefined();
+      expect(b).toBeDefined();
+      expect(a).not.toBe(b);
+    });
+
+    it('el proveedor ocupado (429 IA_PROVEEDOR_OCUPADO) pasa tal cual, con su código y sus detalles', async () => {
+      const { servicio, ia } = crear();
+      ia.generarJson.mockRejectedValueOnce(
+        new HttpException(
+          {
+            codigo: 'IA_PROVEEDOR_OCUPADO',
+            mensaje:
+              'El asistente está muy ocupado. Intenta de nuevo en unos segundos.',
+            detalles: { reintentar_en_segundos: 9 },
+          },
+          429,
+        ),
+      );
+      try {
+        await servicio.responder({ mensaje: 'hola' }, ARR);
+        throw new Error('debía fallar');
+      } catch (e) {
+        expect(e).toBeInstanceOf(HttpException);
+        expect((e as HttpException).getStatus()).toBe(429);
+        expect((e as HttpException).getResponse()).toMatchObject({
+          codigo: 'IA_PROVEEDOR_OCUPADO',
+          detalles: { reintentar_en_segundos: 9 },
+        });
+      }
+    });
+  });
+
   describe('límites', () => {
     it('máximo 3 ejecuciones y 4 llamadas al modelo; si a la última aún pide herramienta, mensaje fijo', async () => {
       const { servicio, ia, herramientas } = crear();

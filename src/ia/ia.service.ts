@@ -28,6 +28,8 @@ import {
   CONFIG_IA,
   ESPERA_429_SIN_CABECERA_MS,
   ESPERA_MAXIMA_429_MS,
+  MAXIMO_ESPERAS_POR_MENSAJE,
+  PRESUPUESTO_ESPERA_MS,
 } from './ia.constants';
 import { hoyEnBogota, inicioDelDiaBogota } from '../common/hoy-bogota.util';
 
@@ -35,6 +37,19 @@ const DIA_MS = 24 * 60 * 60 * 1000;
 
 const AVISO_REPARACION =
   'Tu respuesta anterior no cumplió el formato pedido. Responde SOLO con un objeto JSON válido que cumpla exactamente lo indicado.';
+
+/**
+ * Cuánto se ha esperado por 429 del proveedor en UN mensaje del asistente. El orquestador crea uno por mensaje
+ * y lo pasa en cada paso; quien no lo pasa (otros módulos) tiene uno propio por llamada.
+ */
+export interface PresupuestoEspera {
+  esperas: number;
+  msGastados: number;
+}
+
+export function crearPresupuestoEspera(): PresupuestoEspera {
+  return { esperas: 0, msGastados: 0 };
+}
 
 export interface PeticionJson<T extends object> {
   /** Identifica la tarea (p. ej. `leer-comprobante`): separa cuotas, caché y el canal falso. */
@@ -46,6 +61,8 @@ export interface PeticionJson<T extends object> {
   imagen?: { datos: Buffer; tipoMime: string };
   /** Clase con decoradores de class-validator (como los DTO del repo): lo que el modelo devuelva debe validar. */
   esquema: new () => T;
+  /** Presupuesto de espera por 429 compartido por los pasos de un mismo mensaje (ver `PresupuestoEspera`). */
+  presupuestoEspera?: PresupuestoEspera;
 }
 
 export interface ResultadoJson<T> {
@@ -80,7 +97,9 @@ function extraerJson(texto: string): unknown {
  * Llamada segura a un modelo de IA para otros módulos (no hay endpoint público). Apagada por defecto
  * (`IA_PROVEEDOR`); con proveedor ofrece `generarJson` con cuotas por día de Bogotá (por usuario y
  * global), caché en memoria, tiempo máximo y degradación limpia (503 `IA_NO_DISPONIBLE`, 429
- * `IA_CUOTA_AGOTADA`). Ni las claves ni el contenido del usuario llegan a logs, errores o UsoIa.
+ * `IA_CUOTA_AGOTADA` si se acabó la cuota PROPIA, 429 `IA_PROVEEDOR_OCUPADO` si el proveedor limitó el
+ * ritmo y la espera acotada no alcanzó). Ni las claves ni el contenido del usuario llegan a logs, errores
+ * o UsoIa.
  */
 @Injectable()
 export class IaService {
@@ -107,6 +126,7 @@ export class IaService {
     const canal = this.canal;
     if (!this.disponible() || canal === null) throw this.noDisponible();
 
+    const presupuesto = peticion.presupuestoEspera ?? crearPresupuestoEspera();
     const proveedor = canal.proveedor;
     const modelo = peticion.imagen
       ? this.config.modeloVision
@@ -153,6 +173,7 @@ export class IaService {
         canal,
         solicitud,
         base,
+        presupuesto,
       );
 
       const objeto = extraerJson(respuesta.texto);
@@ -169,7 +190,17 @@ export class IaService {
         await this.anotar({ ...base, resultado: 'OK', duracionMs, ...tokens });
         return { datos, desdeCache: false, proveedor, modelo };
       }
-      await this.anotar({ ...base, resultado: 'ERROR', duracionMs, ...tokens });
+      // El proveedor SÍ respondió (pero con un JSON que no valida): este intento cuenta para la cuota. Se
+      // marca con tokens (0 si el proveedor no los reportó) porque ese es el único dato que separa, sin
+      // cambiar el esquema, una respuesta inválida (cuenta) de un 429, un 5xx o un tiempo agotado (no
+      // cuentan y se anotan sin tokens). Ver FILTRO_INTENTOS_QUE_CUENTAN en ia-uso.service.ts.
+      await this.anotar({
+        ...base,
+        resultado: 'ERROR',
+        duracionMs,
+        tokensEntrada: tokens.tokensEntrada ?? 0,
+        tokensSalida: tokens.tokensSalida ?? 0,
+      });
       this.logger.warn(
         `La IA devolvió un JSON que no valida (tarea "${peticion.tarea}", intento ${intento + 1}).`,
       );
@@ -177,11 +208,16 @@ export class IaService {
     throw this.noDisponible();
   }
 
-  /** Una llamada al canal; un 429 con espera corta se reintenta UNA vez. Anota cada intento que llegó al proveedor. */
+  /**
+   * Una llamada al canal; un 429 con espera corta se reintenta UNA vez, mientras quede presupuesto de espera
+   * (máximo 2 esperas y 12 s por mensaje). Anota cada intento. Un 429 que no se puede esperar (o que se repite)
+   * es "proveedor ocupado", NO cuota propia agotada.
+   */
   private async llamarCanal(
     canal: CanalIa,
     solicitud: SolicitudCanal,
     base: Omit<RegistroUso, 'resultado' | 'duracionMs'>,
+    presupuesto: PresupuestoEspera,
   ): Promise<{ respuesta: RespuestaCanal; duracionMs: number }> {
     let reintentado = false;
     for (;;) {
@@ -204,13 +240,18 @@ export class IaService {
         );
         if (tipo !== 'CUOTA') throw this.noDisponible();
 
-        const espera =
-          (error as ErrorProveedorIa).retryAfterMs ??
-          ESPERA_429_SIN_CABECERA_MS;
-        if (reintentado || espera > ESPERA_MAXIMA_429_MS) {
-          throw this.cuotaAgotada();
+        const retryAfterMs = (error as ErrorProveedorIa).retryAfterMs;
+        const espera = retryAfterMs ?? ESPERA_429_SIN_CABECERA_MS;
+        const cabe =
+          espera <= ESPERA_MAXIMA_429_MS &&
+          presupuesto.esperas < MAXIMO_ESPERAS_POR_MENSAJE &&
+          presupuesto.msGastados + espera <= PRESUPUESTO_ESPERA_MS;
+        if (reintentado || !cabe) {
+          throw this.proveedorOcupado(retryAfterMs);
         }
         reintentado = true;
+        presupuesto.esperas += 1;
+        presupuesto.msGastados += espera;
         await new Promise<void>((resolver) => setTimeout(resolver, espera));
         await this.exigirCupo(base);
       }
@@ -302,6 +343,31 @@ export class IaService {
       mensaje:
         'La función de inteligencia artificial no está disponible por ahora.',
     });
+  }
+
+  /**
+   * 429 porque el PROVEEDOR limitó el ritmo (no porque se acabó la cuota diaria propia): la persona puede
+   * reintentar en unos segundos. `reintentar_en_segundos` solo va si el proveedor dio un Retry-After.
+   */
+  private proveedorOcupado(retryAfterMs?: number): HttpException {
+    return new HttpException(
+      {
+        codigo: 'IA_PROVEEDOR_OCUPADO',
+        mensaje:
+          'El asistente está muy ocupado. Intenta de nuevo en unos segundos.',
+        ...(retryAfterMs !== undefined
+          ? {
+              detalles: {
+                reintentar_en_segundos: Math.max(
+                  1,
+                  Math.ceil(retryAfterMs / 1000),
+                ),
+              },
+            }
+          : {}),
+      },
+      HttpStatus.TOO_MANY_REQUESTS,
+    );
   }
 
   private cuotaAgotada(): HttpException {
