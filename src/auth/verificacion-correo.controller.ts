@@ -8,7 +8,14 @@ import {
   Post,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { ApiBody, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBody,
+  ApiOkResponse,
+  ApiOperation,
+  ApiResponse,
+  ApiTags,
+} from '@nestjs/swagger';
+import { CapacidadesDto } from './dto/capacidades.dto';
 import { ReenviarVerificacionDto } from './dto/reenviar-verificacion.dto';
 import { VerificarCorreoDto } from './dto/verificar-correo.dto';
 import { VerificacionCorreoService } from './verificacion-correo.service';
@@ -24,12 +31,12 @@ export class VerificacionCorreoController {
     description:
       'verificacion_correo y recuperacion_contrasena son true solo si hay un proveedor de correo configurado (CORREO_PROVEEDOR distinto de desactivado). ia.activa es true solo si hay un proveedor de IA configurado (IA_PROVEEDOR); sin él, ninguna función de IA se ofrece.',
   })
-  @ApiResponse({
-    status: HttpStatus.OK,
+  @ApiOkResponse({
+    type: CapacidadesDto,
     description:
-      '{ verificacion_correo: boolean, recuperacion_contrasena: boolean, ia: { activa: boolean } }',
+      'Qué funciones ofrece el servidor: { verificacion_correo, recuperacion_contrasena, ia: { activa } }.',
   })
-  capacidades() {
+  capacidades(): CapacidadesDto {
     return this.verificacion.capacidades();
   }
 
