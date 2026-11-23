@@ -131,9 +131,7 @@ describe('ENTRADAS_BASE_LEGAL', () => {
       rol: 'INQUILINO',
     });
 
-    expect(resultados[0]?.id).toBe(
-      'ley820-art27-descuento-reparaciones',
-    );
+    expect(resultados[0]?.id).toBe('ley820-art27-descuento-reparaciones');
   });
 
   it('(n) encuentra primero las garantías por servicios públicos', () => {
@@ -151,9 +149,7 @@ describe('ENTRADAS_BASE_LEGAL', () => {
       { rol: 'INQUILINO' },
     );
 
-    expect(resultados[0]?.id).toBe(
-      'ley820-art10-consignacion-extrajudicial',
-    );
+    expect(resultados[0]?.id).toBe('ley820-art10-consignacion-extrajudicial');
   });
 
   it('(p) encuentra primero la multa por no entregar copia del contrato', () => {

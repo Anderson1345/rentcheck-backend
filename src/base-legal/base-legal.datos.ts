@@ -245,14 +245,7 @@ export const ENTRADAS_BASE_LEGAL: readonly EntradaBaseLegal[] = [
     resumen:
       'Cuando el arrendatario paga los servicios públicos, el arrendador puede exigir garantías o fianzas que no superen el cargo fijo, la conexión y el consumo de 2 períodos consecutivos de facturación. Si el arrendatario no las entrega dentro de los 15 días hábiles siguientes a la celebración del contrato, el arrendador puede darlo por terminado.',
     visiblePara: ['ARRENDADOR', 'INQUILINO'],
-    etiquetas: [
-      'servicios',
-      'publicos',
-      'garantia',
-      'fianza',
-      'agua',
-      'luz',
-    ],
+    etiquetas: ['servicios', 'publicos', 'garantia', 'fianza', 'agua', 'luz'],
     fuenteUrl:
       'https://www.funcionpublica.gov.co/eva/gestornormativo/norma.php?i=8738',
     fechaVerificacion: '2026-11-22',
