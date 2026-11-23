@@ -60,7 +60,7 @@ export const ENTRADAS_BASE_LEGAL: readonly EntradaBaseLegal[] = [
     titulo: 'Reajuste del canon',
     resumen:
       'Cada 12 meses de vigencia al mismo precio, el arrendador puede aumentar el canon hasta un máximo del 100 % del aumento del IPC del año anterior, sin pasar el límite del artículo 18. Debe avisar al arrendatario el valor y la fecha del reajuste por correo autorizado o por el mecanismo pactado; sin ese aviso el aumento no se puede exigir.',
-    visiblePara: ['ARRENDADOR', 'INQUILINO'],
+    visiblePara: ['ARRENDADOR'],
     etiquetas: [
       'reajuste',
       'incremento',
@@ -306,6 +306,133 @@ export const ENTRADAS_BASE_LEGAL: readonly EntradaBaseLegal[] = [
       'arreglos',
       'indispensables',
       'renta',
+    ],
+    fuenteUrl:
+      'https://www.funcionpublica.gov.co/eva/gestornormativo/norma.php?i=8738',
+    fechaVerificacion: '2026-11-22',
+    estado: 'VERIFICADA',
+  },
+  {
+    id: 'ley820-art9-obligaciones-arrendatario',
+    norma: 'Ley 820 de 2003',
+    articulo: '9',
+    titulo: 'Obligaciones del arrendatario',
+    resumen:
+      'El arrendatario debe pagar el canon dentro del plazo y en el lugar pactados; cuidar el inmueble y reparar los daños que se deban a su mal uso o a su culpa; pagar a tiempo los servicios y usos adicionales y las expensas comunes que le correspondan; cumplir el reglamento de propiedad horizontal y las normas que protegen a los vecinos; y cumplir las demás obligaciones que el Código Civil le asigna.',
+    visiblePara: ['ARRENDADOR', 'INQUILINO'],
+    etiquetas: [
+      'obligaciones',
+      'deberes',
+      'arrendatario',
+      'pagar',
+      'cuidar',
+      'danos',
+      'reglamento',
+    ],
+    fuenteUrl:
+      'https://www.funcionpublica.gov.co/eva/gestornormativo/norma.php?i=8738',
+    fechaVerificacion: '2026-11-22',
+    estado: 'VERIFICADA',
+  },
+  {
+    id: 'ley820-art14-cobro-ejecutivo',
+    norma: 'Ley 820 de 2003',
+    articulo: '14',
+    titulo: 'Cobro ejecutivo de las deudas del arriendo',
+    resumen:
+      'Las obligaciones de pagar sumas de dinero de cualquiera de las partes se pueden exigir por vía ejecutiva con base en el contrato de arrendamiento. Si el arrendatario no pagó servicios públicos o expensas comunes, el arrendador puede reclamar lo que pagó presentando las facturas canceladas y afirmándolo bajo juramento en la demanda.',
+    visiblePara: ['ARRENDADOR', 'INQUILINO'],
+    etiquetas: ['cobro', 'ejecutivo', 'demanda', 'deuda', 'mora', 'facturas'],
+    fuenteUrl:
+      'https://www.funcionpublica.gov.co/eva/gestornormativo/norma.php?i=8738',
+    fechaVerificacion: '2026-11-22',
+    estado: 'VERIFICADA',
+  },
+  {
+    id: 'ley820-art19-moneda-extranjera',
+    norma: 'Ley 820 de 2003',
+    articulo: '19',
+    titulo: 'Canon pactado en moneda extranjera',
+    resumen:
+      'El canon puede pactarse en cualquier moneda o divisa extranjera, pero se paga en pesos colombianos a la tasa representativa del mercado de la fecha en que se cause la obligación, salvo que las partes acuerden otra fecha o referencia.',
+    visiblePara: ['ARRENDADOR', 'INQUILINO'],
+    etiquetas: [
+      'dolares',
+      'moneda',
+      'extranjera',
+      'divisa',
+      'trm',
+      'cambio',
+      'canon',
+    ],
+    fuenteUrl:
+      'https://www.funcionpublica.gov.co/eva/gestornormativo/norma.php?i=8738',
+    fechaVerificacion: '2026-11-22',
+    estado: 'VERIFICADA',
+  },
+  {
+    id: 'ley820-art22-num1-6-causales-arrendador',
+    norma: 'Ley 820 de 2003',
+    articulo: '22 num. 1 a 6',
+    titulo: 'Causales del arrendador para pedir la terminación',
+    resumen:
+      'El arrendador puede pedir la terminación del contrato por: falta de pago de las rentas y reajustes en el plazo pactado; no pagar servicios públicos o expensas comunes de modo que causen desconexión o pérdida del servicio; subarrendar, ceder el contrato o cambiar el destino del inmueble sin autorización expresa; conducta reiterada que afecte la tranquilidad de los vecinos o uso para actos delictivos, comprobado ante la autoridad policiva; hacer mejoras o cambios sin autorización o destruir el inmueble; y violar el reglamento de propiedad horizontal.',
+    visiblePara: ['ARRENDADOR', 'INQUILINO'],
+    etiquetas: [
+      'causales',
+      'mora',
+      'subarriendo',
+      'destinacion',
+      'vecinos',
+      'mejoras',
+      'reglamento',
+      'incumplimiento',
+      'arrendador',
+    ],
+    fuenteUrl:
+      'https://www.funcionpublica.gov.co/eva/gestornormativo/norma.php?i=8738',
+    fechaVerificacion: '2026-11-22',
+    estado: 'VERIFICADA',
+  },
+  {
+    id: 'ley820-art24-num1-3-causales-inquilino',
+    norma: 'Ley 820 de 2003',
+    articulo: '24 num. 1 a 3',
+    titulo: 'Causales del arrendatario para pedir la terminación',
+    resumen:
+      'El arrendatario puede pedir la terminación del contrato si el arrendador suspende los servicios públicos por acción premeditada o por no pagar lo que le corresponde (en ese caso el arrendatario puede asumir el restablecimiento y descontarlo de la renta); si incurre de forma reiterada en conductas que afecten gravemente el disfrute del inmueble, comprobado ante la autoridad policiva; o si desconoce derechos que la ley o el contrato reconocen al arrendatario.',
+    visiblePara: ['ARRENDADOR', 'INQUILINO'],
+    etiquetas: [
+      'causales',
+      'servicios',
+      'publicos',
+      'suspension',
+      'disfrute',
+      'derechos',
+      'inquilino',
+      'arrendatario',
+    ],
+    fuenteUrl:
+      'https://www.funcionpublica.gov.co/eva/gestornormativo/norma.php?i=8738',
+    fechaVerificacion: '2026-11-22',
+    estado: 'VERIFICADA',
+  },
+  {
+    id: 'ley820-art20-reajuste-inquilino',
+    norma: 'Ley 820 de 2003',
+    articulo: '20',
+    titulo: 'Reajuste del canon',
+    resumen:
+      'Cada 12 meses de vigencia al mismo precio, el arrendador puede aumentar el canon hasta un máximo del 100 % del aumento del IPC del año anterior. Debe avisarte el valor y la fecha del reajuste por correo autorizado o por el mecanismo pactado; sin ese aviso el aumento no se puede exigir.',
+    visiblePara: ['INQUILINO'],
+    etiquetas: [
+      'reajuste',
+      'incremento',
+      'ipc',
+      'aumento',
+      'canon',
+      'subir',
+      'alza',
     ],
     fuenteUrl:
       'https://www.funcionpublica.gov.co/eva/gestornormativo/norma.php?i=8738',

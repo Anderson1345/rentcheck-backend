@@ -11,8 +11,18 @@ describe('ENTRADAS_BASE_LEGAL', () => {
   it('(b) contiene exactamente quince ids únicos', () => {
     const ids = ENTRADAS_BASE_LEGAL.map((entrada) => entrada.id);
 
-    expect(ENTRADAS_BASE_LEGAL).toHaveLength(15);
+    expect(ENTRADAS_BASE_LEGAL).toHaveLength(21);
     expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it('(q) exige 21 ids únicos y resúmenes de máximo 600 caracteres', () => {
+    const ids = ENTRADAS_BASE_LEGAL.map((entrada) => entrada.id);
+
+    expect(ENTRADAS_BASE_LEGAL).toHaveLength(21);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(
+      ENTRADAS_BASE_LEGAL.every((entrada) => entrada.resumen.length <= 600),
+    ).toBe(true);
   });
 
   it('(c) marca todas las entradas como verificadas', () => {
@@ -159,5 +169,68 @@ describe('ENTRADAS_BASE_LEGAL', () => {
     );
 
     expect(resultados[0]?.id).toBe('ley820-art8-obligaciones-arrendador');
+  });
+
+  it('(r) encuentra primero las obligaciones del arrendatario', () => {
+    const resultados = buscarBaseLegal('obligaciones del arrendatario', {
+      rol: 'INQUILINO',
+    });
+
+    expect(resultados[0]?.id).toBe('ley820-art9-obligaciones-arrendatario');
+  });
+
+  it('(s) encuentra primero el cobro ejecutivo de deuda de arriendo', () => {
+    const resultados = buscarBaseLegal('cobro ejecutivo de deuda de arriendo', {
+      rol: 'ARRENDADOR',
+    });
+
+    expect(resultados[0]?.id).toBe('ley820-art14-cobro-ejecutivo');
+  });
+
+  it('(t) encuentra primero el canon en dólares', () => {
+    const resultados = buscarBaseLegal('canon en dólares', {
+      rol: 'ARRENDADOR',
+    });
+
+    expect(resultados[0]?.id).toBe('ley820-art19-moneda-extranjera');
+  });
+
+  it('(u) encuentra primero las causales del arrendador por mora y subarriendo', () => {
+    const resultados = buscarBaseLegal('causales mora subarriendo', {
+      rol: 'ARRENDADOR',
+    });
+
+    expect(resultados[0]?.id).toBe('ley820-art22-num1-6-causales-arrendador');
+  });
+
+  it('(v) encuentra primero las causales del inquilino por servicios suspendidos', () => {
+    const resultados = buscarBaseLegal(
+      'servicios públicos suspendidos causales',
+      { rol: 'INQUILINO' },
+    );
+
+    expect(resultados[0]?.id).toBe('ley820-art24-num1-3-causales-inquilino');
+  });
+
+  it('(w) separa la entrada de reajuste por rol y mantiene la visibilidad', () => {
+    const consulta = 'reajuste anual del canon con el IPC';
+    const resultadosInquilino = buscarBaseLegal(consulta, {
+      rol: 'INQUILINO',
+    });
+    const resultadosArrendador = buscarBaseLegal(consulta, {
+      rol: 'ARRENDADOR',
+    });
+
+    expect(resultadosInquilino[0]?.id).toBe('ley820-art20-reajuste-inquilino');
+    expect(resultadosInquilino.map((entrada) => entrada.id)).not.toContain(
+      'ley820-art20-reajuste',
+    );
+    expect(resultadosInquilino.map((entrada) => entrada.id)).not.toContain(
+      'ley820-art18-tope-canon',
+    );
+    expect(resultadosArrendador[0]?.id).toBe('ley820-art20-reajuste');
+    expect(resultadosArrendador.map((entrada) => entrada.id)).not.toContain(
+      'ley820-art20-reajuste-inquilino',
+    );
   });
 });
