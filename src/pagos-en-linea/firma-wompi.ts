@@ -35,10 +35,7 @@ export function calcularFirmaIntegridad({
   if (typeof referencia !== 'string' || referencia.trim().length === 0) {
     throw new Error('La referencia no puede estar vacía.');
   }
-  if (
-    !Number.isSafeInteger(montoCentavos) ||
-    montoCentavos <= 0
-  ) {
+  if (!Number.isSafeInteger(montoCentavos) || montoCentavos <= 0) {
     throw new Error('El monto en centavos debe ser un entero seguro positivo.');
   }
   if (moneda !== 'COP') {
@@ -76,12 +73,17 @@ export function construirCadenaEvento(
     propiedades.length === 0 ||
     !propiedades.every((propiedad) => typeof propiedad === 'string')
   ) {
-    throw new Error('Las propiedades de la firma deben ser una lista de rutas.');
+    throw new Error(
+      'Las propiedades de la firma deben ser una lista de rutas.',
+    );
   }
   if (typeof evento.signature.checksum !== 'string') {
     throw new Error('El checksum del evento no tiene un formato válido.');
   }
-  if (typeof evento.timestamp !== 'number' || !Number.isInteger(evento.timestamp)) {
+  if (
+    typeof evento.timestamp !== 'number' ||
+    !Number.isInteger(evento.timestamp)
+  ) {
     throw new Error('La marca de tiempo debe ser un entero.');
   }
   if (typeof secretoEventos !== 'string' || secretoEventos.length === 0) {
@@ -113,7 +115,9 @@ export function construirCadenaEvento(
       typeof actual !== 'number' &&
       typeof actual !== 'boolean'
     ) {
-      throw new Error('Una propiedad firmada no tiene un valor primitivo válido.');
+      throw new Error(
+        'Una propiedad firmada no tiene un valor primitivo válido.',
+      );
     }
     return String(actual);
   });
@@ -137,7 +141,9 @@ function esEventoWompi(valor: unknown): valor is EventoWompi {
   return (
     Array.isArray(valor.signature.properties) &&
     valor.signature.properties.length > 0 &&
-    valor.signature.properties.every((propiedad) => typeof propiedad === 'string') &&
+    valor.signature.properties.every(
+      (propiedad) => typeof propiedad === 'string',
+    ) &&
     typeof valor.signature.checksum === 'string' &&
     typeof valor.timestamp === 'number' &&
     Number.isInteger(valor.timestamp) &&

@@ -6,8 +6,7 @@ import {
   verificarChecksumEvento,
 } from './firma-wompi';
 
-const SECRETO_EVENTOS =
-  'prod_events_OcHnIzeBl5socpwByQ4hA52Em3USQ93Z';
+const SECRETO_EVENTOS = 'prod_events_OcHnIzeBl5socpwByQ4hA52Em3USQ93Z';
 const CADENA_EVENTO =
   '1234-1610641025-49201APPROVED44900001530291411prod_events_OcHnIzeBl5socpwByQ4hA52Em3USQ93Z';
 
@@ -61,17 +60,26 @@ describe('firmas de Wompi', () => {
   });
 
   it.each([
-    ['monto', (evento: EventoWompi) => {
-      const transaccion = evento.data.transaction as Record<string, unknown>;
-      transaccion.amount_in_cents = 4490001;
-    }],
-    ['estado', (evento: EventoWompi) => {
-      const transaccion = evento.data.transaction as Record<string, unknown>;
-      transaccion.status = 'DECLINED';
-    }],
-    ['marca de tiempo', (evento: EventoWompi) => {
-      evento.timestamp += 1;
-    }],
+    [
+      'monto',
+      (evento: EventoWompi) => {
+        const transaccion = evento.data.transaction as Record<string, unknown>;
+        transaccion.amount_in_cents = 4490001;
+      },
+    ],
+    [
+      'estado',
+      (evento: EventoWompi) => {
+        const transaccion = evento.data.transaction as Record<string, unknown>;
+        transaccion.status = 'DECLINED';
+      },
+    ],
+    [
+      'marca de tiempo',
+      (evento: EventoWompi) => {
+        evento.timestamp += 1;
+      },
+    ],
   ])('rechaza cambios en %s', (_nombre, cambiar) => {
     const evento = eventoPrueba();
     cambiar(evento);
