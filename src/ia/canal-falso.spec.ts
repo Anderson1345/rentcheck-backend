@@ -267,3 +267,266 @@ describe('CanalIaFalso: tarea asistente-paso (modo demo sin cuenta)', () => {
     });
   });
 });
+
+describe('CanalIaFalso: tarea asistente-paso sensible al rol (RP08-A)', () => {
+  const nombresDe = (rol: RolAsistente) =>
+    DEFINICIONES_HERRAMIENTAS.filter((d) => d.roles.includes(rol)).map(
+      (d) => d.nombre,
+    );
+  const instruccion = (rol: RolAsistente) =>
+    construirInstruccionSistema(
+      rol,
+      DEFINICIONES_HERRAMIENTAS.filter((d) => d.roles.includes(rol)),
+    );
+
+  const CONTRATO = '3f2a1b4c-5d6e-4f70-8a91-b2c3d4e5f607';
+  const OTRO_CONTRATO = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
+
+  const contratosInquilino = (
+    contratos: Array<{ contratoId: string; estado: string }> = [
+      { contratoId: CONTRATO, estado: 'ACTIVO' },
+    ],
+  ): ResultadoParaModelo => ({
+    herramienta: 'mis_contratos',
+    resultado: {
+      ok: true,
+      datos: { total: contratos.length, contratos },
+    },
+  });
+
+  async function pedir(
+    rol: RolAsistente,
+    mensaje: string,
+    resultados: ResultadoParaModelo[] = [],
+    historial: { autor: 'USUARIO' | 'ASISTENTE'; texto: string }[] = [],
+  ): Promise<Record<string, unknown>> {
+    const r = await new CanalIaFalso().llamar({
+      tarea: 'asistente-paso',
+      modelo: 'modelo-falso',
+      instruccionSistema: instruccion(rol),
+      texto: construirTextoPaso({ historial, mensaje, resultados }),
+      tiempoMaximoMs: 1000,
+    });
+    return JSON.parse(r.texto) as Record<string, unknown>;
+  }
+
+  describe('INQUILINO', () => {
+    it.each([
+      '¿Cuánto debo?',
+      'cuanto debo',
+      '¿Tengo algún adeudo?',
+      '¿Cuándo es mi próximo pago?',
+      'cuando pago',
+      '¿Cuándo vence?',
+      'CUÁNTO DEBO',
+    ])(
+      '"%s" → primero mis_contratos (mi_estado_de_cuenta pide contrato_id y no se puede saber sin leerlos)',
+      async (mensaje) => {
+        expect(await pedir('INQUILINO', mensaje)).toEqual({
+          tipo: 'USAR_HERRAMIENTA',
+          herramienta: 'mis_contratos',
+          parametros: {},
+        });
+      },
+    );
+
+    it('con sus contratos ya leídos, "¿Cuánto debo?" → mi_estado_de_cuenta con el contrato_id del contrato ACTIVO', async () => {
+      expect(
+        await pedir('INQUILINO', '¿Cuánto debo?', [
+          contratosInquilino([
+            { contratoId: OTRO_CONTRATO, estado: 'VENCIDO' },
+            { contratoId: CONTRATO, estado: 'ACTIVO' },
+          ]),
+        ]),
+      ).toEqual({
+        tipo: 'USAR_HERRAMIENTA',
+        herramienta: 'mi_estado_de_cuenta',
+        parametros: { contrato_id: CONTRATO },
+      });
+    });
+
+    it('sin un contrato ACTIVO usa el primero de la lista', async () => {
+      expect(
+        await pedir('INQUILINO', '¿Cuándo es mi próximo pago?', [
+          contratosInquilino([
+            { contratoId: OTRO_CONTRATO, estado: 'VENCIDO' },
+          ]),
+        ]),
+      ).toMatchObject({
+        herramienta: 'mi_estado_de_cuenta',
+        parametros: { contrato_id: OTRO_CONTRATO },
+      });
+    });
+
+    it('"Muéstrame mi último recibo" → mis_contratos y luego mis_recibos con el contrato_id', async () => {
+      expect(await pedir('INQUILINO', 'Muéstrame mi último recibo')).toEqual({
+        tipo: 'USAR_HERRAMIENTA',
+        herramienta: 'mis_contratos',
+        parametros: {},
+      });
+      expect(
+        await pedir('INQUILINO', 'Muéstrame mi último recibo', [
+          contratosInquilino(),
+        ]),
+      ).toEqual({
+        tipo: 'USAR_HERRAMIENTA',
+        herramienta: 'mis_recibos',
+        parametros: { contrato_id: CONTRATO },
+      });
+    });
+
+    it('con el resultado del estado de cuenta responde copiando la primera cifra *_cop', async () => {
+      const r = await pedir('INQUILINO', '¿Cuánto debo?', [
+        contratosInquilino(),
+        {
+          herramienta: 'mi_estado_de_cuenta',
+          resultado: {
+            ok: true,
+            datos: {
+              saldo_en_mora_cop: '$1.500.000',
+              periodos: [{ canon_cop: '$1.500.000' }],
+            },
+          },
+        },
+      ]);
+      expect(r).toEqual({
+        tipo: 'RESPONDER',
+        texto: 'Esto es lo que encontré: $1.500.000.',
+      });
+    });
+
+    it('con el resultado de los recibos también responde (no repite la herramienta)', async () => {
+      const r = await pedir('INQUILINO', 'Muéstrame mi último recibo', [
+        contratosInquilino(),
+        {
+          herramienta: 'mis_recibos',
+          resultado: {
+            ok: true,
+            datos: { recibos: [{ monto_cop: '$900.000' }] },
+          },
+        },
+      ]);
+      expect(r.tipo).toBe('RESPONDER');
+      expect(String(r.texto)).toContain('$900.000');
+    });
+
+    it('si no tiene contratos vinculados o la lectura falló, responde sin inventar un contrato_id', async () => {
+      const sinContratos = await pedir('INQUILINO', '¿Cuánto debo?', [
+        contratosInquilino([]),
+      ]);
+      expect(sinContratos.tipo).toBe('RESPONDER');
+      const fallo = await pedir('INQUILINO', '¿Cuánto debo?', [
+        {
+          herramienta: 'mis_contratos',
+          resultado: { ok: false, error: 'ERROR', mensaje: 'x' },
+        },
+      ]);
+      expect(fallo.tipo).toBe('RESPONDER');
+      // Un id que no es UUID no se usa.
+      const raro = await pedir('INQUILINO', '¿Cuánto debo?', [
+        contratosInquilino([{ contratoId: 'no-es-uuid', estado: 'ACTIVO' }]),
+      ]);
+      expect(raro.tipo).toBe('RESPONDER');
+    });
+
+    it('"contrato" → mis_contratos, y con sus resultados responde (no encadena otra herramienta)', async () => {
+      expect(await pedir('INQUILINO', 'Muéstrame mi contrato')).toEqual({
+        tipo: 'USAR_HERRAMIENTA',
+        herramienta: 'mis_contratos',
+        parametros: {},
+      });
+      const r = await pedir('INQUILINO', 'Muéstrame mi contrato', [
+        contratosInquilino(),
+      ]);
+      expect(r.tipo).toBe('RESPONDER');
+    });
+
+    it('lo legal sigue igual: consultar_base_legal con el mensaje como consulta', async () => {
+      expect(
+        await pedir('INQUILINO', '¿Qué dice la ley del preaviso?'),
+      ).toEqual({
+        tipo: 'USAR_HERRAMIENTA',
+        herramienta: 'consultar_base_legal',
+        parametros: { consulta: '¿Qué dice la ley del preaviso?' },
+      });
+    });
+
+    it('"pagos", "validar", "comprobante", "mora" o "quién me debe" NUNCA piden una herramienta de arrendador', async () => {
+      const permitidas = nombresDe('INQUILINO');
+      for (const mensaje of [
+        '¿Qué pagos hay?',
+        'tengo algo por VALIDAR',
+        'revisar un comprobante',
+        '¿Quién está en mora?',
+        'quien me debe plata',
+        'dime los deudores',
+        'buenos días',
+        '¿Cuánto debo?',
+        '¿Cuándo es mi próximo pago?',
+        'Muéstrame mi último recibo',
+        'muéstrame mis contratos',
+        'qué dice la ley',
+      ]) {
+        for (const resultados of [[], [contratosInquilino()]]) {
+          const r = await pedir('INQUILINO', mensaje, resultados);
+          if (r.tipo === 'USAR_HERRAMIENTA') {
+            expect(permitidas).toContain(r.herramienta);
+          }
+        }
+      }
+      expect(await pedir('INQUILINO', '¿Qué pagos hay?')).toMatchObject({
+        tipo: 'RESPONDER',
+      });
+    });
+
+    it('solo mira el mensaje actual, no el historial', async () => {
+      const r = await pedir(
+        'INQUILINO',
+        'hola',
+        [],
+        [{ autor: 'USUARIO', texto: '¿cuánto debo?' }],
+      );
+      expect(r.tipo).toBe('RESPONDER');
+    });
+  });
+
+  describe('ARRENDADOR (sin cambios)', () => {
+    it.each([
+      ['¿Quién está en mora?', 'resumen_panel'],
+      ['quien me debe plata', 'resumen_panel'],
+      ['Dime los DEUDORES', 'resumen_panel'],
+      ['¿Qué pagos hay?', 'pagos_por_validar'],
+      ['tengo algo por VALIDAR', 'pagos_por_validar'],
+      ['revisar un comprobante', 'pagos_por_validar'],
+      ['muéstrame mis contratos', 'listar_contratos'],
+      ['qué dice la ley', 'consultar_base_legal'],
+    ])('"%s" → %s', async (mensaje, herramienta) => {
+      expect(await pedir('ARRENDADOR', mensaje)).toMatchObject({
+        tipo: 'USAR_HERRAMIENTA',
+        herramienta,
+      });
+    });
+
+    it.each(['¿Cuánto debo?', 'Muéstrame mi último recibo', 'cuando vence'])(
+      '"%s" sigue sin coincidir con nada (respuesta de ayuda, sin herramienta del inquilino)',
+      async (mensaje) => {
+        expect(await pedir('ARRENDADOR', mensaje)).toMatchObject({
+          tipo: 'RESPONDER',
+        });
+      },
+    );
+
+    it('con resultados copia la primera cifra *_cop, como siempre', async () => {
+      const r = await pedir('ARRENDADOR', '¿quién me debe?', [
+        {
+          herramienta: 'resumen_panel',
+          resultado: { ok: true, datos: { saldo_cop: '$1.500.000' } },
+        },
+      ]);
+      expect(r).toEqual({
+        tipo: 'RESPONDER',
+        texto: 'Esto es lo que encontré: $1.500.000.',
+      });
+    });
+  });
+});

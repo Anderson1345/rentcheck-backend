@@ -123,7 +123,7 @@ export class ContratoController {
   @ApiOperation({
     summary: 'Corregir los términos de un contrato sin vincular',
     description:
-      'Mientras el inquilino NO haya vinculado el contrato (y sin incrementos, prórrogas, pagos ni terminación solicitada), corrige canon, día de pago, forma de pago, datos de recaudo, depósito, garantías (datos_fiador_o_poliza), condiciones particulares (condicionesParticularesTexto) y fechas. Mismas validaciones que al crear; si cambian las fechas se valida el traslape con la unidad (sin contar este contrato) y el estado pasa a PROGRAMADO o ACTIVO según la fecha de inicio. No se pueden cambiar la unidad, el inquilino por id, la plantilla, el estado ni el código. Si algún valor cambia, se genera una NUEVA versión de CONTRATO_ORIGINAL (la anterior no se toca); si la generación falla, la corrección queda aplicada y `documento` es null (usa POST /contratos/:id/documentos/regenerar). Sin cambios reales responde 200 sin versión nueva. Un cambio después de vincular es un otrosí.',
+      'Mientras el inquilino NO haya vinculado el contrato (y sin incrementos, prórrogas, pagos ni terminación solicitada), corrige canon, día de pago, forma de pago, datos de recaudo, depósito, garantías (datos_fiador_o_poliza), condiciones particulares (condicionesParticularesTexto) y fechas. Mismas validaciones que al crear; si cambian las fechas se valida el traslape con la unidad (sin contar este contrato) y el estado pasa a PROGRAMADO o ACTIVO según la fecha de inicio. No se pueden cambiar la unidad, el inquilino por id, la plantilla, el estado ni el código. Si algún valor cambia, se genera una NUEVA versión de CONTRATO_ORIGINAL (la anterior no se toca); si la generación falla, la corrección queda aplicada y `documento` es null (usa POST /contratos/:id/documentos/regenerar). Sin cambios reales responde 200 sin versión nueva. Un cambio después de vincular es un otrosí. Cuerpo opcional `confirmar_supera_tope` (boolean): en vivienda, si el canon nuevo supera el tope legal calculado con el avalúo del inmueble, se rechaza con 409 CANON_SUPERA_TOPE_LEGAL salvo que se envíe `true` (no es un campo corregible: solo no cuenta para SIN_CAMPOS).',
   })
   @ApiOkResponse({
     description:
@@ -138,7 +138,7 @@ export class ContratoController {
   })
   @ApiConflictResponse({
     description:
-      'CONTRATO_YA_VINCULADO, CONTRATO_NO_EDITABLE o TRASLAPE_DE_CONTRATOS.',
+      'CONTRATO_YA_VINCULADO, CONTRATO_NO_EDITABLE, TRASLAPE_DE_CONTRATOS o CANON_SUPERA_TOPE_LEGAL (el canon nuevo supera el tope legal de la vivienda; `detalles` trae `tope_centavos` y `canon_centavos`; se repite con `confirmar_supera_tope: true`).',
   })
   corregir(
     @Param('id', ParseIdPipe) id: string,
