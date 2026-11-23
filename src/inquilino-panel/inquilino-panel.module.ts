@@ -26,5 +26,6 @@ import { InquilinoPanelService } from './inquilino-panel.service';
     AvisoNoRenovacionService,
     PrismaService,
   ],
+  exports: [InquilinoPanelService],
 })
 export class InquilinoPanelModule {}

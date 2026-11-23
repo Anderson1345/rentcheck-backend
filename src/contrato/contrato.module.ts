@@ -20,6 +20,6 @@ import { TerminacionAnticipadaService } from './terminacion-anticipada.service';
     AvisoNoRenovacionService,
     PrismaService,
   ],
-  exports: [DocumentoContratoService],
+  exports: [DocumentoContratoService, ContratoService],
 })
 export class ContratoModule {}

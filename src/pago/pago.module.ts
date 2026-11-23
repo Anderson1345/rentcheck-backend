@@ -11,5 +11,6 @@ import { PagoService } from './pago.service';
   imports: [AuthModule, AlmacenamientoModule, IdempotenciaModule, ReciboModule],
   controllers: [PagoController],
   providers: [PagoService, PrismaService],
+  exports: [PagoService],
 })
 export class PagoModule {}
