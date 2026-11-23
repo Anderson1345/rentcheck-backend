@@ -439,4 +439,152 @@ export const ENTRADAS_BASE_LEGAL: readonly EntradaBaseLegal[] = [
     fechaVerificacion: '2026-11-22',
     estado: 'VERIFICADA',
   },
+  {
+    id: 'ley820-art3-forma-contrato',
+    norma: 'Ley 820 de 2003',
+    articulo: '3',
+    titulo: 'Forma del contrato',
+    resumen:
+      'El contrato de arrendamiento de vivienda urbana puede ser verbal o escrito. En ambos casos las partes deben acordar como mínimo quiénes son los contratantes, cuál es el inmueble (con la parte arrendada y las zonas o servicios compartidos), el precio y la forma de pago, los servicios conexos y adicionales, la duración y quién paga los servicios públicos.',
+    visiblePara: ['ARRENDADOR', 'INQUILINO'],
+    etiquetas: [
+      'forma',
+      'verbal',
+      'escrito',
+      'contrato',
+      'requisitos',
+      'acuerdo',
+    ],
+    fuenteUrl:
+      'https://www.funcionpublica.gov.co/eva/gestornormativo/norma.php?i=8738',
+    fechaVerificacion: '2026-11-22',
+    estado: 'VERIFICADA',
+  },
+  {
+    id: 'ley820-art5-termino-contrato',
+    norma: 'Ley 820 de 2003',
+    articulo: '5',
+    titulo: 'Término del contrato',
+    resumen:
+      'El plazo del contrato de vivienda urbana es el que acuerden las partes. Si no pactaron un plazo de forma expresa, se entiende que es de un año.',
+    visiblePara: ['ARRENDADOR', 'INQUILINO'],
+    etiquetas: ['termino', 'duracion', 'plazo', 'ano', 'vigencia'],
+    fuenteUrl:
+      'https://www.funcionpublica.gov.co/eva/gestornormativo/norma.php?i=8738',
+    fechaVerificacion: '2026-11-22',
+    estado: 'VERIFICADA',
+  },
+  {
+    id: 'ley820-art11-comprobante-pago',
+    norma: 'Ley 820 de 2003',
+    articulo: '11',
+    titulo: 'Comprobante del pago del arriendo',
+    resumen:
+      'Quien reciba el pago del arriendo (el arrendador o la persona autorizada) debe entregar un comprobante escrito con la fecha, el valor y el período pagado. Si se niega a hacerlo, el arrendatario puede pedir la intervención de la autoridad competente.',
+    visiblePara: ['ARRENDADOR', 'INQUILINO'],
+    etiquetas: ['comprobante', 'recibo', 'constancia', 'pago', 'pagado'],
+    fuenteUrl:
+      'https://www.funcionpublica.gov.co/eva/gestornormativo/norma.php?i=8738',
+    fechaVerificacion: '2026-11-22',
+    estado: 'VERIFICADA',
+  },
+  {
+    id: 'ley820-art12-notificaciones',
+    norma: 'Ley 820 de 2003',
+    articulo: '12',
+    titulo: 'Dirección para notificaciones',
+    resumen:
+      'Arrendadores, arrendatarios, codeudores y fiadores deben indicar en el contrato una dirección para recibir notificaciones judiciales y extrajudiciales. Esa dirección sigue valiendo hasta que se comunique un cambio por servicio postal autorizado: el arrendador debe informar los cambios a todos los demás, y ellos solo al arrendador.',
+    visiblePara: ['ARRENDADOR', 'INQUILINO'],
+    etiquetas: [
+      'notificaciones',
+      'direccion',
+      'notificar',
+      'correspondencia',
+      'cambio',
+    ],
+    fuenteUrl:
+      'https://www.funcionpublica.gov.co/eva/gestornormativo/norma.php?i=8738',
+    fechaVerificacion: '2026-11-22',
+    estado: 'VERIFICADA',
+  },
+  {
+    id: 'ley820-art21-mutuo-acuerdo',
+    norma: 'Ley 820 de 2003',
+    articulo: '21',
+    titulo: 'Terminación por mutuo acuerdo',
+    resumen:
+      'Las partes pueden dar por terminado el contrato de arrendamiento en cualquier momento si están de acuerdo.',
+    visiblePara: ['ARRENDADOR', 'INQUILINO'],
+    etiquetas: ['mutuo', 'acuerdo', 'terminacion', 'terminar', 'finalizar'],
+    fuenteUrl:
+      'https://www.funcionpublica.gov.co/eva/gestornormativo/norma.php?i=8738',
+    fechaVerificacion: '2026-11-22',
+    estado: 'VERIFICADA',
+  },
+  {
+    id: 'ley820-art25-requisitos-preaviso-arrendatario',
+    norma: 'Ley 820 de 2003',
+    articulo: '25',
+    titulo: 'Requisitos del arrendatario para terminar con indemnización',
+    resumen:
+      'Si el arrendatario termina el contrato por su propia decisión (art. 24 num. 4), debe avisar por servicio postal autorizado con tres meses de anticipación, indicando la fecha de terminación y que pagará la indemnización; consignar a favor del arrendador y a órdenes de la autoridad competente, dentro de los tres meses anteriores a la terminación, tres meses de arriendo calculados con la renta vigente al momento del aviso; y dejar constancia de la causa y de los datos del arrendador en la consignación.',
+    visiblePara: ['ARRENDADOR', 'INQUILINO'],
+    etiquetas: [
+      'preaviso',
+      'indemnizacion',
+      'consignar',
+      'consignacion',
+      'inquilino',
+      'arrendatario',
+      'terminacion',
+    ],
+    fuenteUrl:
+      'https://www.funcionpublica.gov.co/eva/gestornormativo/norma.php?i=8738',
+    fechaVerificacion: '2026-11-22',
+    estado: 'VERIFICADA',
+  },
+  {
+    id: 'ley820-art28-31-matricula-arrendadores',
+    norma: 'Ley 820 de 2003',
+    articulo: '28 a 31',
+    titulo: 'Matrícula de arrendadores',
+    resumen:
+      'Deben matricularse ante la autoridad competente quienes tengan como actividad principal arrendar vivienda urbana (propia o ajena) o intermediar, en municipios de más de 15.000 habitantes, y quienes como propietarios o subarrendadores celebren más de cinco contratos de las modalidades de la ley; se presume que ejerce esa actividad quien aparezca arrendando más de diez inmuebles en un mismo municipio. Para anunciarse al público como arrendador hay que indicar el número de matrícula vigente.',
+    visiblePara: ['ARRENDADOR', 'INQUILINO'],
+    etiquetas: [
+      'matricula',
+      'registro',
+      'anuncio',
+      'publicar',
+      'intermediario',
+      'arrendador',
+    ],
+    fuenteUrl:
+      'https://www.funcionpublica.gov.co/eva/gestornormativo/norma.php?i=8738',
+    fechaVerificacion: '2026-11-22',
+    estado: 'VERIFICADA',
+  },
+  {
+    id: 'ley820-art33-34-autoridad-sanciones',
+    norma: 'Ley 820 de 2003',
+    articulo: '33 y 34',
+    titulo: 'Autoridad competente y multas',
+    resumen:
+      'Las alcaldías (en Bogotá, las dependencias que defina la Alcaldía) conocen las controversias por no entregar copia del contrato, depósitos ilegales, no dar comprobantes de pago y mala aplicación del valor comercial o de los incrementos, y atienden la terminación unilateral de los artículos 22 a 25. Pueden imponer multas de hasta 100 salarios mínimos mensuales por incumplir la ley, por ejemplo por no matricularse o anunciarse sin matrícula vigente.',
+    visiblePara: ['ARRENDADOR', 'INQUILINO'],
+    etiquetas: [
+      'alcaldia',
+      'autoridad',
+      'multa',
+      'sancion',
+      'queja',
+      'denuncia',
+      'controversia',
+    ],
+    fuenteUrl:
+      'https://www.funcionpublica.gov.co/eva/gestornormativo/norma.php?i=8738',
+    fechaVerificacion: '2026-11-22',
+    estado: 'VERIFICADA',
+  },
 ];

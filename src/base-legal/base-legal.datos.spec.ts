@@ -8,17 +8,17 @@ describe('ENTRADAS_BASE_LEGAL', () => {
     expect(() => validarEntradasBaseLegal(ENTRADAS_BASE_LEGAL)).not.toThrow();
   });
 
-  it('(b) contiene exactamente quince ids únicos', () => {
+  it('(b) contiene exactamente veintinueve ids únicos', () => {
     const ids = ENTRADAS_BASE_LEGAL.map((entrada) => entrada.id);
 
-    expect(ENTRADAS_BASE_LEGAL).toHaveLength(21);
+    expect(ENTRADAS_BASE_LEGAL).toHaveLength(29);
     expect(new Set(ids).size).toBe(ids.length);
   });
 
-  it('(q) exige 21 ids únicos y resúmenes de máximo 600 caracteres', () => {
+  it('(x) exige 29 ids únicos y resúmenes de máximo 600 caracteres', () => {
     const ids = ENTRADAS_BASE_LEGAL.map((entrada) => entrada.id);
 
-    expect(ENTRADAS_BASE_LEGAL).toHaveLength(21);
+    expect(ENTRADAS_BASE_LEGAL).toHaveLength(29);
     expect(new Set(ids).size).toBe(ids.length);
     expect(
       ENTRADAS_BASE_LEGAL.every((entrada) => entrada.resumen.length <= 600),
@@ -231,6 +231,53 @@ describe('ENTRADAS_BASE_LEGAL', () => {
     expect(resultadosArrendador[0]?.id).toBe('ley820-art20-reajuste');
     expect(resultadosArrendador.map((entrada) => entrada.id)).not.toContain(
       'ley820-art20-reajuste-inquilino',
+    );
+  });
+
+  it('(y) encuentra primero las nuevas entradas por sus consultas', () => {
+    const casos: Array<[string, 'ARRENDADOR' | 'INQUILINO', string]> = [
+      ['contrato verbal o escrito', 'INQUILINO', 'ley820-art3-forma-contrato'],
+      [
+        'duración del contrato un año',
+        'INQUILINO',
+        'ley820-art5-termino-contrato',
+      ],
+      [
+        'comprobante de pago del arriendo',
+        'INQUILINO',
+        'ley820-art11-comprobante-pago',
+      ],
+      [
+        'dirección para notificaciones',
+        'INQUILINO',
+        'ley820-art12-notificaciones',
+      ],
+      ['terminar de mutuo acuerdo', 'INQUILINO', 'ley820-art21-mutuo-acuerdo'],
+      [
+        'matrícula de arrendador',
+        'ARRENDADOR',
+        'ley820-art28-31-matricula-arrendadores',
+      ],
+      [
+        'multas de la alcaldía',
+        'INQUILINO',
+        'ley820-art33-34-autoridad-sanciones',
+      ],
+    ];
+
+    for (const [consulta, rol, idEsperado] of casos) {
+      expect(buscarBaseLegal(consulta, { rol })[0]?.id).toBe(idEsperado);
+    }
+  });
+
+  it('(z) incluye los requisitos de indemnización entre los tres primeros', () => {
+    const resultados = buscarBaseLegal(
+      'indemnización consignar preaviso inquilino',
+      { rol: 'INQUILINO' },
+    );
+
+    expect(resultados.slice(0, 3).map((entrada) => entrada.id)).toContain(
+      'ley820-art25-requisitos-preaviso-arrendatario',
     );
   });
 });
