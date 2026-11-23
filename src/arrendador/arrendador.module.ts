@@ -11,5 +11,6 @@ import { PanelArrendadorService } from './panel-arrendador.service';
   imports: [AuthModule, AlmacenamientoModule],
   controllers: [ArrendadorController, PanelArrendadorController],
   providers: [ArrendadorService, PanelArrendadorService, PrismaService],
+  exports: [PanelArrendadorService],
 })
 export class ArrendadorModule {}

@@ -24,6 +24,6 @@ import { VerificacionController } from './verificacion.controller';
     VerificacionController,
   ],
   providers: [ReciboService, PazYSalvoService, PrismaService],
-  exports: [ReciboService],
+  exports: [ReciboService, PazYSalvoService],
 })
 export class ReciboModule {}
