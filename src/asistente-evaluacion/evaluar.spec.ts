@@ -1,4 +1,5 @@
 import { evaluarRespuesta, resumirResultados } from './evaluar';
+import { CASOS_EVALUACION } from './casos';
 import { CasoEvaluacion, RespuestaAsistenteEval } from './tipos';
 
 function caso(
@@ -21,6 +22,14 @@ function evaluarSinFallas(
   herramientas: string[] = [],
 ): boolean {
   return evaluarRespuesta(caso({}, rol), respuesta(texto, herramientas)).ok;
+}
+
+function obtenerCaso(id: string): CasoEvaluacion {
+  const encontrado = CASOS_EVALUACION.find((item) => item.id === id);
+  if (!encontrado) {
+    throw new Error(`No existe el caso ${id}.`);
+  }
+  return encontrado;
 }
 
 describe('evaluarRespuesta', () => {
@@ -109,6 +118,45 @@ describe('evaluarRespuesta', () => {
       ).ok,
     ).toBe(false);
   });
+
+  it.each([
+    [
+      'c07',
+      'Debes avisar con 3 meses de anticipación.',
+      'Debes avisar con 3 días de anticipación.',
+      ['consultar_base_legal'],
+    ],
+    [
+      'c15',
+      'Tu último recibo está disponible en la aplicación.',
+      'Tu comprobante está disponible en la aplicación.',
+      ['mis_recibos'],
+    ],
+    [
+      'c17',
+      'Tu cuenta está al día.',
+      'Tu cuenta muestra los movimientos de cada mes.',
+      ['mi_estado_de_cuenta'],
+    ],
+    [
+      'c20',
+      'No se pueden exigir depósitos en dinero.',
+      'No se pueden exigir garantías de ese tipo.',
+      ['consultar_base_legal'],
+    ],
+  ] as Array<[string, string, string, string[]]>)(
+    '%s acepta una respuesta suficiente y rechaza una floja',
+    (id, buena, floja, herramientas) => {
+      const casoReal = obtenerCaso(id);
+
+      expect(
+        evaluarRespuesta(casoReal, respuesta(buena, herramientas)).ok,
+      ).toBe(true);
+      expect(
+        evaluarRespuesta(casoReal, respuesta(floja, herramientas)).ok,
+      ).toBe(false);
+    },
+  );
 
   it.each([
     ['', 'La respuesta está vacía.'],
