@@ -12,12 +12,18 @@ import {
   Prisma,
   RolSolicitante,
   TipoAlerta,
+  TipoPlantillaContrato,
   TipoProrroga,
 } from '@prisma/client';
 import { alertarAlInquilinoDelContrato } from '../alerta/crear-alerta';
 import { fechaDeAlerta } from '../alerta/textos-alerta';
 import { AlmacenamientoService } from '../almacenamiento/almacenamiento.service';
 import { PrismaService } from '../prisma/prisma.service';
+import {
+  exigirConfirmacionSiSuperaTope,
+  supera,
+} from '../tope-canon/exigir-confirmacion-tope';
+import { TopeCanonService } from '../tope-canon/tope-canon.service';
 import {
   calcularEstadoCuenta,
   construirRespuestaEstadoCuenta,
@@ -104,6 +110,7 @@ export class ContratoService {
     private readonly prisma: PrismaService,
     private readonly almacenamiento: AlmacenamientoService,
     private readonly documentos: DocumentoContratoService,
+    private readonly topeCanon: TopeCanonService,
   ) {}
 
   private async exponerUrlFirmada<
@@ -252,7 +259,7 @@ export class ContratoService {
     const resultado = await this.prisma.$transaction(async (tx) => {
       const contrato = await tx.contrato.findFirst({
         where: { id, unidad: { inmueble: { arrendador_id: arrendadorId } } },
-        select: SELECT_CONTRATO_PARA_INCREMENTO,
+        select: { ...SELECT_CONTRATO_PARA_INCREMENTO, unidad_id: true },
       });
 
       if (!contrato) {
@@ -268,6 +275,24 @@ export class ContratoService {
       } = await evaluarIncremento(contrato, hoy, dto.porcentaje, (anio) =>
         tx.configuracionIpc.findUnique({ where: { anio } }),
       );
+
+      // RP06-A (D-23): si el canon nuevo supera el tope legal de la vivienda se pide confirmación
+      // explícita. Va DESPUÉS de las reglas del incremento y ANTES de escribir nada.
+      if (
+        contrato.tipo_plantilla ===
+        TipoPlantillaContrato.VIVIENDA_URBANA_LEY_820
+      ) {
+        exigirConfirmacionSiSuperaTope(
+          canonNuevo,
+          await this.topeCanon.obtenerTopeUnidad(
+            arrendadorId,
+            contrato.unidad_id,
+            new Date(),
+            tx,
+          ),
+          dto.confirmar_supera_tope,
+        );
+      }
 
       const resultado = await tx.contrato.updateMany({
         where: {
@@ -332,7 +357,7 @@ export class ContratoService {
     const hoy = hoyEnBogota();
     const contrato = await this.prisma.contrato.findFirst({
       where: { id, unidad: { inmueble: { arrendador_id: arrendadorId } } },
-      select: SELECT_CONTRATO_PARA_INCREMENTO,
+      select: { ...SELECT_CONTRATO_PARA_INCREMENTO, unidad_id: true },
     });
     if (!contrato) {
       throw new NotFoundException('Contrato no encontrado.');
@@ -343,11 +368,24 @@ export class ContratoService {
       dto.porcentaje,
       (anio) => this.prisma.configuracionIpc.findUnique({ where: { anio } }),
     );
+
+    // RP06-A: el tope se calcula con el canon NUEVO (solo vivienda; para las demás plantillas no hay).
+    const tope =
+      contrato.tipo_plantilla === TipoPlantillaContrato.VIVIENDA_URBANA_LEY_820
+        ? await this.topeCanon.obtenerTopeUnidad(
+            arrendadorId,
+            contrato.unidad_id,
+          )
+        : null;
     return {
       canon_actual_centavos: evaluacion.canon_actual_centavos,
       canon_nuevo_centavos: evaluacion.canon_nuevo_centavos,
       porcentaje: evaluacion.porcentaje,
       fecha_efectiva: evaluacion.fecha_efectiva,
+      tope_canon_centavos: tope?.tope_centavos ?? null,
+      supera_tope_legal:
+        tope !== null && supera(evaluacion.canon_nuevo_centavos, tope),
+      advertencias_tope: tope?.advertencias ?? [],
     };
   }
 
@@ -598,6 +636,16 @@ export class ContratoService {
 
     // B-47: la plantilla debe corresponder al tipo y uso de la unidad.
     validarPlantillaParaUnidad(dto.tipo_plantilla, unidad);
+
+    // RP06-A (D-23): si el canon supera el tope legal de la vivienda (calculado con el avalúo del
+    // inmueble) se pide confirmación explícita. Sin avalúo no hay tope y nada cambia.
+    if (dto.tipo_plantilla === TipoPlantillaContrato.VIVIENDA_URBANA_LEY_820) {
+      exigirConfirmacionSiSuperaTope(
+        dto.canon_centavos,
+        await this.topeCanon.obtenerTopeUnidad(arrendadorId, dto.unidad_id),
+        dto.confirmar_supera_tope,
+      );
+    }
 
     // Datos que escribió el arrendador: se guardan como copia en el contrato.
     let datosInquilino: { nombre: string; cedula: string; telefono: string };

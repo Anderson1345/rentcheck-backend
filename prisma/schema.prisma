@@ -43,6 +43,13 @@ model Inmueble {
   estrato                Int?
   matricula_inmobiliaria String
   foto_portada_ruta      String?
+  /// Avalúo catastral en centavos (RP06-A). BigInt: $400.000.000 son 40.000.000.000 centavos y no caben en Int de 32 bits. La API siempre lo expone como number.
+  avaluo_catastral_centavos BigInt?
+  /// Año del avalúo catastral. Nulo si no se conoce (el cálculo del tope advierte AVALUO_SIN_ANIO).
+  avaluo_anio            Int?
+  /// Valor comercial declarado por el arrendador, en centavos (RP06-A).
+  valor_comercial_centavos BigInt?
+  barrio                 String?
   creado_en              DateTime    @default(now())
   unidades               Unidad[]
   documentos             DocumentoInmueble[]

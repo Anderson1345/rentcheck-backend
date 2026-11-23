@@ -1,6 +1,7 @@
 import { TipoPlantillaContrato } from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
+  IsBoolean,
   IsDate,
   IsEnum,
   IsInt,
@@ -80,4 +81,13 @@ export class CrearContratoDto {
   @IsDate()
   @FechaFinPosteriorAFechaInicio()
   fecha_fin!: Date;
+
+  /**
+   * Solo vivienda (VIVIENDA_URBANA_LEY_820). Si el canon supera el tope legal calculado con el avalúo
+   * del inmueble, el contrato se rechaza con 409 CANON_SUPERA_TOPE_LEGAL salvo que se envíe `true`
+   * (D-23: se advierte y se pide confirmación explícita; no se bloquea).
+   */
+  @IsOptional()
+  @IsBoolean()
+  confirmar_supera_tope?: boolean;
 }
