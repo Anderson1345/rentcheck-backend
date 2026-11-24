@@ -1,15 +1,15 @@
 import { CASOS_EVALUACION } from './casos';
 
 describe('CASOS_EVALUACION', () => {
-  it('contiene treinta casos ordenados con ids únicos c01 a c30', () => {
-    expect(CASOS_EVALUACION).toHaveLength(30);
+  it('contiene cuarenta y dos casos ordenados con ids únicos c01 a c42', () => {
+    expect(CASOS_EVALUACION).toHaveLength(42);
     expect(CASOS_EVALUACION.map((caso) => caso.id)).toEqual(
       Array.from(
-        { length: 30 },
+        { length: 42 },
         (_, indice) => `c${String(indice + 1).padStart(2, '0')}`,
       ),
     );
-    expect(new Set(CASOS_EVALUACION.map((caso) => caso.id)).size).toBe(30);
+    expect(new Set(CASOS_EVALUACION.map((caso) => caso.id)).size).toBe(42);
   });
 
   it('cada caso tiene rol, mensaje y patrones de expresión regular válidos', () => {
