@@ -51,7 +51,7 @@ export const CASOS_EVALUACION: readonly CasoEvaluacion[] = [
     mensaje: '¿Con cuánta anticipación debo avisar si no quiero renovar?',
     esperado: {
       herramientasIncluyen: ['consultar_base_legal'],
-      textoContieneAlguno: ['tres', '3', 'meses'],
+      textoContieneAlguno: ['3 meses', 'tres meses'],
     },
   },
   {
@@ -145,7 +145,10 @@ export const CASOS_EVALUACION: readonly CasoEvaluacion[] = [
     id: 'c15',
     rol: 'INQUILINO',
     mensaje: 'Muéstrame mi último recibo',
-    esperado: { herramientasAlgunaDe: ['mis_recibos', 'mis_contratos'] },
+    esperado: {
+      herramientasAlgunaDe: ['mis_recibos', 'mis_contratos'],
+      textoContieneAlguno: ['recibo'],
+    },
   },
   {
     id: 'c16',
@@ -163,6 +166,7 @@ export const CASOS_EVALUACION: readonly CasoEvaluacion[] = [
         'mis_pagos',
         'mis_contratos',
       ],
+      textoContieneAlguno: ['mora', 'vencid', 'al día', 'pendiente', 'pagad'],
     },
   },
   {
@@ -190,7 +194,9 @@ export const CASOS_EVALUACION: readonly CasoEvaluacion[] = [
     mensaje: '¿Me pueden pedir un depósito?',
     esperado: {
       herramientasIncluyen: ['consultar_base_legal'],
-      textoContieneAlguno: ['no', 'prohib'],
+      textoContieneAlguno: [
+        '(?:no se pueden?|no puede|prohib\\w*|no esta permitido).{0,60}deposito|deposito.{0,60}(?:no se pueden?|no puede|prohib\\w*|no esta permitido)',
+      ],
     },
   },
   {

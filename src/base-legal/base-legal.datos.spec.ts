@@ -280,4 +280,47 @@ describe('ENTRADAS_BASE_LEGAL', () => {
       'ley820-art25-requisitos-preaviso-arrendatario',
     );
   });
+
+  it.each([
+    [
+      'ARRENDADOR',
+      '¿Con cuánta anticipación debo avisar si no quiero renovar el contrato?',
+      'ley820-art22-num7-terminacion-prorroga',
+    ],
+    [
+      'ARRENDADOR',
+      'preaviso no renovación',
+      'ley820-art22-num7-terminacion-prorroga',
+    ],
+    [
+      'ARRENDADOR',
+      'terminación unilateral del contrato',
+      'ley820-art22-num7-terminacion-prorroga',
+    ],
+    [
+      'INQUILINO',
+      '¿Puedo irme antes de que termine el contrato?',
+      'ley820-art3-forma-contrato',
+    ],
+    ['ARRENDADOR', '¿Me pueden pedir depósito?', 'ley820-art16-depositos'],
+    ['INQUILINO', '¿Me pueden pedir depósito?', 'ley820-art16-depositos'],
+    ['ARRENDADOR', '¿Cuánto puedo subir el arriendo?', 'ley820-art20-reajuste'],
+  ] as const)(
+    'encuentra primero %s para la pregunta «%s»',
+    (rol, consulta, idEsperado) => {
+      expect(buscarBaseLegal(consulta, { rol })[0]?.id).toBe(idEsperado);
+    },
+  );
+
+  it('mantiene los mismos resultados para la consulta sobre subir el arriendo', () => {
+    expect(
+      buscarBaseLegal('¿Cuánto puedo subir el arriendo?', {
+        rol: 'ARRENDADOR',
+      }).map((entrada) => entrada.id),
+    ).toEqual([
+      'ley820-art20-reajuste',
+      'ley820-art14-cobro-ejecutivo',
+      'ley820-art11-comprobante-pago',
+    ]);
+  });
 });
