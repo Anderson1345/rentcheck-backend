@@ -8,6 +8,7 @@ import { AppModule } from '../src/app.module';
 import { configurarApp } from '../src/configurar-app';
 import { hoyEnBogota, inicioDelDiaBogota } from '../src/common/hoy-bogota.util';
 import { CanalIaFalso } from '../src/ia/canal-falso';
+import { FILTRO_INTENTOS_QUE_CUENTAN } from '../src/ia/ia-uso.service';
 import { CANAL_IA } from '../src/ia/ia.constants';
 import { IaService } from '../src/ia/ia.service';
 import { PrismaService } from '../src/prisma/prisma.service';
@@ -259,7 +260,10 @@ describe('Módulo de IA (e2e)', () => {
       const gastadosHoy = await prisma.usoIa.count({
         where: {
           creado_en: { gte: desde },
-          resultado: { in: ['OK', 'ERROR', 'TIEMPO'] },
+          // El mismo criterio que usa la cuota (RP10-A): intentos que el proveedor respondió.
+          OR: FILTRO_INTENTOS_QUE_CUENTAN.map((condicion) => ({
+            ...condicion,
+          })),
         },
       });
       process.env.IA_CUOTA_GLOBAL_DIA = String(gastadosHoy + 1);

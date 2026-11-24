@@ -110,6 +110,51 @@ describe('construirInstruccionSistema', () => {
       }
     });
 
+    describe('RP10-A', () => {
+      it('lo legal: consulta con 2 a 4 palabras clave del TEMA, no con la pregunta completa, con un ejemplo', () => {
+        for (const rol of ['ARRENDADOR', 'INQUILINO'] as const) {
+          const texto = instruccion(rol);
+          expect(texto).toMatch(/2 a 4 palabras clave/i);
+          expect(texto).toMatch(/no con la pregunta completa/i);
+          expect(texto).toContain('preaviso terminación renovación');
+        }
+      });
+
+      it('lo legal: si la primera consulta no trae una entrada que responda, reintenta UNA vez con otras palabras clave antes de decir que no hay información', () => {
+        for (const rol of ['ARRENDADOR', 'INQUILINO'] as const) {
+          expect(instruccion(rol)).toMatch(
+            /no (trae|devuelve)[^.]*entrada que responda[^.]*(una vez|UNA vez)[^.]*otras palabras clave[^.]*antes de decir/i,
+          );
+        }
+      });
+
+      it('la regla de que no hay información verificada sigue igual (sin debilitarla)', () => {
+        for (const rol of ['ARRENDADOR', 'INQUILINO'] as const) {
+          const texto = instruccion(rol);
+          expect(texto).toMatch(/no hay información verificada/i);
+          expect(texto).toMatch(/abogado/i);
+          expect(texto).toMatch(/no des asesoría personalizada/i);
+        }
+      });
+
+      it('no saludar: no empieza con "Hola" ni con un saludo salvo que la persona salude', () => {
+        for (const rol of ['ARRENDADOR', 'INQUILINO'] as const) {
+          const texto = instruccion(rol);
+          expect(texto).toMatch(/no empieces[^.]*hola/i);
+          expect(texto).toMatch(/solo si (la persona|el mensaje)[^.]*salud/i);
+        }
+      });
+
+      it('el prompt del inquilino sigue sin "tope" ni "art. 18"; el del arrendador sin herramientas del inquilino', () => {
+        const inquilino = instruccion('INQUILINO');
+        expect(inquilino).not.toMatch(/tope/i);
+        expect(inquilino).not.toMatch(/art(\.|ículo)?\s*18/i);
+        for (const nombre of NOMBRES_INQUILINO_SOLO) {
+          expect(instruccion('ARRENDADOR')).not.toContain(nombre);
+        }
+      });
+    });
+
     it('no saluda en cada respuesta', () => {
       for (const rol of ['ARRENDADOR', 'INQUILINO'] as const) {
         expect(instruccion(rol)).toMatch(/no saludes/i);

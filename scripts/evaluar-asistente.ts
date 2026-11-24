@@ -246,6 +246,16 @@ async function pedir(
   };
 }
 
+/** `detalles.reintentar_en_segundos` de un IA_PROVEEDOR_OCUPADO, si vino. */
+function segundosSugeridos(cuerpo: unknown): number | null {
+  if (typeof cuerpo !== 'object' || cuerpo === null) return null;
+  const detalles = (cuerpo as { detalles?: unknown }).detalles;
+  if (typeof detalles !== 'object' || detalles === null) return null;
+  const segundos = (detalles as { reintentar_en_segundos?: unknown })
+    .reintentar_en_segundos;
+  return typeof segundos === 'number' && segundos > 0 ? segundos : null;
+}
+
 const codigoDe = (cuerpo: unknown): string | null =>
   typeof cuerpo === 'object' &&
   cuerpo !== null &&
@@ -374,8 +384,9 @@ async function correrCaso(
 
     if (r.status === 429) {
       if (codigo === 'IA_CUOTA_AGOTADA') {
-        // Puede ser NUESTRA cuota diaria o el límite del proveedor (el servicio los reporta igual):
-        // la última fila de UsoIa lo distingue (CUOTA = la nuestra).
+        // Desde RP10-A IA_CUOTA_AGOTADA es SIEMPRE la cuota propia (el límite del proveedor es
+        // IA_PROVEEDOR_OCUPADO). Con un backend anterior ambos llegaban con este código: la última fila de
+        // UsoIa lo distingue (CUOTA = la nuestra).
         const uso =
           medidor && sesion.usuarioId
             ? await medidor.desde(sesion.usuarioId, marca).catch(() => null)
@@ -402,8 +413,13 @@ async function correrCaso(
         );
       }
       reintentos += 1;
+      // IA_PROVEEDOR_OCUPADO (RP10-A) trae `detalles.reintentar_en_segundos` cuando el proveedor dio un
+      // Retry-After: se respeta (con 1 s de margen). Si no, espera creciente.
+      const sugerida = segundosSugeridos(r.cuerpo);
       const espera =
-        (r.retryAfterSeg ? r.retryAfterSeg * 1000 : 0) || 20_000 * reintentos * reintentos;
+        (r.retryAfterSeg ? r.retryAfterSeg * 1000 : 0) ||
+        (sugerida ? (sugerida + 1) * 1000 : 0) ||
+        20_000 * reintentos * reintentos;
       console.log(
         `    · 429${codigo ? ` ${codigo}` : ''} en ${caso.id}: espera ${Math.round(espera / 1000)} s ` +
           `(reintento ${reintentos}/${MAXIMO_REINTENTOS})`,

@@ -115,7 +115,7 @@ export class AsistenteController {
   @ApiResponse({
     status: HttpStatus.TOO_MANY_REQUESTS,
     description:
-      'IA_CUOTA_AGOTADA (cuota diaria de IA) o demasiadas solicitudes (20 por minuto).',
+      'IA_CUOTA_AGOTADA (se acabó la cuota diaria PROPIA de IA), IA_PROVEEDOR_OCUPADO (el proveedor de IA limitó el ritmo y la espera acotada no alcanzó: reintentar en unos segundos; `detalles.reintentar_en_segundos` si el proveedor lo informó) o demasiadas solicitudes (20 por minuto).',
   })
   @ApiResponse({
     status: HttpStatus.SERVICE_UNAVAILABLE,

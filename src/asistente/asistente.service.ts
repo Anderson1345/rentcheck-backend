@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { IaService } from '../ia/ia.service';
+import { crearPresupuestoEspera, IaService } from '../ia/ia.service';
 import {
   filtrarRespuesta,
   TEXTO_CIFRAS_NO_VERIFICADAS,
@@ -84,6 +84,9 @@ export class AsistenteService {
     const definiciones = this.herramientas.definicionesPara(rol);
     const permitidas = new Set(definiciones.map((d) => d.nombre));
     const historial = cuerpo.historial ?? [];
+    // Un solo presupuesto de espera por 429 del proveedor para TODOS los pasos de este mensaje (máx. 2
+    // esperas y 12 s): un mensaje de 4 llamadas no puede quedarse esperando minutos.
+    const presupuestoEspera = crearPresupuestoEspera();
 
     const resultados: ResultadoParaModelo[] = [];
     const acciones: AccionAsistente[] = [];
@@ -129,6 +132,7 @@ export class AsistenteService {
         instruccionSistema,
         texto,
         esquema: PasoAsistente,
+        presupuestoEspera,
       });
 
       if (paso.tipo === 'RESPONDER') {
