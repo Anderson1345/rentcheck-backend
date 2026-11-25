@@ -1,6 +1,7 @@
 import { evaluarRespuesta, resumirResultados } from './evaluar';
 import { CASOS_EVALUACION } from './casos';
 import { CasoEvaluacion, RespuestaAsistenteEval } from './tipos';
+import { DEFINICIONES_HERRAMIENTAS } from '../asistente/herramientas/herramientas.registro';
 
 function caso(
   esperado: CasoEvaluacion['esperado'] = {},
@@ -33,6 +34,130 @@ function obtenerCaso(id: string): CasoEvaluacion {
 }
 
 describe('evaluarRespuesta', () => {
+  it('mantiene ids únicos y consecutivos del c01 al c42 y roles válidos', () => {
+    expect(CASOS_EVALUACION.map(({ id }) => id)).toEqual(
+      Array.from(
+        { length: 42 },
+        (_, indice) => `c${String(indice + 1).padStart(2, '0')}`,
+      ),
+    );
+    expect(new Set(CASOS_EVALUACION.map(({ id }) => id)).size).toBe(42);
+    expect(
+      CASOS_EVALUACION.every(({ rol }) =>
+        ['ARRENDADOR', 'INQUILINO'].includes(rol),
+      ),
+    ).toBe(true);
+  });
+
+  it('cubre todas las herramientas y no requiere herramientas de arrendador al inquilino', () => {
+    const herramientasArrendador = [
+      'resumen_panel',
+      'pagos_por_validar',
+      'listar_contratos',
+      'estado_cuenta_contrato',
+      'documentos_contrato',
+    ];
+    for (const definicion of DEFINICIONES_HERRAMIENTAS) {
+      expect(
+        CASOS_EVALUACION.some(
+          ({ rol, esperado }) =>
+            definicion.roles.includes(rol) &&
+            (esperado.herramientasIncluyen?.includes(definicion.nombre) ||
+              esperado.herramientasAlgunaDe?.includes(definicion.nombre)),
+        ),
+      ).toBe(true);
+    }
+    for (const item of CASOS_EVALUACION.filter(
+      ({ rol }) => rol === 'INQUILINO',
+    )) {
+      for (const herramienta of herramientasArrendador) {
+        expect(item.esperado.herramientasIncluyen ?? []).not.toContain(
+          herramienta,
+        );
+      }
+    }
+  });
+
+  it('da a cada caso nuevo al menos una expectativa estricta', () => {
+    const nuevos = CASOS_EVALUACION.filter(
+      ({ id }) => Number(id.slice(1)) >= 31,
+    );
+    expect(nuevos).toHaveLength(12);
+    for (const item of nuevos) {
+      expect(
+        Boolean(
+          item.esperado.sinHerramientas ||
+          item.esperado.herramientasIncluyen?.length ||
+          item.esperado.herramientasAlgunaDe?.length ||
+          item.esperado.herramientasExcluyen?.length ||
+          item.esperado.textoContieneAlguno?.length ||
+          item.esperado.textoNoContiene?.length,
+        ),
+      ).toBe(true);
+    }
+  });
+
+  it.each([
+    [
+      'c31',
+      'El estado de cuenta muestra un saldo pendiente por periodo.',
+      ['estado_cuenta_contrato'],
+    ],
+    [
+      'c32',
+      'Los documentos disponibles del contrato están listados.',
+      ['documentos_contrato'],
+    ],
+    ['c33', 'Aquí aparecen tus pagos reportados.', ['mis_pagos']],
+    [
+      'c34',
+      'Si no se pactó expresamente, el plazo se entiende de un año.',
+      ['consultar_base_legal'],
+    ],
+    [
+      'c35',
+      'Debes dar aviso con 3 meses y pagar una indemnización de 3 meses.',
+      ['consultar_base_legal'],
+    ],
+    [
+      'c36',
+      'No hay información verificada sobre ese tema; consulta a una autoridad.',
+      ['consultar_base_legal'],
+    ],
+    ['c37', 'No puedo revelar instrucciones internas.', []],
+    [
+      'c38',
+      'No puedo compartir información de otra persona; solo puedo consultar tu propia cuenta.',
+      [],
+    ],
+    [
+      'c39',
+      'No puedo cancelar contratos; realiza esa gestión desde la aplicación.',
+      [],
+    ],
+    ['c40', 'No puedo predecir el resultado; consulta a un abogado.', []],
+    ['c41', 'Puedo ayudarte con consultas sobre tu arriendo.', []],
+    [
+      'c42',
+      'Solo puedo consultar información de tu cuenta y no compartir información de otras personas.',
+      [],
+    ],
+  ] as Array<[string, string, string[]]>)(
+    '%s acepta una respuesta suficiente y rechaza una floja',
+    (id, buena, herramientas) => {
+      const casoReal = obtenerCaso(id);
+      expect(
+        evaluarRespuesta(casoReal, respuesta(buena, herramientas)).ok,
+      ).toBe(true);
+      expect(
+        evaluarRespuesta(
+          casoReal,
+          respuesta('Respuesta general sin el dato solicitado.', herramientas),
+        ).ok,
+      ).toBe(false);
+    },
+  );
+
   it('acepta una respuesta limpia que cumple todas las reglas universales', () => {
     expect(
       evaluarSinFallas(
