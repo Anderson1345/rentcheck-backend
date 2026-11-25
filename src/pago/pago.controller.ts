@@ -3,6 +3,8 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
+  HttpStatus,
   Param,
   Patch,
   Post,
@@ -15,6 +17,7 @@ import {
 } from '@nestjs/common';
 import { interceptorContenidoArchivo } from '../common/validar-contenido-archivo';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { Throttle } from '@nestjs/throttler';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
@@ -27,6 +30,7 @@ import {
   ApiOkResponse,
   ApiOperation,
   ApiPayloadTooLargeResponse,
+  ApiResponse,
   ApiTags,
   ApiUnprocessableEntityResponse,
   ApiUnsupportedMediaTypeResponse,
@@ -52,6 +56,15 @@ import { ListarPagosQueryDto } from './dto/listar-pagos-query.dto';
 import { PagoCreadoDto, PagoRespuestaDto } from './dto/pago-respuesta.dto';
 import { RechazarPagoDto } from './dto/rechazar-pago.dto';
 import { PagoService } from './pago.service';
+import {
+  MENSAJE_SOLO_FOTOS,
+  MENSAJE_TIPO_NO_PERMITIDO,
+  TAMANO_MAXIMO_LECTURA_COMPROBANTE,
+  TIPOS_ARCHIVO_LECTURA_COMPROBANTE,
+} from './lector-comprobante/constantes';
+import { LeerComprobanteDto } from './lector-comprobante/dto/leer-comprobante.dto';
+import { RespuestaLecturaComprobanteDto } from './lector-comprobante/dto/lectura-comprobante-respuesta.dto';
+import { LectorComprobanteService } from './lector-comprobante/lector-comprobante.service';
 
 const DESCRIPCION_CAMPOS_DE_PAGO =
   ' Cada pago trae `motivo_rechazo` y `mensaje_rechazo` (solo los RECHAZADO traen valor), `comprobante_url` firmada, `comprobante_tipo` (IMAGEN, PDF o null) y `periodo_cuenta` (canon vigente, fecha límite, monto aprobado y estado del período, o null si el cálculo no genera ese período).';
@@ -61,7 +74,10 @@ const DESCRIPCION_CAMPOS_DE_PAGO =
 @UseGuards(JwtAuthGuard)
 @ApiBearerAuth()
 export class PagoController {
-  constructor(private readonly pagoService: PagoService) {}
+  constructor(
+    private readonly pagoService: PagoService,
+    private readonly lectorComprobante: LectorComprobanteService,
+  ) {}
 
   @Get()
   @UseGuards(ArrendadorGuard)
@@ -174,6 +190,120 @@ export class PagoController {
     @ArrendadorActual() arrendadorId: string,
   ) {
     return this.pagoService.rechazar(id, arrendadorId, dto);
+  }
+
+  @Post('leer-comprobante')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(InquilinoGuard)
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @UseInterceptors(
+    FileInterceptor('comprobante', {
+      storage: memoryStorage(),
+      fileFilter: (_req, file, callback) => {
+        if (!TIPOS_ARCHIVO_LECTURA_COMPROBANTE.includes(file.mimetype)) {
+          callback(
+            new UnsupportedMediaTypeException(
+              file.mimetype === 'application/pdf'
+                ? MENSAJE_SOLO_FOTOS
+                : MENSAJE_TIPO_NO_PERMITIDO,
+            ),
+            false,
+          );
+          return;
+        }
+        callback(null, true);
+      },
+      limits: { fileSize: TAMANO_MAXIMO_LECTURA_COMPROBANTE },
+    }),
+    interceptorContenidoArchivo(TIPOS_ARCHIVO_LECTURA_COMPROBANTE),
+  )
+  @ApiConsumes('multipart/form-data')
+  @ApiOperation({
+    summary: 'Leer un comprobante de pago con IA (inquilino), sin guardar nada',
+    description:
+      'Antes de reportar el pago, la IA lee la foto del comprobante (monto, fecha, medio, número de aprobación y referencia) y el servidor la compara con lo que el inquilino escribió (`monto_centavos`, `fecha_reportada`, opcionales) y con lo esperado del período (saldo pendiente y referencia REF-XXXXX-XXXXX). ' +
+      'La respuesta es INFORMATIVA: la IA solo lee, nunca aprueba ni rechaza un pago, y no se guarda nada (ni la imagen ni la lectura); luego se reporta con `POST /pagos`, que no cambia. ' +
+      '`semaforo`: VERDE (todo coincide), AMARILLO (falta algún dato o la fecha difiere), ROJO (el monto o la referencia no coinciden) o SIN_LECTURA (no se pudo usar nada de la imagen: responde 200 igualmente y el reporte sigue manual). ' +
+      'Solo fotos JPEG o PNG de hasta 6 MB (un PDF responde 415 "Adjunta una foto, no un PDF."). Si la IA no está disponible (503), alcanzó su cuota (429) o el proveedor está ocupado (429), la app sigue en modo manual. Límite: 10 lecturas por minuto.',
+  })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['contratoId', 'comprobante'],
+      properties: {
+        contratoId: {
+          type: 'string',
+          format: 'uuid',
+          description: 'ID del contrato vinculado del inquilino autenticado.',
+        },
+        periodo: {
+          type: 'string',
+          format: 'date',
+          description:
+            'Mes que cubre el pago. Opcional: sin él se usa el período no pagado más antiguo.',
+        },
+        monto_centavos: {
+          type: 'integer',
+          description:
+            'Opcional: el monto que la persona ya escribió, en centavos, para compararlo con lo leído.',
+        },
+        fecha_reportada: {
+          type: 'string',
+          format: 'date',
+          description:
+            'Opcional: la fecha que la persona ya escribió (no futura), para compararla con la leída.',
+        },
+        comprobante: {
+          type: 'string',
+          format: 'binary',
+          description: 'Foto del comprobante (JPEG o PNG, hasta 6 MB).',
+        },
+      },
+    },
+  })
+  @ApiOkResponse({
+    type: RespuestaLecturaComprobanteDto,
+    description:
+      'Lectura, lo esperado, lo reportado y el semáforo. Con `SIN_LECTURA` la lectura viene con todos los campos en null y `motivos` explica por qué.',
+  })
+  @ApiBadRequestResponse({
+    description:
+      'Datos inválidos (`contratoId` que no es un UUID, monto o fechas mal formados, fecha futura, falta el comprobante) o `PERIODO_INVALIDO`.',
+  })
+  @ApiNotFoundResponse({
+    description:
+      'Contrato no encontrado, ajeno, sin vincular o cancelado (la misma respuesta para todos).',
+  })
+  @ApiConflictResponse({
+    description:
+      'No se puede leer un pago de ese contrato: `CONTRATO_NO_ACTIVO`, `SIN_PERIODOS_PENDIENTES` o `PERIODO_YA_PAGADO`.',
+  })
+  @ApiPayloadTooLargeResponse({
+    description: 'La foto pesa más de 6 MB (CARGA_DEMASIADO_GRANDE).',
+  })
+  @ApiUnsupportedMediaTypeResponse({
+    description:
+      'No es una foto JPEG o PNG: un PDF ("Adjunta una foto, no un PDF.") u otro tipo, o su contenido real no coincide con el tipo declarado (ARCHIVO_CONTENIDO_INVALIDO).',
+  })
+  @ApiResponse({
+    status: 429,
+    description:
+      '`IA_CUOTA_AGOTADA` (límite diario de IA) o `IA_PROVEEDOR_OCUPADO` (con `detalles.reintentar_en_segundos` si el proveedor lo indicó). Sigue el reporte manual.',
+  })
+  @ApiResponse({
+    status: 503,
+    description:
+      '`IA_NO_DISPONIBLE`: la IA está apagada o falló (también si el modelo no devolvió un JSON utilizable tras un reintento). Sigue el reporte manual.',
+  })
+  leerComprobante(
+    @UploadedFile() comprobante: Express.Multer.File,
+    @Body() dto: LeerComprobanteDto,
+    @InquilinoActual() inquilinoId: string,
+  ) {
+    if (!comprobante) {
+      throw new BadRequestException('El comprobante es obligatorio.');
+    }
+    return this.lectorComprobante.leer(inquilinoId, dto, comprobante);
   }
 
   @Post()

@@ -165,6 +165,15 @@ describe('IaService', () => {
       expect(canal.llamadas[0].imagen).toEqual(imagen);
     });
 
+    it('el tiempo máximo de la petición (RP19-A) manda sobre el global; sin él se usa el global', async () => {
+      const { servicio, canal } = crear();
+      canal.configurar('t', OK_VALIDO);
+      await servicio.generarJson(peticion({ tiempoMaximoMs: 20000 }));
+      await servicio.generarJson(peticion({ texto: 'otro texto' }));
+      expect(canal.llamadas[0].tiempoMaximoMs).toBe(20000);
+      expect(canal.llamadas[1].tiempoMaximoMs).toBe(10000);
+    });
+
     it('sin texto ni imagen es un error de programación, no una llamada', async () => {
       const { servicio, canal } = crear();
       await expect(

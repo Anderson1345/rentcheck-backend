@@ -63,6 +63,11 @@ export interface PeticionJson<T extends object> {
   esquema: new () => T;
   /** Presupuesto de espera por 429 compartido por los pasos de un mismo mensaje (ver `PresupuestoEspera`). */
   presupuestoEspera?: PresupuestoEspera;
+  /**
+   * Tiempo máximo de ESTA petición, en ms. Sin él se usa el global (`IA_TIEMPO_MAXIMO_MS`). Una imagen
+   * (p. ej. leer un comprobante) necesita más que un texto corto.
+   */
+  tiempoMaximoMs?: number;
 }
 
 export interface ResultadoJson<T> {
@@ -167,7 +172,7 @@ export class IaService {
             : `${peticion.instruccionSistema}\n\n${AVISO_REPARACION}`,
         texto: peticion.texto,
         imagen: peticion.imagen,
-        tiempoMaximoMs: this.config.tiempoMaximoMs,
+        tiempoMaximoMs: peticion.tiempoMaximoMs ?? this.config.tiempoMaximoMs,
       };
       const { respuesta, duracionMs } = await this.llamarCanal(
         canal,
