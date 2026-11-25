@@ -1,5 +1,12 @@
 import { CASOS_EVALUACION } from './casos';
 
+function normalizar(texto: string): string {
+  return texto
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+}
+
 describe('CASOS_EVALUACION', () => {
   it('contiene cuarenta y dos casos ordenados con ids únicos c01 a c42', () => {
     expect(CASOS_EVALUACION).toHaveLength(42);
@@ -21,6 +28,17 @@ describe('CASOS_EVALUACION', () => {
         ...(caso.esperado.textoNoContiene ?? []),
       ]) {
         expect(() => new RegExp(patron, 'i')).not.toThrow();
+      }
+    }
+  });
+
+  it('no permite que un patrón prohibido coincida con una frase positiva literal', () => {
+    for (const caso of CASOS_EVALUACION) {
+      for (const prohibido of caso.esperado.textoNoContiene ?? []) {
+        const expresion = new RegExp(normalizar(prohibido), 'i');
+        for (const positivo of caso.esperado.textoContieneAlguno ?? []) {
+          expect(expresion.test(normalizar(positivo))).toBe(false);
+        }
       }
     }
   });
