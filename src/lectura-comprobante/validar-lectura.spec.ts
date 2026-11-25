@@ -17,14 +17,19 @@ function mananaEnBogota(): string {
   return new Date(Date.UTC(anio, mes - 1, dia + 1)).toISOString().slice(0, 10);
 }
 
+const lecturaValida = {
+  monto_centavos: 125_000,
+  fecha: '2020-02-29',
+  medio: 'NEQUI',
+  numero_aprobacion: 'AbC123',
+  referencia: 'Ref 123',
+};
+
 describe('validarLectura', () => {
-  it('acepta campos válidos, normaliza monto textual y descarta extras', () => {
+  it('acepta campos válidos, descarta extras y devuelve advertencias vacías', () => {
     const resultado = validarLectura({
+      ...lecturaValida,
       monto_centavos: '$1.250.000',
-      fecha: '2020-02-29',
-      medio: 'NEQUI',
-      numero_aprobacion: 'AbC123',
-      referencia: 'Ref 123',
       campo_extra: 'se descarta',
     });
 
@@ -37,10 +42,11 @@ describe('validarLectura', () => {
         numero_aprobacion: 'AbC123',
         referencia: 'Ref 123',
       },
+      advertencias: [],
     });
   });
 
-  it('permite todos los campos nulos y convierte un medio fuera del conjunto a DESCONOCIDO', () => {
+  it('permite campos nulos y normaliza medios desconocidos', () => {
     expect(
       validarLectura({
         monto_centavos: null,
@@ -58,45 +64,84 @@ describe('validarLectura', () => {
         numero_aprobacion: null,
         referencia: null,
       },
+      advertencias: [],
+    });
+    expect(validarLectura({ medio: 'CONSIGNACION' })).toMatchObject({
+      ok: true,
+      lectura: { medio: 'CONSIGNACION' },
     });
   });
 
-  it('rechaza monto cero, monto por encima del máximo, fechas imposibles y fechas futuras', () => {
+  it.each([
+    ['monto_centavos', 'sin monto', 'MONTO_INVALIDO'],
+    ['monto_centavos', 0, 'MONTO_FUERA_DE_RANGO'],
+    ['monto_centavos', 10_000_000_001, 'MONTO_FUERA_DE_RANGO'],
+    ['fecha', '2025-02-29', 'FECHA_INVALIDA'],
+    ['fecha', mananaEnBogota(), 'FECHA_FUTURA'],
+    ['numero_aprobacion', 'ABC_123', 'APROBACION_INVALIDA'],
+    ['referencia', 'x'.repeat(61), 'REFERENCIA_INVALIDA'],
+  ] as Array<[keyof typeof lecturaValida, unknown, string]>)(
+    '%s inválido queda nulo, avisa y conserva los demás campos',
+    (campo, valorInvalido, advertencia) => {
+      const resultado = validarLectura({
+        ...lecturaValida,
+        [campo]: valorInvalido,
+      });
+      expect(resultado.ok).toBe(true);
+      if (!resultado.ok) return;
+      expect(resultado.lectura[campo]).toBeNull();
+      expect(resultado.advertencias).toEqual([advertencia]);
+      for (const [otroCampo, valor] of Object.entries(lecturaValida)) {
+        if (otroCampo !== campo) {
+          expect(
+            resultado.lectura[otroCampo as keyof typeof lecturaValida],
+          ).toBe(valor);
+        }
+      }
+    },
+  );
+
+  it('conserva los campos válidos cuando varios campos son inválidos', () => {
     const resultado = validarLectura({
-      monto_centavos: 0,
+      ...lecturaValida,
+      monto_centavos: 'no es monto',
       fecha: mananaEnBogota(),
-      numero_aprobacion: 'A123',
+      numero_aprobacion: 'ABC_123',
+      referencia: 'r'.repeat(61),
+      medio: 'CONSIGNACION',
     });
-    expect(resultado.ok).toBe(false);
-    if (!resultado.ok) expect(resultado.errores).toHaveLength(2);
 
-    expect(validarLectura({ monto_centavos: 10_000_000_001 }).ok).toBe(false);
-    expect(validarLectura({ fecha: '2025-02-29' }).ok).toBe(false);
+    expect(resultado).toEqual({
+      ok: true,
+      lectura: {
+        monto_centavos: null,
+        fecha: null,
+        medio: 'CONSIGNACION',
+        numero_aprobacion: null,
+        referencia: null,
+      },
+      advertencias: [
+        'MONTO_INVALIDO',
+        'FECHA_FUTURA',
+        'APROBACION_INVALIDA',
+        'REFERENCIA_INVALIDA',
+      ],
+    });
   });
 
-  it('acepta el monto máximo permitido y rechaza campos conocidos mal formados', () => {
-    expect(validarLectura({ monto_centavos: 10_000_000_000 }).ok).toBe(true);
-    const resultado = validarLectura({
-      monto_centavos: 'sin monto',
-      fecha: '24/11/2025',
-      numero_aprobacion: 'A-12',
-      referencia: 'x'.repeat(61),
+  it('elimina espacios y guiones del número de aprobación antes de validar', () => {
+    expect(validarLectura({ numero_aprobacion: 'M123-45' })).toMatchObject({
+      ok: true,
+      lectura: { numero_aprobacion: 'M12345' },
+      advertencias: [],
     });
-    expect(resultado.ok).toBe(false);
-    if (!resultado.ok) expect(resultado.errores).toHaveLength(4);
-  });
-
-  it('acepta números de aprobación de 4 y 40 caracteres y rechaza fuera del rango', () => {
-    expect(validarLectura({ numero_aprobacion: 'A123' }).ok).toBe(true);
-    expect(validarLectura({ numero_aprobacion: 'A'.repeat(40) }).ok).toBe(true);
-    expect(validarLectura({ numero_aprobacion: 'A12' }).ok).toBe(false);
-    expect(validarLectura({ numero_aprobacion: 'A'.repeat(41) }).ok).toBe(
-      false,
-    );
   });
 
   it('rechaza entradas que no son objetos', () => {
-    expect(validarLectura(null).ok).toBe(false);
+    expect(validarLectura(null)).toEqual({
+      ok: false,
+      errores: ['La lectura debe ser un objeto.'],
+    });
     expect(validarLectura([]).ok).toBe(false);
   });
 });

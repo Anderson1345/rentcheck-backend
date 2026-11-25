@@ -1,8 +1,21 @@
 import { normalizarMontoCop } from './normalizar-monto';
 import { LecturaComprobante, MEDIOS_COMPROBANTE } from './tipos';
 
+export type AdvertenciaLectura =
+  | 'MONTO_INVALIDO'
+  | 'MONTO_FUERA_DE_RANGO'
+  | 'FECHA_INVALIDA'
+  | 'FECHA_FUTURA'
+  | 'APROBACION_INVALIDA'
+  | 'REFERENCIA_INVALIDA';
+
 export type ResultadoValidacionLectura =
-  { ok: true; lectura: LecturaComprobante } | { ok: false; errores: string[] };
+  | {
+      ok: true;
+      lectura: LecturaComprobante;
+      advertencias: AdvertenciaLectura[];
+    }
+  | { ok: false; errores: string[] };
 
 function esRegistro(valor: unknown): valor is Record<string, unknown> {
   return typeof valor === 'object' && valor !== null && !Array.isArray(valor);
@@ -33,7 +46,7 @@ function esFechaIsoReal(fecha: string): boolean {
   );
 }
 
-function valorNuloOIndefinido(valor: unknown): boolean {
+function esValorNulo(valor: unknown): boolean {
   return valor === null || valor === undefined;
 }
 
@@ -42,33 +55,30 @@ export function validarLectura(entrada: unknown): ResultadoValidacionLectura {
     return { ok: false, errores: ['La lectura debe ser un objeto.'] };
   }
 
-  const errores: string[] = [];
+  const advertencias: AdvertenciaLectura[] = [];
   const crudoMonto = entrada.monto_centavos;
   let montoCentavos: number | null = null;
-  if (!valorNuloOIndefinido(crudoMonto)) {
+  if (!esValorNulo(crudoMonto)) {
     if (typeof crudoMonto === 'number' && Number.isSafeInteger(crudoMonto)) {
       montoCentavos = crudoMonto;
     } else if (typeof crudoMonto === 'string') {
       montoCentavos = normalizarMontoCop(crudoMonto);
     }
     if (montoCentavos === null) {
-      errores.push('El monto no tiene un formato válido.');
+      advertencias.push('MONTO_INVALIDO');
     } else if (montoCentavos <= 0 || montoCentavos > 10_000_000_000) {
-      errores.push(
-        'El monto debe ser mayor que cero y no superar 100 millones de pesos.',
-      );
+      montoCentavos = null;
+      advertencias.push('MONTO_FUERA_DE_RANGO');
     }
   }
 
   let fecha: string | null = null;
   const crudoFecha = entrada.fecha;
-  if (!valorNuloOIndefinido(crudoFecha)) {
+  if (!esValorNulo(crudoFecha)) {
     if (typeof crudoFecha !== 'string' || !esFechaIsoReal(crudoFecha)) {
-      errores.push(
-        'La fecha debe ser una fecha ISO real con formato YYYY-MM-DD.',
-      );
+      advertencias.push('FECHA_INVALIDA');
     } else if (crudoFecha > hoyEnBogota()) {
-      errores.push('La fecha no puede ser futura en la zona America/Bogota.');
+      advertencias.push('FECHA_FUTURA');
     } else {
       fecha = crudoFecha;
     }
@@ -76,7 +86,7 @@ export function validarLectura(entrada: unknown): ResultadoValidacionLectura {
 
   let medio: LecturaComprobante['medio'] = null;
   const crudoMedio = entrada.medio;
-  if (!valorNuloOIndefinido(crudoMedio)) {
+  if (!esValorNulo(crudoMedio)) {
     medio =
       typeof crudoMedio === 'string' &&
       MEDIOS_COMPROBANTE.includes(
@@ -88,30 +98,29 @@ export function validarLectura(entrada: unknown): ResultadoValidacionLectura {
 
   let numeroAprobacion: string | null = null;
   const crudoNumero = entrada.numero_aprobacion;
-  if (!valorNuloOIndefinido(crudoNumero)) {
-    if (
-      typeof crudoNumero !== 'string' ||
-      !/^[a-z\d]{4,40}$/i.test(crudoNumero)
-    ) {
-      errores.push(
-        'El número de aprobación debe tener entre 4 y 40 caracteres alfanuméricos.',
-      );
+  if (!esValorNulo(crudoNumero)) {
+    if (typeof crudoNumero !== 'string') {
+      advertencias.push('APROBACION_INVALIDA');
     } else {
-      numeroAprobacion = crudoNumero;
+      const numeroNormalizado = crudoNumero.replace(/[\s-]/g, '');
+      if (!/^[a-z\d]{4,40}$/i.test(numeroNormalizado)) {
+        advertencias.push('APROBACION_INVALIDA');
+      } else {
+        numeroAprobacion = numeroNormalizado;
+      }
     }
   }
 
   let referencia: string | null = null;
   const crudaReferencia = entrada.referencia;
-  if (!valorNuloOIndefinido(crudaReferencia)) {
+  if (!esValorNulo(crudaReferencia)) {
     if (typeof crudaReferencia !== 'string' || crudaReferencia.length > 60) {
-      errores.push('La referencia debe ser texto de hasta 60 caracteres.');
+      advertencias.push('REFERENCIA_INVALIDA');
     } else {
       referencia = crudaReferencia;
     }
   }
 
-  if (errores.length > 0) return { ok: false, errores };
   return {
     ok: true,
     lectura: {
@@ -121,5 +130,6 @@ export function validarLectura(entrada: unknown): ResultadoValidacionLectura {
       numero_aprobacion: numeroAprobacion,
       referencia,
     },
+    advertencias,
   };
 }

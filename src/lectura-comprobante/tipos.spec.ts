@@ -24,6 +24,7 @@ describe('tipos de lectura de comprobante', () => {
       'PSE',
       'BANCOLOMBIA',
       'TRANSFERENCIA_OTRO',
+      'CONSIGNACION',
       'DESCONOCIDO',
     ]);
   });
