@@ -5,6 +5,7 @@ export const MEDIOS_COMPROBANTE = [
   'PSE',
   'BANCOLOMBIA',
   'TRANSFERENCIA_OTRO',
+  'CONSIGNACION',
   'DESCONOCIDO',
 ] as const;
 
