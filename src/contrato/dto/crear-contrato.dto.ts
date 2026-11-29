@@ -14,6 +14,10 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { FechaFinPosteriorAFechaInicio } from '../../common/validadores-fecha';
+import {
+  MAX_CENTAVOS_INT,
+  MENSAJE_MAX_CENTAVOS_INT,
+} from '../../common/dinero.constants';
 import { CrearInquilinoDto } from '../../inquilino/dto/crear-inquilino.dto';
 
 export class CrearContratoDto {
@@ -45,6 +49,7 @@ export class CrearContratoDto {
 
   @IsInt()
   @IsPositive()
+  @Max(MAX_CENTAVOS_INT, { message: MENSAJE_MAX_CENTAVOS_INT })
   canon_centavos!: number;
 
   @IsInt()
@@ -59,6 +64,7 @@ export class CrearContratoDto {
   @IsOptional()
   @IsInt()
   @Min(0)
+  @Max(MAX_CENTAVOS_INT, { message: MENSAJE_MAX_CENTAVOS_INT })
   deposito_centavos?: number;
 
   @IsString()

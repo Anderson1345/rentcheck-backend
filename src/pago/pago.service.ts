@@ -13,15 +13,13 @@ import {
   Prisma,
   TipoAlerta,
 } from '@prisma/client';
+import { randomUUID } from 'node:crypto';
 import { alertarAlInquilinoDelContrato } from '../alerta/crear-alerta';
 import { textoPagoAprobado, textoPagoRechazado } from '../alerta/textos-alerta';
 import { basename, extname } from 'path';
 import { AlmacenamientoService } from '../almacenamiento/almacenamiento.service';
 import { PrismaService } from '../prisma/prisma.service';
-import {
-  calcularEstadoCuenta,
-  PeriodoEstadoCuenta,
-} from '../common/estado-cuenta.util';
+import { PeriodoEstadoCuenta } from '../common/estado-cuenta.util';
 import { conFotoDeUnidadAnidada } from '../common/foto-perfil';
 import { contratoVinculadoDelInquilino } from '../common/contrato-vinculado-inquilino';
 import { hoyEnBogota } from '../common/hoy-bogota.util';
@@ -30,11 +28,13 @@ import {
   CopiaInquilino,
   SELECT_COPIA_INQUILINO,
 } from '../common/inquilino-copia';
-import { fechaFinParaEstadoCuenta } from '../common/terminacion.util';
 import {
+  periodosDelContrato,
   periodosPorContrato,
   recalcularEstadoPagoContrato,
+  SELECT_PARA_ESTADO_CUENTA,
 } from '../common/recalcular-estado-pago';
+import { bloquearContrato } from '../contrato/reglas-contrato';
 import {
   extensionDeComprobante,
   tipoDeComprobante,
@@ -129,66 +129,11 @@ export class PagoService {
       }
     }
 
-    const contrato = await this.prisma.contrato.findFirst({
-      where: {
-        id: dto.contratoId,
-        inquilino_id: inquilinoId,
-        // Un contrato sin vincular no existe para el portal del inquilino.
-        vinculado_en: { not: null },
-      },
-      include: {
-        unidad: { select: { inmueble: { select: { arrendador_id: true } } } },
-        incrementos_ipc: {
-          select: {
-            fecha_aplicacion: true,
-            canon_anterior_centavos: true,
-            canon_nuevo_centavos: true,
-          },
-        },
-        pagos: {
-          select: { periodo: true, estado: true, monto_centavos: true },
-        },
-      },
-    });
-
-    if (!contrato) {
-      throw new NotFoundException(
-        'Contrato no encontrado o no pertenece al inquilino autenticado.',
-      );
-    }
-
-    // Un contrato PROGRAMADO (aún no empieza) o CANCELADO no admite pagos.
-    exigirContratoAdmitePagos(contrato);
-
-    // B-39: no se puede reportar un pago anterior al inicio del contrato.
-    if (dto.fecha_reportada.getTime() < contrato.fecha_inicio.getTime()) {
-      throw new BadRequestException({
-        codigo: 'FECHA_REPORTADA_ANTERIOR_A_INICIO',
-        mensaje:
-          'La fecha reportada no puede ser anterior a la fecha de inicio del contrato.',
-      });
-    }
-
-    const periodos = calcularEstadoCuenta(
-      {
-        fecha_inicio: contrato.fecha_inicio,
-        fecha_fin: fechaFinParaEstadoCuenta(contrato),
-        dia_pago: contrato.dia_pago,
-        canon_centavos: contrato.canon_centavos,
-      },
-      contrato.incrementos_ipc,
-      contrato.pagos,
-      hoyEnBogota(),
+    const { contrato, periodo } = await this.validarReporte(
+      this.prisma,
+      dto,
+      inquilinoId,
     );
-
-    // Período elegido (o el no pagado más antiguo) y regla B-38 del contrato ya no activo: ver
-    // resolverPeriodoDePago, compartido con el lector de comprobantes (RP19-A).
-    const periodoElegido = resolverPeriodoDePago(
-      periodos,
-      dto.periodo,
-      contrato.estado,
-    ).periodo;
-    const arrendadorId = contrato.unidad.inmueble.arrendador_id;
 
     let reclamoId: string | undefined;
     if (parametrosClave) {
@@ -199,7 +144,8 @@ export class PagoService {
       reclamoId = reclamo.reclamoId;
     }
 
-    const rutaDestino = `pagos/${contrato.id}/${Date.now()}-${this.nombreDeComprobante(comprobante.originalname, comprobante.mimetype)}`;
+    // Dos reportes con el mismo nombre pueden subir su archivo en el mismo instante.
+    const rutaDestino = `pagos/${contrato.id}/${randomUUID()}-${this.nombreDeComprobante(comprobante.originalname, comprobante.mimetype)}`;
     let archivoSubido = false;
     let nuevoPago: Awaited<ReturnType<PagoService['crearRegistroPago']>>;
 
@@ -214,8 +160,8 @@ export class PagoService {
       nuevoPago = await this.crearRegistroPago({
         dto,
         contratoId: contrato.id,
-        arrendadorId,
-        periodoElegido,
+        inquilinoId,
+        periodoElegido: periodo,
         rutaDestino,
         reclamoId,
       });
@@ -242,53 +188,123 @@ export class PagoService {
     };
   }
 
+  private async validarReporte(
+    cliente: Prisma.TransactionClient,
+    dto: CrearPagoDto,
+    inquilinoId: string,
+    periodoElegido?: Date,
+  ) {
+    const contrato = await cliente.contrato.findFirst({
+      where: {
+        id: dto.contratoId,
+        inquilino_id: inquilinoId,
+        vinculado_en: { not: null },
+      },
+      select: {
+        ...SELECT_PARA_ESTADO_CUENTA,
+        id: true,
+        unidad: { select: { inmueble: { select: { arrendador_id: true } } } },
+      },
+    });
+    if (!contrato) {
+      throw new NotFoundException(
+        'Contrato no encontrado o no pertenece al inquilino autenticado.',
+      );
+    }
+
+    exigirContratoAdmitePagos(contrato);
+    if (dto.fecha_reportada.getTime() < contrato.fecha_inicio.getTime()) {
+      throw new BadRequestException({
+        codigo: 'FECHA_REPORTADA_ANTERIOR_A_INICIO',
+        mensaje:
+          'La fecha reportada no puede ser anterior a la fecha de inicio del contrato.',
+      });
+    }
+
+    const periodos = periodosDelContrato(contrato);
+    const { periodo } = resolverPeriodoDePago(
+      periodos,
+      dto.periodo,
+      contrato.estado,
+    );
+    // Si se eligió por defecto antes de subir, no se reasigna el comprobante a otro mes.
+    if (periodoElegido && periodoElegido.getTime() !== periodo.getTime()) {
+      resolverPeriodoDePago(periodos, periodoElegido, contrato.estado);
+      return { contrato, periodo: periodoElegido };
+    }
+    return { contrato, periodo };
+  }
+
   private crearRegistroPago(datos: {
     dto: CrearPagoDto;
     contratoId: string;
-    arrendadorId: string;
+    inquilinoId: string;
     periodoElegido: Date;
     rutaDestino: string;
     reclamoId?: string;
   }) {
-    return this.prisma.$transaction(async (tx) => {
-      const pagoPendienteDelPeriodo = await tx.pago.findFirst({
-        where: {
-          contrato_id: datos.contratoId,
+    return this.prisma.$transaction(
+      async (tx) => {
+        await bloquearContrato(tx, datos.contratoId);
+        const { contrato, periodo } = await this.validarReporte(
+          tx,
+          datos.dto,
+          datos.inquilinoId,
+          datos.periodoElegido,
+        );
+
+        const datosNuevoPago: Prisma.PagoUncheckedCreateInput = {
+          arrendador_id: contrato.unidad.inmueble.arrendador_id,
+          contrato_id: contrato.id,
+          monto_centavos: datos.dto.monto_centavos,
+          fecha_reportada: datos.dto.fecha_reportada,
+          periodo,
+          comprobante_ruta: datos.rutaDestino,
           estado: EstadoPago.PENDIENTE,
-          periodo: datos.periodoElegido,
-        },
-      });
+        };
 
-      const datosNuevoPago: Prisma.PagoUncheckedCreateInput = {
-        arrendador_id: datos.arrendadorId,
-        contrato_id: datos.contratoId,
-        monto_centavos: datos.dto.monto_centavos,
-        fecha_reportada: datos.dto.fecha_reportada,
-        periodo: datos.periodoElegido,
-        comprobante_ruta: datos.rutaDestino,
-        estado: EstadoPago.PENDIENTE,
-      };
+        const pendientes = contrato.pagos.filter(
+          (pago) =>
+            pago.estado === EstadoPago.PENDIENTE &&
+            pago.periodo.getTime() === periodo.getTime(),
+        ).length;
+        if (pendientes > 0) {
+          const reemplazados = await tx.pago.updateMany({
+            where: {
+              contrato_id: contrato.id,
+              periodo,
+              estado: EstadoPago.PENDIENTE,
+            },
+            data: { estado: EstadoPago.REEMPLAZADO },
+          });
+          if (reemplazados.count !== pendientes) {
+            throw new ConflictException({
+              codigo: 'PAGO_YA_PROCESADO',
+              mensaje:
+                'El pago anterior ya fue procesado. Vuelve a intentar el reporte.',
+            });
+          }
+        }
 
-      if (pagoPendienteDelPeriodo) {
-        await tx.pago.update({
-          where: { id: pagoPendienteDelPeriodo.id },
-          data: { estado: EstadoPago.REEMPLAZADO },
-        });
-      }
+        const creado = await tx.pago.create({ data: datosNuevoPago });
 
-      const creado = await tx.pago.create({ data: datosNuevoPago });
+        if (datos.reclamoId) {
+          await this.idempotencia.asociarRecurso(
+            tx,
+            datos.reclamoId,
+            creado.id,
+          );
+        }
 
-      if (datos.reclamoId) {
-        await this.idempotencia.asociarRecurso(tx, datos.reclamoId, creado.id);
-      }
+        const { periodos } = await recalcularEstadoPagoContrato(
+          tx,
+          datos.contratoId,
+        );
 
-      const { periodos } = await recalcularEstadoPagoContrato(
-        tx,
-        datos.contratoId,
-      );
-
-      return { pago: creado, periodos };
-    });
+        return { pago: creado, periodos };
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
+    );
   }
 
   private async reproducirPago(pagoId: string) {
@@ -390,72 +406,76 @@ export class PagoService {
     nuevoEstado: Extract<EstadoPago, 'APROBADO' | 'RECHAZADO'>,
     rechazo?: { motivo: MotivoRechazoPago | null; mensaje: string | null },
   ) {
-    return this.prisma.$transaction(async (tx) => {
-      const pagoExistente = await tx.pago.findFirst({
-        where: { id, arrendador_id: arrendadorId },
-        select: { contrato_id: true, periodo: true },
-      });
-
-      if (!pagoExistente) {
-        throw new NotFoundException(
-          'Pago no encontrado o no pertenece al arrendador autenticado.',
-        );
-      }
-
-      const resultado = await tx.pago.updateMany({
-        where: {
-          id,
-          arrendador_id: arrendadorId,
-          estado: EstadoPago.PENDIENTE,
-        },
-        data: {
-          estado: nuevoEstado,
-          // Solo el rechazo escribe el motivo; aprobar nunca toca estos campos.
-          ...(rechazo
-            ? {
-                motivo_rechazo: rechazo.motivo,
-                mensaje_rechazo: rechazo.mensaje,
-              }
-            : {}),
-        },
-      });
-
-      if (resultado.count === 0) {
-        throw new ConflictException({
-          codigo: 'PAGO_YA_PROCESADO',
-          mensaje:
-            'El pago ya fue procesado y no puede aprobarse ni rechazarse nuevamente.',
+    return this.prisma.$transaction(
+      async (tx) => {
+        const pagoExistente = await tx.pago.findFirst({
+          where: { id, arrendador_id: arrendadorId },
+          select: { contrato_id: true, periodo: true },
         });
-      }
 
-      // El recálculo ya devuelve los períodos con el pago actualizado: de ahí sale `periodo_cuenta`
-      // (mismo cálculo, sin otra lectura y sin alargar la transacción).
-      const { periodos } = await recalcularEstadoPagoContrato(
-        tx,
-        pagoExistente.contrato_id,
-      );
+        if (!pagoExistente) {
+          throw new NotFoundException(
+            'Pago no encontrado o no pertenece al arrendador autenticado.',
+          );
+        }
 
-      // Alerta al inquilino: dentro de la transacción y solo porque el `updateMany` condicionado aplicó
-      // (count 0 ya lanzó 409 arriba).
-      await alertarAlInquilinoDelContrato(tx, pagoExistente.contrato_id, {
-        tipo: rechazo ? TipoAlerta.PAGO_RECHAZADO : TipoAlerta.PAGO_APROBADO,
-        mensaje: rechazo
-          ? textoPagoRechazado(
-              pagoExistente.periodo,
-              rechazo.motivo,
-              rechazo.mensaje,
-            )
-          : textoPagoAprobado(pagoExistente.periodo),
-        pago_id: id,
-        periodo: pagoExistente.periodo,
-      });
+        await bloquearContrato(tx, pagoExistente.contrato_id);
+        const resultado = await tx.pago.updateMany({
+          where: {
+            id,
+            arrendador_id: arrendadorId,
+            estado: EstadoPago.PENDIENTE,
+          },
+          data: {
+            estado: nuevoEstado,
+            // Solo el rechazo escribe el motivo; aprobar nunca toca estos campos.
+            ...(rechazo
+              ? {
+                  motivo_rechazo: rechazo.motivo,
+                  mensaje_rechazo: rechazo.mensaje,
+                }
+              : {}),
+          },
+        });
 
-      const pago = await tx.pago.findUniqueOrThrow({
-        where: { id },
-        include: this.INCLUDE_PAGO,
-      });
-      return { pago, periodos };
-    });
+        if (resultado.count === 0) {
+          throw new ConflictException({
+            codigo: 'PAGO_YA_PROCESADO',
+            mensaje:
+              'El pago ya fue procesado y no puede aprobarse ni rechazarse nuevamente.',
+          });
+        }
+
+        // El recálculo ya devuelve los períodos con el pago actualizado: de ahí sale `periodo_cuenta`
+        // (mismo cálculo, sin otra lectura y sin alargar la transacción).
+        const { periodos } = await recalcularEstadoPagoContrato(
+          tx,
+          pagoExistente.contrato_id,
+        );
+
+        // Alerta al inquilino: dentro de la transacción y solo porque el `updateMany` condicionado aplicó
+        // (count 0 ya lanzó 409 arriba).
+        await alertarAlInquilinoDelContrato(tx, pagoExistente.contrato_id, {
+          tipo: rechazo ? TipoAlerta.PAGO_RECHAZADO : TipoAlerta.PAGO_APROBADO,
+          mensaje: rechazo
+            ? textoPagoRechazado(
+                pagoExistente.periodo,
+                rechazo.motivo,
+                rechazo.mensaje,
+              )
+            : textoPagoAprobado(pagoExistente.periodo),
+          pago_id: id,
+          periodo: pagoExistente.periodo,
+        });
+
+        const pago = await tx.pago.findUniqueOrThrow({
+          where: { id },
+          include: this.INCLUDE_PAGO,
+        });
+        return { pago, periodos };
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
+    );
   }
 
   private async exponerUrlFirmada<

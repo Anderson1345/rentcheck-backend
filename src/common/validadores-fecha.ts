@@ -3,6 +3,7 @@ import {
   ValidationArguments,
   ValidationOptions,
 } from 'class-validator';
+import { hoyEnBogota } from './hoy-bogota.util';
 
 function esFechaValida(valor: unknown): valor is Date {
   return valor instanceof Date && !Number.isNaN(valor.getTime());
@@ -20,7 +21,10 @@ export function NoEsFechaFutura(validationOptions?: ValidationOptions) {
           if (!esFechaValida(value)) {
             return true;
           }
-          return value.getTime() <= Date.now();
+          // Las fechas de día (AAAA-MM-DD y @db.Date) se representan a medianoche UTC.
+          const diaReportado = new Date(value.getTime());
+          diaReportado.setUTCHours(0, 0, 0, 0);
+          return diaReportado.getTime() <= hoyEnBogota().getTime();
         },
         defaultMessage(): string {
           return 'La fecha no puede ser posterior a la fecha actual.';
