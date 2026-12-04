@@ -7,11 +7,11 @@ import {
 import { firmarTolerante } from '../common/firma-tolerante';
 import { Prisma, TipoDocumentoContrato } from '@prisma/client';
 import { createHash } from 'crypto';
-import PDFDocument from 'pdfkit';
 import { AlmacenamientoService } from '../almacenamiento/almacenamiento.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { construirTextoContrato } from './plantillas-contrato';
 import { construirTextoOtrosi } from './plantillas-otrosi';
+import { generarPdfContrato } from './pdf-contrato';
 import { terminosOriginales } from './terminos-originales';
 
 const SELECT_CONTRATO_PARA_DOCUMENTOS = {
@@ -132,18 +132,7 @@ export class DocumentoContratoService {
   ) {}
 
   generarPdf(texto: string): Promise<Buffer> {
-    return new Promise((resolve, reject) => {
-      const documento = new PDFDocument();
-      const fragmentos: Buffer[] = [];
-
-      documento.on('data', (fragmento: Buffer) => fragmentos.push(fragmento));
-      documento.on('end', () => resolve(Buffer.concat(fragmentos)));
-      documento.on('error', reject);
-
-      documento.fontSize(11);
-      documento.text(texto);
-      documento.end();
-    });
+    return generarPdfContrato(texto).then(({ buffer }) => buffer);
   }
 
   /** Punto único de escritura de la fila; separado para poder probar el fallo. */
