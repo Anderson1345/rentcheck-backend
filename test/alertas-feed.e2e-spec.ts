@@ -883,6 +883,35 @@ describe('Alertas: modelo con destinatario y feed por cursor (e2e)', () => {
           'patch /inquilino/alertas/{id}/leida',
         ].sort(),
       );
+
+      // Base previa a B0.6-B1: rutas documentadas de los módulos existentes.
+      // B0.6-B1 agrega las 7 rutas nuevas de alertas.
+      // P1-B1 agrega 2 rutas de pagos (referencia y llave Bre-B).
+      // N1-B1 agrega 3 rutas de recibos (emisión y verificación pública).
+      // N1-B2 agrega 4 rutas de paz y salvo (emisión y verificación pública).
+      // RP19-A agrega POST /pagos/leer-comprobante.
+      expect(Object.keys(documento.paths)).toHaveLength(93);
+
+      // Base previa a B0.6-B1: operaciones documentadas de los módulos existentes.
+      // B0.6-B1 agrega las 7 operaciones nuevas de alertas.
+      // P1-B1 agrega 2 operaciones de pagos (referencia y llave Bre-B).
+      // N1-B1 agrega 3 operaciones de recibos (emisión y verificación pública).
+      // N1-B2 agrega 4 operaciones de paz y salvo (emisión y verificación pública).
+      // RP19-A agrega POST /pagos/leer-comprobante.
+      expect(
+        Object.values(documento.paths).reduce(
+          (total, metodos) => total + Object.keys(metodos).length,
+          0,
+        ),
+      ).toBe(106);
+
+      // Base previa a B0.6-B1: esquemas OpenAPI de los módulos existentes.
+      // B0.6-B1 agrega 7 esquemas de alertas.
+      // P1-B1 agrega 10 esquemas de pagos.
+      // N1-B1 agrega 6 esquemas de recibos.
+      // N1-B2 agrega 10 esquemas de paz y salvo.
+      // RP19-A agrega los esquemas de lectura del comprobante.
+      expect(Object.keys(documento.components.schemas)).toHaveLength(115);
     });
   });
 });
