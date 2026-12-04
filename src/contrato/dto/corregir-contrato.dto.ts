@@ -12,6 +12,10 @@ import {
   ValidateIf,
 } from 'class-validator';
 import { FechaFinPosteriorAFechaInicio } from '../../common/validadores-fecha';
+import {
+  MAX_CENTAVOS_INT,
+  MENSAJE_MAX_CENTAVOS_INT,
+} from '../../common/dinero.constants';
 
 /**
  * Corrección de un contrato sin vincular (B-35). Todos los campos son
@@ -22,6 +26,7 @@ export class CorregirContratoDto {
   @ValidateIf((_objeto, valor) => valor !== undefined)
   @IsInt()
   @IsPositive()
+  @Max(MAX_CENTAVOS_INT, { message: MENSAJE_MAX_CENTAVOS_INT })
   canon_centavos?: number;
 
   @ValidateIf((_objeto, valor) => valor !== undefined)
@@ -44,6 +49,7 @@ export class CorregirContratoDto {
   @IsOptional()
   @IsInt()
   @Min(0)
+  @Max(MAX_CENTAVOS_INT, { message: MENSAJE_MAX_CENTAVOS_INT })
   deposito_centavos?: number | null;
 
   /** Garantías (fiador, codeudor o póliza); `null` las quita. */

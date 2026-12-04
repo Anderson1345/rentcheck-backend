@@ -6,9 +6,14 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  Max,
   Min,
 } from 'class-validator';
 import { TipoUnidad, UsoPermitido } from '@prisma/client';
+import {
+  MAX_CENTAVOS_INT,
+  MENSAJE_MAX_CENTAVOS_INT,
+} from '../../common/dinero.constants';
 
 export class CrearUnidadDto {
   @IsString()
@@ -38,6 +43,7 @@ export class CrearUnidadDto {
 
   @IsInt()
   @Min(0)
+  @Max(MAX_CENTAVOS_INT, { message: MENSAJE_MAX_CENTAVOS_INT })
   canon_base_centavos!: number;
 
   /** Obligatorio (>= 1) si el uso es RESIDENCIAL. */

@@ -4,7 +4,7 @@ import { TipoPlantillaContrato } from '@prisma/client';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { PrismaService } from '../../src/prisma/prisma.service';
-import { fechasDeContratoPorDefecto } from './fechas.helper';
+import { enDias, fechasDeContratoPorDefecto } from './fechas.helper';
 
 export interface RespuestaAutenticacion {
   access_token: string;
@@ -74,10 +74,7 @@ export function contratoValido(
 }
 
 export function fechaHoyLocal(): string {
-  const hoy = new Date();
-  const mes = String(hoy.getMonth() + 1).padStart(2, '0');
-  const dia = String(hoy.getDate()).padStart(2, '0');
-  return `${hoy.getFullYear()}-${mes}-${dia}`;
+  return enDias(0);
 }
 
 export const CEDULA_ARRENDADOR_PRUEBA = '900123456';

@@ -6,8 +6,13 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  Max,
   Min,
 } from 'class-validator';
+import {
+  MAX_CENTAVOS_INT,
+  MENSAJE_MAX_CENTAVOS_INT,
+} from '../../common/dinero.constants';
 import { TipoUnidad, UsoPermitido } from '@prisma/client';
 
 export class ActualizarUnidadDto {
@@ -43,6 +48,7 @@ export class ActualizarUnidadDto {
   @IsInt()
   @Min(0)
   @ApiPropertyOptional()
+  @Max(MAX_CENTAVOS_INT, { message: MENSAJE_MAX_CENTAVOS_INT })
   canon_base_centavos?: number;
 
   @IsOptional()

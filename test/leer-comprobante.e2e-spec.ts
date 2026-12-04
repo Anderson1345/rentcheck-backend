@@ -548,23 +548,32 @@ describe('Lector de comprobantes (e2e, RP19-A)', () => {
           escritos.push(String(trozo));
           return true;
         });
-      const respuestas: string[] = [];
       try {
         canal.configurar(TAREA, [
           { numero_aprobacion: 'ABCD1234', referencia: leidoSecreto },
           new ErrorProveedorIa('SERVIDOR', 'caído'),
           { monto_centavos: 'no-es-un-monto', referencia: leidoSecreto },
         ]);
-        const exito = await leer({ imagen }).expect(HttpStatus.OK);
-        respuestas.push(JSON.stringify(exito.body));
+        await leer({ imagen }).expect(HttpStatus.OK);
         const fallo = await leer({
           imagen: archivoDePrueba('png', `${marcador}-2`),
         }).expect(HttpStatus.SERVICE_UNAVAILABLE);
-        respuestas.push(JSON.stringify(fallo.body));
+        const textoError = JSON.stringify(fallo.body);
+        expect(textoError).not.toContain(marcador);
+        expect(textoError).not.toContain(base64);
+        expect(textoError).not.toContain(leidoSecreto);
+
         const invalida = await leer({
           imagen: archivoDePrueba('png', `${marcador}-3`),
         }).expect(HttpStatus.OK);
-        respuestas.push(JSON.stringify(invalida.body));
+        // RP19-B descarta el campo inválido y conserva la referencia válida en el 200.
+        expect(invalida.body).toMatchObject({
+          lectura: { monto_centavos: null, referencia: leidoSecreto },
+        });
+        const textoLectura = JSON.stringify(invalida.body);
+        expect(textoLectura).not.toContain('no-es-un-monto');
+        expect(textoLectura).not.toContain(marcador);
+        expect(textoLectura).not.toContain(base64);
       } finally {
         salida.mockRestore();
         errores.mockRestore();
@@ -576,13 +585,6 @@ describe('Lector de comprobantes (e2e, RP19-A)', () => {
       expect(registro).not.toContain('data:image');
       expect(registro).not.toContain(leidoSecreto);
       expect(registro).not.toContain('ABCD1234');
-
-      // Los mensajes de error y la respuesta de fallo no repiten la imagen ni lo leído.
-      for (const texto of [respuestas[1], respuestas[2]]) {
-        expect(texto).not.toContain(marcador);
-        expect(texto).not.toContain(base64);
-        expect(texto).not.toContain(leidoSecreto);
-      }
 
       // UsoIa guarda solo metadatos.
       const filas = await prisma.usoIa.findMany({ where: { tarea: TAREA } });
