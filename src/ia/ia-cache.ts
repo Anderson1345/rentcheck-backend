@@ -8,6 +8,8 @@ export interface EntradaHuella {
   instruccionSistema: string;
   texto?: string;
   imagen?: { datos: Buffer; tipoMime: string };
+  /** Solo si la respuesta es de esa persona y no se comparte con nadie más. */
+  usuarioId?: string;
 }
 
 function agregar(
@@ -35,6 +37,7 @@ export function huellaDeSolicitud(entrada: EntradaHuella): string {
   agregar(huella, entrada.texto);
   agregar(huella, entrada.imagen?.tipoMime);
   agregar(huella, entrada.imagen?.datos);
+  agregar(huella, entrada.usuarioId);
   return huella.digest('hex');
 }
 

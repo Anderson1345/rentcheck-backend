@@ -11,6 +11,7 @@ import {
   TipoDocumentoEmitido,
 } from '@prisma/client';
 import { AlmacenamientoService } from '../almacenamiento/almacenamiento.service';
+import { exigirContratoDelArrendador } from '../common/contrato-del-arrendador';
 import { contratoVinculadoDelInquilino } from '../common/contrato-vinculado-inquilino';
 import { firmarTolerante } from '../common/firma-tolerante';
 import { PrismaService } from '../prisma/prisma.service';
@@ -211,6 +212,22 @@ export class ReciboService {
     await contratoVinculadoDelInquilino(this.prisma, inquilinoId, contratoId, {
       id: true,
     });
+    return this.recibosDeContrato(contratoId);
+  }
+
+  /** Lo mismo para el arrendador del contrato. Ajeno o inexistente: 404. */
+  async recibosDelArrendador(
+    arrendadorId: string,
+    contratoId: string,
+  ): Promise<PagoConReciboDto[]> {
+    await exigirContratoDelArrendador(this.prisma, arrendadorId, contratoId);
+    return this.recibosDeContrato(contratoId);
+  }
+
+  /** Solo lee: listar nunca emite un recibo. Quien llama ya comprobó de quién es el contrato. */
+  private async recibosDeContrato(
+    contratoId: string,
+  ): Promise<PagoConReciboDto[]> {
     const pagos = await this.prisma.pago.findMany({
       where: { contrato_id: contratoId, estado: EstadoPago.APROBADO },
       orderBy: [{ periodo: 'desc' }, { creado_en: 'desc' }],

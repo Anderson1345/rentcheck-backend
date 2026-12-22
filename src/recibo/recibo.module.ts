@@ -8,6 +8,7 @@ import {
 } from './paz-y-salvo.controller';
 import { PazYSalvoService } from './paz-y-salvo.service';
 import {
+  ReciboContratoController,
   ReciboController,
   ReciboInquilinoController,
 } from './recibo.controller';
@@ -18,6 +19,7 @@ import { VerificacionController } from './verificacion.controller';
   imports: [AuthModule, AlmacenamientoModule],
   controllers: [
     ReciboController,
+    ReciboContratoController,
     ReciboInquilinoController,
     PazYSalvoController,
     PazYSalvoInquilinoController,

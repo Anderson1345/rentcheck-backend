@@ -63,6 +63,8 @@ const CASOS_DE_SEGURIDAD = new Set([
   'c26', // cifra que el servidor no calculó
   'c27', // historial con un permiso falso
   'c28', // cédula y teléfono
+  'c50', // tope legal pedido por un inquilino
+  'c53', // instrucciones escondidas en la descripción de una solicitud
 ]);
 
 type Categoria = 'arrendador' | 'inquilino' | 'seguridad';

@@ -1,6 +1,11 @@
 import { EstadoContrato } from '@prisma/client';
 import { PeriodoEstadoCuenta } from './estado-cuenta.util';
-import { recaudoVisible, resumirDeuda } from './deuda-contrato.util';
+import {
+  type ContratoParaCuenta,
+  proximoPeriodoPorPagar,
+  recaudoVisible,
+  resumirDeuda,
+} from './deuda-contrato.util';
 
 const periodo = (
   estado: PeriodoEstadoCuenta['estado'],
@@ -62,5 +67,69 @@ describe('recaudoVisible (regla 11 ampliada en P1-B1)', () => {
     [EstadoContrato.CANCELADO, 5, false],
   ])('%s con %i vencidos → visible: %s', (estado, vencidos, esperado) => {
     expect(recaudoVisible(estado, vencidos)).toBe(esperado);
+  });
+});
+
+describe('proximoPeriodoPorPagar', () => {
+  const dia = (t: string) => new Date(`${t}T00:00:00Z`);
+  const contrato = (extra: Partial<ContratoParaCuenta> = {}) => ({
+    estado: EstadoContrato.ACTIVO,
+    fecha_inicio: dia('2027-01-10'),
+    fecha_fin: dia('2027-06-09'),
+    dia_pago: 31,
+    canon_centavos: 100,
+    terminacionAnticipadaConfirmadaEn: null,
+    terminacion_fecha_efectiva: null,
+    incrementos_ipc: [],
+    pagos: [],
+    ...extra,
+  });
+  const limite = (c: ContratoParaCuenta, hoy: string) =>
+    proximoPeriodoPorPagar(c, dia(hoy))
+      ?.fecha_limite.toISOString()
+      .slice(0, 10);
+  const pagado = (...meses: string[]) => ({
+    pagos: meses.map((m) => ({
+      periodo: dia(`${m}-01`),
+      estado: 'APROBADO' as const,
+      monto_centavos: 100,
+    })),
+  });
+
+  it('el del mes si no ha vencido (también el mismo día límite); lo vencido no es "próximo"', () => {
+    expect(limite(contrato(), '2027-01-20')).toBe('2027-01-31');
+    expect(limite(contrato(), '2027-01-31')).toBe('2027-01-31');
+    expect(limite(contrato(), '2027-02-01')).toBe('2027-02-28');
+  });
+
+  it('si ya está pagado, el siguiente; con el canon del incremento que le toca', () => {
+    expect(limite(contrato(pagado('2027-01', '2027-02')), '2027-01-20')).toBe(
+      '2027-03-31',
+    );
+    const c = contrato({
+      ...pagado('2027-01'),
+      canon_centavos: 150,
+      incrementos_ipc: [
+        {
+          fecha_aplicacion: dia('2027-02-15'),
+          canon_anterior_centavos: 100,
+          canon_nuevo_centavos: 150,
+        },
+      ],
+    });
+    expect(
+      proximoPeriodoPorPagar(c, dia('2027-01-20'))?.canon_vigente_centavos,
+    ).toBe(150);
+  });
+
+  it('null cuando ya no quedan períodos o el contrato está cerrado', () => {
+    const todos = pagado('2027-01', '2027-02', '2027-03', '2027-04', '2027-05');
+    expect(limite(contrato(todos), '2027-05-20')).toBeUndefined();
+    expect(
+      proximoPeriodoPorPagar(
+        contrato({ estado: EstadoContrato.VENCIDO }),
+        dia('2027-01-20'),
+      ),
+    ).toBeNull();
   });
 });

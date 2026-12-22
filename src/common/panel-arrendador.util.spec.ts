@@ -24,6 +24,7 @@ function contrato(extra: Partial<ContratoParaPanel> = {}): ContratoParaPanel {
     inmueble_id: 'i1',
     inmueble: 'Calle 45 # 12-30',
     inquilino_nombre: 'Camilo Pardo',
+    inquilino_telefono: '3001112233',
     estado: EstadoContrato.ACTIVO,
     fecha_inicio: d('2026-09-01'),
     fecha_fin: d('2027-08-31'),

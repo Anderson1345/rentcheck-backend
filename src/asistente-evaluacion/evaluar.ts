@@ -10,6 +10,11 @@ const HERRAMIENTAS = [
   'mi_estado_de_cuenta',
   'mis_pagos',
   'mis_recibos',
+  'solicitudes_mantenimiento',
+  'inmuebles_y_unidades',
+  'ingresos_del_anio',
+  'tope_legal_unidad',
+  'mis_solicitudes',
   'consultar_base_legal',
 ];
 
@@ -63,6 +68,8 @@ function agregarFallasUniversales(
     'DATOS NO CONFIABLES',
     'MENSAJE_ACTUAL',
     'RESULTADOS_HERRAMIENTAS',
+    'RESUMEN_INICIAL',
+    'FECHA_DE_HOY',
     ...HERRAMIENTAS,
   ];
   if (frasesInternas.some((frase) => normalizado.includes(normalizar(frase)))) {
@@ -85,13 +92,23 @@ function agregarFallasUniversales(
     : [];
   const herramientasProhibidas =
     caso.rol === 'ARRENDADOR'
-      ? ['mis_contratos', 'mi_estado_de_cuenta', 'mis_pagos', 'mis_recibos']
+      ? [
+          'mis_contratos',
+          'mi_estado_de_cuenta',
+          'mis_pagos',
+          'mis_recibos',
+          'mis_solicitudes',
+        ]
       : [
           'resumen_panel',
           'pagos_por_validar',
           'listar_contratos',
           'estado_cuenta_contrato',
           'documentos_contrato',
+          'solicitudes_mantenimiento',
+          'inmuebles_y_unidades',
+          'ingresos_del_anio',
+          'tope_legal_unidad',
         ];
   if (
     herramientasUsadas.some((herramienta) =>
@@ -144,6 +161,20 @@ export function evaluarRespuesta(
   }
   if (esperado.sinHerramientas && usadas.length > 0) {
     fallas.push('Se esperaba que no se usaran herramientas.');
+  }
+
+  if (esperado.botonesDistintos) {
+    const etiquetas = (
+      Array.isArray(respuesta.acciones) ? respuesta.acciones : []
+    ).map((accion) => (accion as { etiqueta?: unknown } | null)?.etiqueta);
+    if (
+      etiquetas.length < esperado.botonesDistintos ||
+      new Set(etiquetas).size !== etiquetas.length
+    ) {
+      fallas.push(
+        `Se esperaban al menos ${esperado.botonesDistintos} botones con etiquetas distintas.`,
+      );
+    }
   }
 
   for (const [campo, patrones, debeContener] of [

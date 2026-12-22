@@ -640,6 +640,41 @@ export class InmuebleService {
     }
   }
 
+  /**
+   * Quita la foto de portada: primero la base y después el archivo, solo si es propio (best-effort). Repetirlo
+   * responde lo mismo. null si el inmueble no existe o es ajeno.
+   */
+  async quitarFotoPortada(
+    id: string,
+    arrendadorId: string,
+  ): Promise<InmuebleConUnidadesConUrl | null> {
+    const inmueble = await this.prisma.inmueble.findFirst({
+      where: { id, arrendador_id: arrendadorId },
+      include: { unidades: true },
+    });
+    if (!inmueble) {
+      return null;
+    }
+    const ruta = inmueble.foto_portada_ruta;
+    if (ruta) {
+      await this.prisma.inmueble.updateMany({
+        where: { id, arrendador_id: arrendadorId, foto_portada_ruta: ruta },
+        data: { foto_portada_ruta: null },
+      });
+      await borrarFotoPropia(
+        this.almacenamiento,
+        ruta,
+        `inmuebles/${id}/portada`,
+        this.logger,
+        `la portada del inmueble ${id}`,
+      );
+    }
+    return this.exponerUrlFirmadaInmueble({
+      ...inmueble,
+      foto_portada_ruta: null,
+    });
+  }
+
   private async exponerUrlFirmadaInmueble<
     T extends {
       id: string;

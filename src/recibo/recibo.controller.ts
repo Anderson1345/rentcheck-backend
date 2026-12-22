@@ -57,6 +57,37 @@ export class ReciboController {
   }
 }
 
+/** Recibos de los pagos aprobados de un contrato, para su arrendador (IA2-BV5, G-13). */
+@ApiTags('Recibos')
+@Controller('contratos')
+@UseGuards(JwtAuthGuard, ArrendadorGuard)
+@ApiBearerAuth()
+export class ReciboContratoController {
+  constructor(private readonly recibos: ReciboService) {}
+
+  @Get(':id/recibos')
+  @ApiOperation({
+    summary: 'Pagos aprobados de un contrato con su recibo (arrendador)',
+    description:
+      'La misma forma de GET /inquilino/contratos/:id/recibos: solo los pagos APROBADOS, del más reciente al más antiguo. `recibo` es null mientras no se haya emitido; listar no emite ninguno (se emite con GET /pagos/:id/recibo).',
+  })
+  @ApiOkResponse({
+    type: PagoConReciboDto,
+    isArray: true,
+    description: 'Pagos aprobados y su recibo (o null).',
+  })
+  @ApiUnauthorizedResponse({ description: SIN_SESION })
+  @ApiNotFoundResponse({
+    description: 'El contrato no existe o no pertenece al arrendador.',
+  })
+  listar(
+    @Param('id', ParseIdPipe) id: string,
+    @ArrendadorActual() arrendadorId: string,
+  ) {
+    return this.recibos.recibosDelArrendador(arrendadorId, id);
+  }
+}
+
 /** Recibos de los pagos aprobados de un contrato vinculado al inquilino. */
 @ApiTags('Recibos')
 @Controller('inquilino')

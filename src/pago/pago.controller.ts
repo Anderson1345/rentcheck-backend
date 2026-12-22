@@ -83,6 +83,8 @@ export class PagoController {
   @UseGuards(ArrendadorGuard)
   @ApiOperation({
     summary: 'Listar pagos del arrendador autenticado (cola de validación)',
+    description:
+      'Con `?contratoId=` solo los pagos de ese contrato (404 si no existe o no es suyo).',
   })
   @ApiOkResponse({
     type: PagoRespuestaDto,
@@ -95,7 +97,11 @@ export class PagoController {
     @ArrendadorActual() arrendadorId: string,
     @Query() query: ListarPagosQueryDto,
   ) {
-    return this.pagoService.listar(arrendadorId, query.estado);
+    return this.pagoService.listar(
+      arrendadorId,
+      query.estado,
+      query.contratoId,
+    );
   }
 
   @Get('mios')

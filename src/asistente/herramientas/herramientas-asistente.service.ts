@@ -7,15 +7,40 @@ import { PagoService } from '../../pago/pago.service';
 import { PazYSalvoService } from '../../recibo/paz-y-salvo.service';
 import { ReciboService } from '../../recibo/recibo.service';
 import { InquilinoPanelService } from '../../inquilino-panel/inquilino-panel.service';
+import { TopeCanonService } from '../../tope-canon/tope-canon.service';
 import { formatearBaseLegalParaModelo } from '../../base-legal/formatear-base-legal';
+import { hoyEnBogota } from '../../common/hoy-bogota.util';
+import {
+  armarPrecargaArrendador,
+  armarPrecargaInquilino,
+  type Precarga,
+} from '../precarga';
+import {
+  conEtiquetasDistintas,
+  crearAccion,
+  variantesDeCuenta,
+  variantesDeDocumento,
+  variantesDeMiCuenta,
+  variantesDePago,
+  variantesDeRecibo,
+} from './acciones';
+import {
+  LecturasAsistenteService,
+  ReferenciaContrato,
+} from './lecturas-asistente.service';
 import {
   ContextoHerramienta,
   DefinicionHerramienta,
   ResultadoHerramienta,
   RolAsistente,
 } from './herramientas.tipos';
+import type { EstadoSolicitudMantenimiento } from '@prisma/client';
 import {
   DEFINICIONES_HERRAMIENTAS,
+  mapearIngresosDelAnio,
+  mapearInmuebles,
+  mapearSolicitudes,
+  mapearTope,
   mapearContratosArrendador,
   mapearContratosInquilino,
   mapearDocumentos,
@@ -24,6 +49,10 @@ import {
   mapearPanel,
   mapearPazYSalvos,
   mapearRecibos,
+  comoLista,
+  comoRegistro,
+  texto,
+  numero,
 } from './herramientas.registro';
 
 const AVISO_LEGAL = 'No hay información verificada sobre eso en la base legal.';
@@ -38,6 +67,45 @@ const errorNoDisponible = (): ResultadoHerramienta => ({
   mensaje: 'La herramienta no está disponible para este rol.',
 });
 
+/** Máximo de inmuebles que se le entregan al modelo. */
+export const MAXIMO_INMUEBLES = 15;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Los parámetros que escribió el modelo, contra la definición de la herramienta: ninguno de más, los obligatorios
+ * presentes y cada uno con su formato. null si algo no cumple (y entonces no se consulta nada).
+ */
+function validarParametros(
+  definicion: DefinicionHerramienta,
+  valor: unknown,
+): Record<string, string> | null {
+  if (typeof valor !== 'object' || valor === null || Array.isArray(valor))
+    return null;
+  const params = valor as Record<string, unknown>;
+  const { properties, required } = definicion.parametros;
+  if (Object.keys(params).some((k) => !Object.hasOwn(properties, k)))
+    return null;
+  const validos: Record<string, string> = {};
+  for (const [nombre, regla] of Object.entries(properties)) {
+    const v = params[nombre];
+    if (v === undefined) {
+      if (required.includes(nombre)) return null;
+      continue;
+    }
+    if (
+      typeof v !== 'string' ||
+      (regla.format === 'uuid' && !UUID.test(v)) ||
+      (regla.enum && !regla.enum.includes(v)) ||
+      v.trim().length < (regla.minLength ?? 0) ||
+      v.length > (regla.maxLength ?? Infinity)
+    )
+      return null;
+    validos[nombre] = v;
+  }
+  return validos;
+}
+
 @Injectable()
 export class HerramientasAsistenteService {
   constructor(
@@ -48,11 +116,32 @@ export class HerramientasAsistenteService {
     private readonly panelInquilino: InquilinoPanelService,
     private readonly recibos: ReciboService,
     private readonly pazYSalvo: PazYSalvoService,
+    private readonly lecturas: LecturasAsistenteService,
+    private readonly tope: TopeCanonService,
   ) {}
 
   definicionesPara(rol: RolAsistente): DefinicionHerramienta[] {
     return DEFINICIONES_HERRAMIENTAS.filter((d) => d.roles.includes(rol)).map(
       (d) => ({ ...d, roles: [...d.roles] }),
+    );
+  }
+
+  /**
+   * RESUMEN_INICIAL del mensaje: una lectura con el dueño del token, antes de la primera llamada al modelo. No es
+   * una herramienta (no cuenta como ejecución ni sale en `herramientas_usadas`).
+   */
+  async precargar(
+    contexto: ContextoHerramienta,
+    ahora: Date,
+  ): Promise<Precarga> {
+    if (contexto.rol === 'ARRENDADOR') {
+      return armarPrecargaArrendador(
+        await this.panel.obtener(contexto.arrendadorId!),
+      );
+    }
+    return armarPrecargaInquilino(
+      await this.lecturas.contratosDelInquilino(contexto.inquilinoId!),
+      hoyEnBogota(ahora),
     );
   }
 
@@ -77,10 +166,10 @@ export class HerramientasAsistenteService {
       (necesitaInquilino && !contexto.inquilinoId)
     )
       return errorNoDisponible();
-    const validacion = this.validarParametros(nombre, parametros);
+    const validacion = validarParametros(definicion, parametros);
     if (validacion === null) return errorInvalido();
     try {
-      const id = validacion.contrato_id;
+      const id: string | undefined = validacion.contrato_id;
       let respuesta: ResultadoHerramienta;
       switch (nombre) {
         case 'resumen_panel': {
@@ -97,21 +186,25 @@ export class HerramientasAsistenteService {
           if (vencimientos.contratos) {
             vencimientos.contratos = vencimientos.contratos.slice(0, 5);
           }
-          const acciones = morososRecortados.slice(0, 3).flatMap((item) => {
-            const m = item as Record<string, unknown>;
-            return typeof m.contratoId === 'string'
-              ? [
-                  {
-                    tipo: 'ABRIR_PANTALLA' as const,
-                    etiqueta: 'Ver estado de cuenta',
-                    destino: {
-                      objeto: 'ESTADO_CUENTA' as const,
-                      contratoId: m.contratoId,
-                    },
-                  },
-                ]
-              : [];
-          });
+          const acciones = comoLista(panel.morosos)
+            .slice(0, 3)
+            .flatMap((item) => {
+              const m = comoRegistro(item);
+              const contratoId = texto(m.contrato_id);
+              return contratoId
+                ? [
+                    crearAccion(
+                      'ABRIR_PANTALLA',
+                      variantesDeCuenta(
+                        texto(comoRegistro(m.inquilino).nombre),
+                        texto(comoRegistro(m.unidad).nombre),
+                        texto(comoRegistro(m.inmueble).direccion),
+                      ),
+                      { objeto: 'ESTADO_CUENTA', contratoId },
+                    ),
+                  ]
+                : [];
+            });
           respuesta = { ok: true, datos, acciones };
           break;
         }
@@ -123,17 +216,23 @@ export class HerramientasAsistenteService {
           respuesta = {
             ok: true,
             datos: { total: todos.length, pagos: lista },
-            acciones: lista.slice(0, 3).flatMap((p) =>
-              typeof p.pagoId === 'string'
-                ? [
-                    {
-                      tipo: 'ABRIR_PANTALLA',
-                      etiqueta: 'Revisar pago',
-                      destino: { objeto: 'PAGO', pagoId: p.pagoId },
-                    },
-                  ]
-                : [],
-            ),
+            acciones: lista
+              .slice(0, 3)
+              .flatMap((p) =>
+                typeof p.pagoId === 'string'
+                  ? [
+                      crearAccion(
+                        'ABRIR_PANTALLA',
+                        variantesDePago(
+                          texto(p.inquilino),
+                          texto(p.unidad),
+                          texto(p.periodo),
+                        ),
+                        { objeto: 'PAGO', pagoId: p.pagoId },
+                      ),
+                    ]
+                  : [],
+              ),
           };
           break;
         }
@@ -153,32 +252,39 @@ export class HerramientasAsistenteService {
         }
         case 'estado_cuenta_contrato': {
           const estado = await this.contratos.obtenerEstadoCuenta(
-            id!,
+            id,
             contexto.arrendadorId!,
           );
           if (estado === null) return { ok: false, error: 'NO_ENCONTRADO' };
+          const de = await this.sinFallar(
+            this.lecturas.contratoDelArrendador(contexto.arrendadorId!, id),
+          );
           respuesta = {
             ok: true,
             datos: mapearEstadoCuenta(estado),
             acciones: [
-              {
-                tipo: 'ABRIR_PANTALLA',
-                etiqueta: 'Ver estado de cuenta',
-                destino: { objeto: 'ESTADO_CUENTA', contratoId: id },
-              },
+              crearAccion(
+                'ABRIR_PANTALLA',
+                variantesDeCuenta(
+                  de?.inquilino ?? null,
+                  de?.unidad ?? null,
+                  de?.direccion ?? null,
+                ),
+                {
+                  objeto: 'ESTADO_CUENTA',
+                  contratoId: id,
+                },
+              ),
             ],
           };
           break;
         }
         case 'documentos_contrato': {
           const docs = mapearDocumentos(
-            await this.documentos.listar(id!, contexto.arrendadorId!),
+            await this.documentos.listar(id, contexto.arrendadorId!),
           );
           const paz = mapearPazYSalvos(
-            await this.pazYSalvo.listarDeArrendador(
-              id!,
-              contexto.arrendadorId!,
-            ),
+            await this.pazYSalvo.listarDeArrendador(id, contexto.arrendadorId!),
           );
           respuesta = {
             ok: true,
@@ -187,34 +293,110 @@ export class HerramientasAsistenteService {
               ...docs.flatMap((d) =>
                 typeof d.documentoId === 'string'
                   ? [
-                      {
-                        tipo: 'ABRIR_DOCUMENTO' as const,
-                        etiqueta: 'Abrir documento del contrato',
-                        destino: {
-                          objeto: 'DOCUMENTO_CONTRATO' as const,
+                      crearAccion(
+                        'ABRIR_DOCUMENTO',
+                        variantesDeDocumento(texto(d.tipo), numero(d.version)),
+                        {
+                          objeto: 'DOCUMENTO_CONTRATO',
                           contratoId: id,
                           documentoId: d.documentoId,
                         },
-                      },
+                      ),
                     ]
                   : [],
               ),
               ...paz.flatMap((d) =>
                 typeof d.documentoId === 'string'
                   ? [
-                      {
-                        tipo: 'ABRIR_DOCUMENTO' as const,
-                        etiqueta: 'Abrir paz y salvo',
-                        destino: {
-                          objeto: 'PAZ_Y_SALVO' as const,
+                      crearAccion(
+                        'ABRIR_DOCUMENTO',
+                        [`Paz y salvo ${texto(d.etiqueta) ?? ''}`.trim()],
+                        {
+                          objeto: 'PAZ_Y_SALVO',
                           contratoId: id,
                           documentoId: d.documentoId,
                         },
-                      },
+                      ),
                     ]
                   : [],
               ),
             ],
+          };
+          break;
+        }
+        case 'solicitudes_mantenimiento':
+        case 'mis_solicitudes': {
+          // Sin botones: la app publicada no tiene un destino para una solicitud.
+          const r =
+            nombre === 'mis_solicitudes'
+              ? await this.lecturas.solicitudesDelInquilino(
+                  contexto.inquilinoId!,
+                  id,
+                )
+              : await this.lecturas.solicitudesDelArrendador(
+                  contexto.arrendadorId!,
+                  validacion.estado as EstadoSolicitudMantenimiento | undefined,
+                );
+          respuesta = {
+            ok: true,
+            datos: { ...r, solicitudes: mapearSolicitudes(r.solicitudes) },
+          };
+          break;
+        }
+        case 'inmuebles_y_unidades': {
+          const [inmuebles, panel] = await Promise.all([
+            this.lecturas.inmueblesDelArrendador(contexto.arrendadorId!),
+            this.panel.obtener(contexto.arrendadorId!),
+          ]);
+          // El estado de cada unidad es el del panel: una sola definición.
+          const estados = new Map(
+            panel.ocupacion.unidades_detalle.map((u) => [
+              u.unidad_id,
+              u.estado,
+            ]),
+          );
+          const conEstado = inmuebles.map((i) => ({
+            ...i,
+            unidades: i.unidades.map((u) => ({
+              ...u,
+              estado: estados.get(u.id) ?? null,
+            })),
+          }));
+          // Primero los que tienen algo libre: si la lista se recorta, no se esconden.
+          const libres = (i: (typeof conEstado)[number]) =>
+            i.unidades.some((u) => u.estado === 'LIBRE') ? 0 : 1;
+          conEstado.sort((a, b) => libres(a) - libres(b));
+          respuesta = {
+            ok: true,
+            datos: {
+              total: inmuebles.length,
+              total_unidades: panel.ocupacion.unidades,
+              unidades_libres: panel.ocupacion.unidades_detalle.filter(
+                (u) => u.estado === 'LIBRE',
+              ).length,
+              inmuebles: mapearInmuebles(conEstado.slice(0, MAXIMO_INMUEBLES)),
+            },
+          };
+          break;
+        }
+        case 'ingresos_del_anio': {
+          respuesta = {
+            ok: true,
+            datos: mapearIngresosDelAnio(
+              await this.panel.obtener(contexto.arrendadorId!),
+            ),
+          };
+          break;
+        }
+        case 'tope_legal_unidad': {
+          respuesta = {
+            ok: true,
+            datos: mapearTope(
+              await this.tope.obtenerTopeUnidad(
+                contexto.arrendadorId!,
+                validacion.unidad_id,
+              ),
+            ),
           };
           break;
         }
@@ -232,20 +414,22 @@ export class HerramientasAsistenteService {
           break;
         }
         case 'mi_estado_de_cuenta': {
+          const estado = await this.panelInquilino.obtenerEstadoCuenta(
+            contexto.inquilinoId!,
+            id,
+          );
+          const de = await this.sinFallar(
+            this.lecturas.contratoDelInquilino(contexto.inquilinoId!, id),
+          );
           respuesta = {
             ok: true,
-            datos: mapearEstadoCuenta(
-              await this.panelInquilino.obtenerEstadoCuenta(
-                contexto.inquilinoId!,
-                id!,
-              ),
-            ),
+            datos: mapearEstadoCuenta(estado),
             acciones: [
-              {
-                tipo: 'ABRIR_PANTALLA',
-                etiqueta: 'Ver estado de cuenta',
-                destino: { objeto: 'ESTADO_CUENTA', contratoId: id },
-              },
+              crearAccion(
+                'ABRIR_PANTALLA',
+                variantesDeMiCuenta(de?.unidad ?? null, de?.direccion ?? null),
+                { objeto: 'ESTADO_CUENTA', contratoId: id },
+              ),
             ],
           };
           break;
@@ -263,31 +447,38 @@ export class HerramientasAsistenteService {
         }
         case 'mis_recibos': {
           const lista = mapearRecibos(
-            await this.recibos.recibosDelInquilino(contexto.inquilinoId!, id!),
+            await this.recibos.recibosDelInquilino(contexto.inquilinoId!, id),
           );
           respuesta = {
             ok: true,
             datos: { recibos: lista },
-            acciones: lista.flatMap((r) =>
-              typeof r.pagoId === 'string'
-                ? [
-                    {
-                      tipo: 'ABRIR_DOCUMENTO' as const,
-                      etiqueta: 'Abrir recibo',
-                      destino: {
-                        objeto: 'RECIBO' as const,
-                        contratoId: id,
-                        pagoId: r.pagoId,
-                      },
-                    },
-                  ]
-                : [],
-            ),
+            // Solo los que ya existen y se pueden abrir: consultar nunca emite un recibo.
+            acciones: lista
+              .filter((r) => r.se_puede_abrir)
+              .slice(0, 5)
+              .flatMap((r) =>
+                typeof r.pagoId === 'string'
+                  ? [
+                      crearAccion(
+                        'ABRIR_DOCUMENTO',
+                        variantesDeRecibo(
+                          texto(r.periodo),
+                          texto(comoRegistro(r.recibo).etiqueta),
+                        ),
+                        {
+                          objeto: 'RECIBO',
+                          contratoId: id,
+                          pagoId: r.pagoId,
+                        },
+                      ),
+                    ]
+                  : [],
+              ),
           };
           break;
         }
         case 'consultar_base_legal': {
-          const consulta = validacion.consulta!;
+          const consulta = validacion.consulta;
           const entradas = buscarBaseLegal(consulta, { rol: contexto.rol });
           respuesta = {
             ok: true,
@@ -311,6 +502,8 @@ export class HerramientasAsistenteService {
         default:
           return errorNoDisponible();
       }
+      if (respuesta.acciones)
+        respuesta.acciones = conEtiquetasDistintas(respuesta.acciones);
       return this.limitarResultado(respuesta);
     } catch (error) {
       if (error instanceof NotFoundException)
@@ -323,49 +516,15 @@ export class HerramientasAsistenteService {
     }
   }
 
-  private validarParametros(
-    nombre: string,
-    valor: unknown,
-  ): { contrato_id?: string; consulta?: string } | null {
-    if (typeof valor !== 'object' || valor === null || Array.isArray(valor))
+  /** De quién es un botón es un detalle: si esa lectura falla, el botón sale con su etiqueta general. */
+  private async sinFallar(
+    lectura: Promise<ReferenciaContrato | null>,
+  ): Promise<ReferenciaContrato | null> {
+    try {
+      return await lectura;
+    } catch {
       return null;
-    const params = valor as Record<string, unknown>;
-    const definicion = DEFINICIONES_HERRAMIENTAS.find(
-      (d) => d.nombre === nombre,
-    );
-    if (
-      !definicion ||
-      Object.keys(params).some((k) => !(k in definicion.parametros.properties))
-    )
-      return null;
-    if (nombre === 'consultar_base_legal')
-      return typeof params.consulta === 'string' &&
-        params.consulta.trim().length >= 2 &&
-        params.consulta.length <= 300
-        ? { consulta: params.consulta }
-        : null;
-    const requiereContrato = [
-      'estado_cuenta_contrato',
-      'documentos_contrato',
-      'mi_estado_de_cuenta',
-      'mis_recibos',
-    ].includes(nombre);
-    const uuid =
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    if (
-      requiereContrato &&
-      (typeof params.contrato_id !== 'string' || !uuid.test(params.contrato_id))
-    )
-      return null;
-    if (
-      nombre === 'mis_pagos' &&
-      params.contrato_id !== undefined &&
-      (typeof params.contrato_id !== 'string' || !uuid.test(params.contrato_id))
-    )
-      return null;
-    return typeof params.contrato_id === 'string'
-      ? { contrato_id: params.contrato_id }
-      : {};
+    }
   }
 
   private limitarResultado(

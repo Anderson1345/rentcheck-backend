@@ -53,6 +53,19 @@ export class InquilinoMorosoPanelDto {
   nombre!: string;
 }
 
+export class PeriodoMorosoPanelDto {
+  /** Primer día del mes que cubre. */
+  @ApiProperty({ example: '2027-02-01' })
+  periodo!: string;
+
+  @ApiProperty({ enum: ['VENCIDO', 'PARCIAL'], example: 'PARCIAL' })
+  estado!: 'VENCIDO' | 'PARCIAL';
+
+  /** Canon del período − aprobado. */
+  @ApiProperty({ example: 600000 })
+  saldo_centavos!: number;
+}
+
 export class MorosoPanelDto {
   @ApiProperty()
   contrato_id!: string;
@@ -82,6 +95,14 @@ export class MorosoPanelDto {
   /** Primer día del mes del período en mora más antiguo. */
   @ApiProperty({ example: '2027-02-01' })
   periodo_mas_antiguo!: string;
+
+  /** El teléfono que guarda el contrato, nunca el del perfil global; null si está vacío. */
+  @ApiProperty({ type: String, nullable: true, example: '3001234567' })
+  telefono!: string | null;
+
+  /** Los períodos en mora, del más antiguo al más reciente; sus saldos suman `monto_centavos`. */
+  @ApiProperty({ type: () => [PeriodoMorosoPanelDto] })
+  periodos_detalle!: PeriodoMorosoPanelDto[];
 }
 
 export class MesAnioPanelDto {
@@ -119,6 +140,14 @@ export class AnioPanelDto {
   variacion_porcentual!: number | null;
 }
 
+export class MesInmueblePanelDto {
+  @ApiProperty({ example: '2027-02' })
+  mes!: string;
+
+  @ApiProperty({ example: 3200000 })
+  ingresos_centavos!: number;
+}
+
 export class InmueblePanelDto {
   @ApiProperty()
   inmueble_id!: string;
@@ -129,6 +158,10 @@ export class InmueblePanelDto {
   /** Como `anio.total_actual_centavos`, solo de los contratos de este inmueble (también los cerrados). */
   @ApiProperty({ example: 6400000 })
   ingresos_anio_centavos!: number;
+
+  /** De enero al mes actual, también los que están en 0; suman `ingresos_anio_centavos`. */
+  @ApiProperty({ type: () => [MesInmueblePanelDto] })
+  meses!: MesInmueblePanelDto[];
 
   @ApiProperty({ example: 4 })
   unidades!: number;
@@ -161,6 +194,13 @@ export class UnidadOcupacionPanelDto {
     example: 'AL_DIA',
   })
   estado!: EstadoOcupacionUnidad;
+
+  /**
+   * Solo si está LIBRE: el día siguiente al fin real de su último contrato no cancelado (la fecha efectiva si
+   * terminó antes). null si no está LIBRE o nunca tuvo contrato.
+   */
+  @ApiProperty({ type: String, nullable: true, example: '2027-03-01' })
+  libre_desde!: string | null;
 }
 
 export class SolicitudesAbiertasPanelDto {
@@ -338,7 +378,7 @@ export class PanelArrendadorDto {
   mora!: MoraPanelDto;
 
   /**
-   * Quién me debe: hasta 10 contratos en mora (el total es `mora.contratos`), por monto descendente,
+   * Quién me debe: hasta 50 contratos en mora (el total es `mora.contratos`), por monto descendente,
    * luego días de mora descendente y luego contrato_id. Incluye contratos ya cerrados con deuda.
    */
   @ApiProperty({ type: () => [MorosoPanelDto] })

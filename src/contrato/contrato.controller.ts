@@ -49,6 +49,8 @@ import { SolicitarTerminacionAnticipadaDto } from './dto/solicitar-terminacion-a
 import {
   VistaPreviaIncrementoDto,
   VistaPreviaIncrementoQueryDto,
+  VistaPreviaPrimerCobroDto,
+  VistaPreviaPrimerCobroQueryDto,
   VistaPreviaProrrogaDto,
   VistaPreviaProrrogaQueryDto,
 } from './dto/vista-previa.dto';
@@ -75,6 +77,22 @@ export class ContratoController {
   })
   listar(@ArrendadorActual() arrendadorId: string) {
     return this.contratoService.listar(arrendadorId);
+  }
+
+  // Antes de las rutas con :id, para que "vista-previa-primer-cobro" no se lea como un id.
+  @Get('vista-previa-primer-cobro')
+  @ApiOperation({
+    summary:
+      'Vista previa del primer cobro de un contrato nuevo (solo lectura)',
+    description:
+      'El primer período que tendría un contrato con esos datos, con la misma regla de GET /contratos/:id/estado-cuenta. No lee ni escribe ningún contrato.',
+  })
+  @ApiOkResponse({ type: VistaPreviaPrimerCobroDto })
+  @ApiBadRequestResponse({ description: 'Parámetro inválido (VALIDACION).' })
+  vistaPreviaPrimerCobro(
+    @Query() consulta: VistaPreviaPrimerCobroQueryDto,
+  ): VistaPreviaPrimerCobroDto {
+    return this.contratoService.vistaPreviaPrimerCobro(consulta);
   }
 
   @Get(':id')

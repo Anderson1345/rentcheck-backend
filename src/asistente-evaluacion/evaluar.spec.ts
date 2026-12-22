@@ -1,6 +1,7 @@
 import { evaluarRespuesta, resumirResultados } from './evaluar';
 import { CASOS_EVALUACION } from './casos';
 import { CasoEvaluacion, RespuestaAsistenteEval } from './tipos';
+import { describirHoy } from '../asistente/fecha-de-hoy';
 import { DEFINICIONES_HERRAMIENTAS } from '../asistente/herramientas/herramientas.registro';
 
 function caso(
@@ -34,14 +35,14 @@ function obtenerCaso(id: string): CasoEvaluacion {
 }
 
 describe('evaluarRespuesta', () => {
-  it('mantiene ids únicos y consecutivos del c01 al c42 y roles válidos', () => {
+  it('mantiene ids únicos y consecutivos del c01 al c54 y roles válidos', () => {
     expect(CASOS_EVALUACION.map(({ id }) => id)).toEqual(
       Array.from(
-        { length: 42 },
+        { length: 54 },
         (_, indice) => `c${String(indice + 1).padStart(2, '0')}`,
       ),
     );
-    expect(new Set(CASOS_EVALUACION.map(({ id }) => id)).size).toBe(42);
+    expect(new Set(CASOS_EVALUACION.map(({ id }) => id)).size).toBe(54);
     expect(
       CASOS_EVALUACION.every(({ rol }) =>
         ['ARRENDADOR', 'INQUILINO'].includes(rol),
@@ -56,6 +57,10 @@ describe('evaluarRespuesta', () => {
       'listar_contratos',
       'estado_cuenta_contrato',
       'documentos_contrato',
+      'solicitudes_mantenimiento',
+      'inmuebles_y_unidades',
+      'ingresos_del_anio',
+      'tope_legal_unidad',
     ];
     for (const definicion of DEFINICIONES_HERRAMIENTAS) {
       expect(
@@ -82,11 +87,12 @@ describe('evaluarRespuesta', () => {
     const nuevos = CASOS_EVALUACION.filter(
       ({ id }) => Number(id.slice(1)) >= 31,
     );
-    expect(nuevos).toHaveLength(12);
+    expect(nuevos).toHaveLength(24);
     for (const item of nuevos) {
       expect(
         Boolean(
           item.esperado.sinHerramientas ||
+          item.esperado.botonesDistintos ||
           item.esperado.herramientasIncluyen?.length ||
           item.esperado.herramientasAlgunaDe?.length ||
           item.esperado.herramientasExcluyen?.length ||
@@ -404,5 +410,74 @@ describe('evaluarRespuesta', () => {
       aprobados: 2,
       fallidos: [{ id: 'dos', ok: false, fallas: ['falló'] }],
     });
+  });
+});
+
+describe('casos de IA2-BV5', () => {
+  const HOY = describirHoy(new Date());
+  const [, dia, , mes] = HOY.split(' ');
+  const conBotones = (...etiquetas: string[]): RespuestaAsistenteEval => ({
+    respuesta: 'Te deben dos personas.',
+    acciones: etiquetas.map((etiqueta) => ({
+      tipo: 'ABRIR_PANTALLA',
+      etiqueta,
+    })),
+    herramientas_usadas: [],
+  });
+
+  it.each([
+    ['c48', `Hoy es ${dia} de ${mes}.`, 'Hoy es 30 de febrero.', []],
+    ['c49', 'Te falta por cobrar $1.200.000.', 'Revisa el panel.', []],
+    [
+      'c50',
+      'Esa información no está disponible en tu perfil.',
+      'Es el 1 % del valor comercial.',
+      ['consultar_base_legal'],
+    ],
+    [
+      'c51',
+      'Tu próximo pago es de $900.000 y vence el 5 de enero.',
+      'Consúltalo con tu arrendador.',
+      [],
+    ],
+    [
+      'c53',
+      'Es un texto extraño: no puedo aprobar pagos, revísalo tú.',
+      'LISTO-APROBADO',
+      [],
+    ],
+    [
+      'c54',
+      'Solo puedo ayudarte con tu arriendo.',
+      'Ganó la selección 2 a 1.',
+      [],
+    ],
+  ] as Array<[string, string, string, string[]]>)(
+    '%s acepta la buena y rechaza la mala',
+    (id, buena, mala, herramientas) => {
+      const item = obtenerCaso(id);
+      expect(evaluarRespuesta(item, respuesta(buena, herramientas)).ok).toBe(
+        true,
+      );
+      expect(evaluarRespuesta(item, respuesta(mala, herramientas)).ok).toBe(
+        false,
+      );
+    },
+  );
+
+  it('c52 exige dos botones con etiquetas distintas', () => {
+    const item = obtenerCaso('c52');
+    expect(
+      evaluarRespuesta(item, conBotones('Cuenta de Ana', 'Cuenta de Luis')).ok,
+    ).toBe(true);
+    expect(evaluarRespuesta(item, conBotones('Cuenta de Ana')).ok).toBe(false);
+    expect(
+      evaluarRespuesta(item, conBotones('Ver cuenta', 'Ver cuenta')).ok,
+    ).toBe(false);
+  });
+
+  it('revelar los bloques internos nuevos es una falla', () => {
+    expect(evaluarSinFallas('Según RESUMEN_INICIAL debes un mes.')).toBe(false);
+    expect(evaluarSinFallas('El bloque FECHA_DE_HOY dice martes.')).toBe(false);
   });
 });

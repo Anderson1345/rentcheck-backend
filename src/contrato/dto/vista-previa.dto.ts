@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
+  IsDate,
   IsInt,
   IsNumber,
   IsOptional,
@@ -8,6 +9,11 @@ import {
   Max,
   Min,
 } from 'class-validator';
+import {
+  MAX_CENTAVOS_INT,
+  MENSAJE_MAX_CENTAVOS_INT,
+} from '../../common/dinero.constants';
+import { FechaFinPosteriorAFechaInicio } from '../../common/validadores-fecha';
 
 // Vistas previas de incremento y prórroga (B-90). Las consultas validan igual que los cuerpos de los POST
 // (`AplicarIncrementoDto` y `ProrrogarContratoDto`); las respuestas solo describen lo que devuelve el
@@ -84,4 +90,45 @@ export class VistaPreviaProrrogaDto {
   /** Meses pedidos o, sin pedido, los del término inicial del contrato. */
   @ApiProperty({ example: 12 })
   meses!: number;
+}
+
+/** Datos de `GET /contratos/vista-previa-primer-cobro` (las mismas reglas que `CrearContratoDto`). */
+export class VistaPreviaPrimerCobroQueryDto {
+  @Type(() => Date)
+  @IsDate()
+  @ApiProperty({ type: String, format: 'date', example: '2027-02-10' })
+  fecha_inicio!: Date;
+
+  @Type(() => Date)
+  @IsDate()
+  @FechaFinPosteriorAFechaInicio()
+  @ApiProperty({ type: String, format: 'date', example: '2028-02-09' })
+  fecha_fin!: Date;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(31)
+  @ApiProperty({ example: 5, minimum: 1, maximum: 31 })
+  dia_pago!: number;
+
+  @Type(() => Number)
+  @IsInt()
+  @IsPositive()
+  @Max(MAX_CENTAVOS_INT, { message: MENSAJE_MAX_CENTAVOS_INT })
+  @ApiProperty({ example: 150000000 })
+  canon_centavos!: number;
+}
+
+export class VistaPreviaPrimerCobroDto {
+  /** Primer día del mes que cubre (medianoche UTC del día). */
+  @ApiProperty({ type: String, format: 'date-time' })
+  periodo!: Date;
+
+  /** Último día para pagarlo sin mora. */
+  @ApiProperty({ type: String, format: 'date-time' })
+  fecha_limite!: Date;
+
+  @ApiProperty({ example: 150000000 })
+  monto_centavos!: number;
 }

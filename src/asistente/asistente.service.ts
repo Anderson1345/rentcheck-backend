@@ -1,16 +1,20 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { crearPresupuestoEspera, IaService } from '../ia/ia.service';
+import { describirHoy, type Reloj, RELOJ_ASISTENTE } from './fecha-de-hoy';
 import {
   filtrarRespuesta,
   TEXTO_CIFRAS_NO_VERIFICADAS,
 } from './filtrar-respuesta';
+import { conEtiquetasDistintas } from './herramientas/acciones';
 import { HerramientasAsistenteService } from './herramientas/herramientas-asistente.service';
 import type {
   AccionAsistente,
+  AccionConVariantes,
   ContextoHerramienta,
   RolAsistente,
 } from './herramientas/herramientas.tipos';
 import { PasoAsistente } from './paso-asistente';
+import { leerFuentes, type Precarga } from './precarga';
 import {
   construirPrompt,
   type ResultadoParaModelo,
@@ -42,10 +46,10 @@ export interface RespuestaAsistente {
   herramientas_usadas: string[];
 }
 
+/** A dónde lleva el botón: dos etiquetas para el mismo destino son el mismo botón. */
 function llaveDeAccion(a: AccionAsistente): string {
   return JSON.stringify([
     a.tipo,
-    a.etiqueta,
     a.destino.objeto,
     a.destino.contratoId ?? null,
     a.destino.pagoId ?? null,
@@ -56,16 +60,21 @@ function llaveDeAccion(a: AccionAsistente): string {
 /**
  * Orquestador del asistente (D-35). Cada paso es una llamada a `IaService.generarJson` (tarea
  * `asistente-paso`): el modelo decide si usar una herramienta del servidor o responder. El servidor arma el
- * contexto de las herramientas SIEMPRE con los ids del token, le entrega al modelo solo `{ ok, datos, error,
+ * contexto de las herramientas y el resumen inicial SIEMPRE con los ids del token, le entrega al modelo solo `{ ok, datos, error,
  * mensaje }` (las acciones las acumula él), y filtra la respuesta (URLs, cifras no respaldadas, largo).
  * No guarda estado ni registra el contenido de la conversación.
  */
 @Injectable()
 export class AsistenteService {
+  private readonly logger = new Logger(AsistenteService.name);
+
   constructor(
     @Inject(IaService) private readonly ia: IaService,
     @Inject(HerramientasAsistenteService)
     private readonly herramientas: HerramientasAsistenteService,
+    @Optional()
+    @Inject(RELOJ_ASISTENTE)
+    private readonly reloj: Reloj = () => new Date(),
   ) {}
 
   async responder(
@@ -89,7 +98,10 @@ export class AsistenteService {
     const presupuestoEspera = crearPresupuestoEspera();
 
     const resultados: ResultadoParaModelo[] = [];
-    const acciones: AccionAsistente[] = [];
+    const acciones: AccionConVariantes[] = [];
+    const ahora = this.reloj();
+    const hoy = describirHoy(ahora);
+    const precarga = await this.precargar(contexto, ahora);
     const llavesDeAcciones = new Set<string>();
     const usadas = new Set<string>();
     let ejecuciones = 0;
@@ -99,10 +111,12 @@ export class AsistenteService {
 
     const salida = (respuesta: string): RespuestaAsistente => ({
       respuesta,
-      acciones: acciones.slice(0, MAXIMO_ACCIONES),
+      acciones: conEtiquetasDistintas(acciones.slice(0, MAXIMO_ACCIONES)).map(
+        ({ tipo, etiqueta, destino }) => ({ tipo, etiqueta, destino }),
+      ),
       herramientas_usadas: [...usadas],
     });
-    const acumular = (nuevas: readonly AccionAsistente[] | undefined) => {
+    const acumular = (nuevas: readonly AccionConVariantes[] | undefined) => {
       for (const accion of nuevas ?? []) {
         const llave = llaveDeAccion(accion);
         if (llavesDeAcciones.has(llave)) continue;
@@ -121,6 +135,8 @@ export class AsistenteService {
       const { instruccionSistema, texto } = construirPrompt({
         rol,
         definiciones,
+        hoy,
+        precarga: precarga?.datos,
         historial,
         mensaje: cuerpo.mensaje,
         resultados,
@@ -133,6 +149,7 @@ export class AsistenteService {
         texto,
         esquema: PasoAsistente,
         presupuestoEspera,
+        cachePorUsuario: true,
       });
 
       if (paso.tipo === 'RESPONDER') {
@@ -140,17 +157,25 @@ export class AsistenteService {
           texto: paso.texto ?? '',
           resultados: resultados.map((r) => r.resultado),
           mensajeUsuario: cuerpo.mensaje,
+          precarga: precarga?.datos,
         });
-        if (filtrada.cifrasInvalidas.length === 0)
+        // El modelo solo nombra secciones; los botones los armó el servidor.
+        const deLaPrecarga = leerFuentes(paso.fuentes, rol).flatMap(
+          (fuente) => precarga?.acciones[fuente] ?? [],
+        );
+        if (filtrada.cifrasInvalidas.length === 0) {
+          acumular(deLaPrecarga);
           return salida(filtrada.texto);
+        }
         // UNA regeneración con aviso, solo si queda alguna llamada.
         if (!regeneradoPorCifras && llamada < MAXIMO_LLAMADAS) {
           regeneradoPorCifras = true;
           avisosPendientes.push(
-            `Tu respuesta anterior traía cifras que no vienen de los campos *_cop de las herramientas (${filtrada.cifrasInvalidas.join(', ')}). Responde de nuevo usando SOLO cifras copiadas de esos campos, o sin cifras.`,
+            `Tu respuesta anterior traía cifras que no vienen de los campos *_cop de los datos (${filtrada.cifrasInvalidas.join(', ')}). Responde de nuevo usando SOLO cifras copiadas de esos campos, o sin cifras.`,
           );
           continue;
         }
+        acumular(deLaPrecarga);
         return salida(TEXTO_CIFRAS_NO_VERIFICADAS);
       }
 
@@ -187,5 +212,22 @@ export class AsistenteService {
       });
     }
     return salida(MENSAJE_NO_COMPLETADO);
+  }
+
+  /** El resumen inicial es una ayuda: si no se puede armar, el mensaje sigue sin él. */
+  private async precargar(
+    contexto: ContextoHerramienta,
+    ahora: Date,
+  ): Promise<Precarga | null> {
+    try {
+      // Con la IA apagada el mensaje termina en 503: no se lee la base para nada.
+      if (!this.ia.disponible()) return null;
+      return await this.herramientas.precargar(contexto, ahora);
+    } catch {
+      this.logger.warn(
+        `No se pudo armar el resumen inicial del asistente (${contexto.rol}).`,
+      );
+      return null;
+    }
   }
 }

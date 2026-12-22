@@ -104,7 +104,7 @@ function recogerCifrasCop(valor: unknown, destino: Set<number>): void {
 
 /**
  * Los únicos valores (en pesos enteros) que una respuesta puede traer: los campos `*_cop` de los resultados
- * de ESTE mensaje y lo que escribió la persona en su mensaje actual. Cualquier otra (calculada, inventada o
+ * (y del RESUMEN_INICIAL) de ESTE mensaje y lo que escribió la persona en su mensaje actual. Cualquier otra (calculada, inventada o
  * de memoria) no vale, se escriba como se escriba ("$1.500.000", "1.500.000 pesos" y "1,5 millones" son lo
  * mismo).
  */
@@ -131,6 +131,8 @@ export interface EntradaFiltro {
   /** Los resultados de herramientas de ESTE mensaje (`{ ok, datos }`). */
   resultados: readonly unknown[];
   mensajeUsuario: string;
+  /** RESUMEN_INICIAL tal como lo vio el modelo: sus *_cop también valen. */
+  precarga?: unknown;
 }
 
 export interface SalidaFiltro {
@@ -143,7 +145,7 @@ export interface SalidaFiltro {
 export function filtrarRespuesta(entrada: EntradaFiltro): SalidaFiltro {
   const sinUrls = reemplazarUrls(entrada.texto);
   const permitidas = cifrasPermitidas(
-    entrada.resultados,
+    [...entrada.resultados, entrada.precarga],
     entrada.mensajeUsuario,
   );
   const invalidas = [

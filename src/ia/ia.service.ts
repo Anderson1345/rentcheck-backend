@@ -68,6 +68,11 @@ export interface PeticionJson<T extends object> {
    * (p. ej. leer un comprobante) necesita más que un texto corto.
    */
   tiempoMaximoMs?: number;
+  /**
+   * La respuesta guardada en caché solo vale para el mismo `usuarioId`. Por defecto se comparte entre usuarios con
+   * la misma entrada; el asistente la pide propia porque habla de los datos de la persona.
+   */
+  cachePorUsuario?: boolean;
 }
 
 export interface ResultadoJson<T> {
@@ -149,6 +154,7 @@ export class IaService {
       instruccionSistema: peticion.instruccionSistema,
       texto: peticion.texto,
       imagen: peticion.imagen,
+      usuarioId: peticion.cachePorUsuario ? peticion.usuarioId : undefined,
     });
 
     const guardado = this.cache.obtener(clave, Date.now());
