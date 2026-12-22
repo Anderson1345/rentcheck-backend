@@ -29,6 +29,10 @@ export class ArrendadorDeContratoDto {
 export class UnidadDeContratoDto {
   @ApiProperty()
   id!: string;
+
+  /** URL firmada y temporal de la foto; null si la unidad no tiene o el archivo no está disponible. */
+  @ApiProperty({ type: String, nullable: true })
+  foto_principal_url!: string | null;
 }
 
 export class DocumentoDeContratoDto {
@@ -178,7 +182,7 @@ export class ContratoInquilinoRespuestaDto {
   @ApiProperty()
   contratoId!: string;
 
-  /** Solo el id de la unidad (para crear solicitudes de mantenimiento). */
+  /** El id de la unidad (para crear solicitudes de mantenimiento) y su foto. */
   @ApiProperty({ type: () => UnidadDeContratoDto })
   unidad!: UnidadDeContratoDto;
 

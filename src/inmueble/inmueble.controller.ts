@@ -377,6 +377,32 @@ export class InmuebleController {
     return inmueble;
   }
 
+  @Delete(':id/foto-portada')
+  @ApiOperation({
+    summary: 'Quitar la foto de portada de un inmueble',
+    description:
+      'Responde con el inmueble y `foto_portada_url` en null. Se puede repetir: sin foto responde lo mismo.',
+  })
+  @ApiOkResponse({ description: 'El inmueble, ya sin foto de portada.' })
+  @ApiNotFoundResponse({
+    description: 'Inmueble no encontrado o no pertenece al arrendador.',
+  })
+  async quitarFotoPortada(
+    @Param('id', ParseIdPipe) id: string,
+    @ArrendadorActual() arrendadorId: string,
+  ) {
+    const inmueble = await this.inmuebleService.quitarFotoPortada(
+      id,
+      arrendadorId,
+    );
+    if (!inmueble) {
+      throw new NotFoundException(
+        'Inmueble no encontrado o no pertenece al arrendador.',
+      );
+    }
+    return inmueble;
+  }
+
   @Post(':inmuebleId/unidades/:unidadId/foto-principal')
   @HttpCode(HttpStatus.OK)
   @UseInterceptors(...interceptorFotoPerfil())

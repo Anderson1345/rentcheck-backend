@@ -21,6 +21,7 @@ import { AlmacenamientoService } from '../almacenamiento/almacenamiento.service'
 import { PrismaService } from '../prisma/prisma.service';
 import { PeriodoEstadoCuenta } from '../common/estado-cuenta.util';
 import { conFotoDeUnidadAnidada } from '../common/foto-perfil';
+import { exigirContratoDelArrendador } from '../common/contrato-del-arrendador';
 import { contratoVinculadoDelInquilino } from '../common/contrato-vinculado-inquilino';
 import { hoyEnBogota } from '../common/hoy-bogota.util';
 import {
@@ -318,11 +319,16 @@ export class PagoService {
     };
   }
 
-  async listar(arrendadorId: string, estado?: EstadoPago) {
+  /** Con `contratoId`, solo los pagos de ese contrato (404 si no es del arrendador). */
+  async listar(arrendadorId: string, estado?: EstadoPago, contratoId?: string) {
+    if (contratoId) {
+      await exigirContratoDelArrendador(this.prisma, arrendadorId, contratoId);
+    }
     const pagos = await this.prisma.pago.findMany({
       where: {
         arrendador_id: arrendadorId,
         ...(estado ? { estado } : {}),
+        ...(contratoId ? { contrato_id: contratoId } : {}),
       },
       include: this.INCLUDE_PAGO,
       orderBy: { fecha_reportada: 'desc' },

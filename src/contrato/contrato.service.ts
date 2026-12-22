@@ -60,6 +60,8 @@ import { ProrrogarContratoDto } from './dto/prorrogar-contrato.dto';
 import {
   VistaPreviaIncrementoDto,
   VistaPreviaIncrementoQueryDto,
+  VistaPreviaPrimerCobroDto,
+  VistaPreviaPrimerCobroQueryDto,
   VistaPreviaProrrogaDto,
   VistaPreviaProrrogaQueryDto,
 } from './dto/vista-previa.dto';
@@ -175,6 +177,36 @@ export class ContratoService {
         vinculado: c.vinculado_en !== null,
       })),
     );
+  }
+
+  /**
+   * El primer período de un contrato que todavía no existe. "Hoy" es su fecha de inicio: con eso
+   * `calcularEstadoCuenta` genera exactamente el primero, sea futura o pasada.
+   */
+  vistaPreviaPrimerCobro(
+    datos: VistaPreviaPrimerCobroQueryDto,
+  ): VistaPreviaPrimerCobroDto {
+    // Como quedarían en la base (`@db.Date`): solo el día.
+    const fecha_inicio = new Date(datos.fecha_inicio);
+    fecha_inicio.setUTCHours(0, 0, 0, 0);
+    const fecha_fin = new Date(datos.fecha_fin);
+    fecha_fin.setUTCHours(0, 0, 0, 0);
+    const [primero] = calcularEstadoCuenta(
+      {
+        fecha_inicio,
+        fecha_fin,
+        dia_pago: datos.dia_pago,
+        canon_centavos: datos.canon_centavos,
+      },
+      [],
+      [],
+      fecha_inicio,
+    );
+    return {
+      periodo: primero.periodo,
+      fecha_limite: primero.fecha_limite,
+      monto_centavos: primero.canon_vigente_centavos,
+    };
   }
 
   async encontrarUno(id: string, arrendadorId: string) {

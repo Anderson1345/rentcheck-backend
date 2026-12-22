@@ -21,6 +21,7 @@ import {
   PeriodoEstadoCuenta,
 } from '../common/estado-cuenta.util';
 import { diasEntreUTC } from '../common/fechas-contrato.util';
+import { firmarFotoOpcional, prefijoFotoUnidad } from '../common/foto-perfil';
 import { hoyEnBogota } from '../common/hoy-bogota.util';
 import { compararContratosDelInquilino } from '../common/orden-contratos-inquilino';
 import { Puntualidad, puntualidad } from '../common/puntualidad.util';
@@ -76,6 +77,7 @@ const SELECT_CONTRATO_PORTAL = {
 const SELECT_DETALLE_CONTRATO = {
   ...SELECT_CONTRATO_PORTAL,
   arrendador: { select: { nombre: true, telefono: true, llave_breb: true } },
+  unidad: { select: { inmueble_id: true, foto_principal_url: true } },
 } as const satisfies Prisma.ContratoSelect;
 
 const SELECT_CONTRATO_LISTA = {
@@ -287,8 +289,16 @@ export class InquilinoPanelService {
 
     return {
       contratoId: contrato.id,
-      // Solo el id de la unidad (B-66): ningún otro dato de la unidad se agrega aquí.
-      unidad: { id: contrato.unidad_id },
+      // Solo el id (B-66) y la foto firmada (IA2-BV5, G-2): ningún otro dato de la unidad se agrega aquí.
+      unidad: {
+        id: contrato.unidad_id,
+        foto_principal_url: await firmarFotoOpcional(
+          this.almacenamiento,
+          contrato.unidad.foto_principal_url,
+          prefijoFotoUnidad(contrato.unidad.inmueble_id, contrato.unidad_id),
+          this.logger,
+        ),
+      },
       estado: contrato.estado,
       programado: contrato.estado === EstadoContrato.PROGRAMADO,
       canon_centavos: contrato.canon_centavos,

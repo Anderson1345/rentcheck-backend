@@ -24,6 +24,7 @@ function contrato(extra: Partial<ContratoParaPanel> = {}): ContratoParaPanel {
     inmueble_id: 'i1',
     inmueble: 'Calle 45 # 12-30',
     inquilino_nombre: 'Camilo Pardo',
+    inquilino_telefono: '3001112233',
     estado: EstadoContrato.ACTIVO,
     fecha_inicio: d('2026-09-01'),
     fecha_fin: d('2027-08-31'),
@@ -99,15 +100,25 @@ describe('morosos (quién me debe)', () => {
         monto_centavos: 3 * MILLON - 300_000,
         dias_mora: 76, // del 05/08 al 20/10
         periodo_mas_antiguo: '2026-08-01',
+        telefono: '3001112233',
+        periodos_detalle: [
+          { periodo: '2026-08-01', estado: 'VENCIDO', saldo_centavos: MILLON },
+          {
+            periodo: '2026-09-01',
+            estado: 'PARCIAL',
+            saldo_centavos: MILLON - 300_000,
+          },
+          { periodo: '2026-10-01', estado: 'VENCIDO', saldo_centavos: MILLON },
+        ],
       },
     ]);
     expect(mora.total_centavos).toBe(morosos[0].monto_centavos);
   });
 
-  it('orden: monto desc, luego días desc, luego contrato_id; máximo 10; la suma de TODOS da mora.total_centavos', () => {
-    // 12 contratos en mora con montos y antigüedades distintos (inicio en meses distintos).
+  it('orden: monto desc, luego días desc, luego contrato_id; máximo 50; la suma de TODOS da mora.total_centavos', () => {
+    // 60 contratos en mora con montos y antigüedades distintos (inicio en meses distintos).
     const contratos: ContratoParaPanel[] = [];
-    for (let i = 0; i < 12; i += 1) {
+    for (let i = 0; i < 60; i += 1) {
       const mesInicio = 3 + (i % 6); // de marzo a agosto
       contratos.push(
         contrato({
@@ -120,10 +131,10 @@ describe('morosos (quién me debe)', () => {
     }
     const panel = construirPanel(entradas({ contratos }), HOY);
     expect(panel.morosos).toHaveLength(MAXIMO_MOROSOS);
-    expect(MAXIMO_MOROSOS).toBe(10);
-    expect(panel.mora.contratos).toBe(12);
+    expect(MAXIMO_MOROSOS).toBe(50);
+    expect(panel.mora.contratos).toBe(60);
 
-    // La suma de los 12 (no solo de los 10) es la cartera total.
+    // La suma de los 60 (no solo de los 50) es la cartera total.
     let suma = 0;
     for (const c of contratos) {
       const solo = construirPanel(entradas({ contratos: [c] }), HOY);
@@ -352,6 +363,11 @@ describe('anio (cómo va el año)', () => {
 // ---------------------------------------------------------------------------------------------
 describe('por_inmueble', () => {
   const HOY = d('2027-03-15');
+  const meses = (...montos: number[]) =>
+    montos.map((ingresos_centavos, i) => ({
+      mes: `2027-0${i + 1}`,
+      ingresos_centavos,
+    }));
 
   it('todos los inmuebles, también sin unidades ni ingresos; la suma da total_actual', () => {
     const a1 = contrato({
@@ -399,6 +415,7 @@ describe('por_inmueble', () => {
         inmueble_id: 'ib',
         direccion: 'Avenida B',
         ingresos_anio_centavos: 3 * MILLON,
+        meses: meses(0, 3 * MILLON, 0),
         unidades: 1,
         ocupadas: 0,
       },
@@ -406,6 +423,7 @@ describe('por_inmueble', () => {
         inmueble_id: 'ia',
         direccion: 'Calle A',
         ingresos_anio_centavos: 2 * MILLON,
+        meses: meses(MILLON, MILLON, 0),
         unidades: 2,
         ocupadas: 1,
       },
@@ -414,6 +432,7 @@ describe('por_inmueble', () => {
         inmueble_id: 'id',
         direccion: 'Barrio D',
         ingresos_anio_centavos: 0,
+        meses: meses(0, 0, 0),
         unidades: 0,
         ocupadas: 0,
       },
@@ -421,6 +440,7 @@ describe('por_inmueble', () => {
         inmueble_id: 'ic',
         direccion: 'Carrera C',
         ingresos_anio_centavos: 0,
+        meses: meses(0, 0, 0),
         unidades: 1,
         ocupadas: 0,
       },
@@ -483,6 +503,7 @@ describe('ocupacion: porcentaje y unidades_detalle', () => {
         inmueble_id: 'i1',
         inmueble_direccion: 'Calle 1',
         estado: 'EN_MORA',
+        libre_desde: null,
       },
       {
         unidad_id: 'u-aldia',
@@ -490,6 +511,7 @@ describe('ocupacion: porcentaje y unidades_detalle', () => {
         inmueble_id: 'i1',
         inmueble_direccion: 'Calle 1',
         estado: 'AL_DIA',
+        libre_desde: null,
       },
       {
         unidad_id: 'u-prog',
@@ -497,6 +519,7 @@ describe('ocupacion: porcentaje y unidades_detalle', () => {
         inmueble_id: 'i2',
         inmueble_direccion: 'Calle 2',
         estado: 'PROGRAMADA',
+        libre_desde: null,
       },
       {
         unidad_id: 'u-libre',
@@ -504,6 +527,7 @@ describe('ocupacion: porcentaje y unidades_detalle', () => {
         inmueble_id: 'i2',
         inmueble_direccion: 'Calle 2',
         estado: 'LIBRE',
+        libre_desde: '2026-09-01',
       },
     ]);
   });
@@ -560,5 +584,99 @@ describe('pendientes.solicitudes_abiertas', () => {
     );
     expect(pendientes.solicitudes_abiertas).toEqual({ total: 7, urgentes: 3 });
     expect(pendientes.mantenimientos_pendientes).toBe(3);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+describe('IA2-BV5 F4: datos para la app v5', () => {
+  const HOY = d('2027-03-15');
+
+  it('G-4: los meses suman ingresos_anio_centavos; lo reportado después de hoy no entra en ninguno', () => {
+    const c = contrato({
+      pagos: [
+        pago('2027-01-01', 'APROBADO', 10, '2027-01-31'),
+        pago('2027-03-01', 'APROBADO', 20, '2027-03-15'),
+        pago('2027-03-01', 'APROBADO', 40, '2027-03-16'),
+        pago('2027-02-01', 'PENDIENTE', 80, '2027-02-01'),
+        pago('2026-12-01', 'APROBADO', 160, '2026-12-31'),
+      ],
+    });
+    const [i] = construirPanel(
+      entradas({
+        contratos: [c],
+        inmuebles: [{ id: 'i1', direccion: 'Calle 45 # 12-30' }],
+      }),
+      HOY,
+    ).por_inmueble;
+    expect(i.meses.map((m) => m.ingresos_centavos)).toEqual([10, 0, 20]);
+    expect(i.meses.reduce((s, m) => s + m.ingresos_centavos, 0)).toBe(
+      i.ingresos_anio_centavos,
+    );
+  });
+
+  it('G-9: periodos_detalle suma monto_centavos y no trae los que están en revisión; sin teléfono, null', () => {
+    const [m] = construirPanel(
+      entradas({
+        contratos: [
+          contrato({
+            inquilino_telefono: '  ',
+            fecha_inicio: d('2027-01-01'),
+            pagos: [
+              pago('2027-01-01', 'APROBADO', 400_000),
+              pago('2027-02-01', 'PENDIENTE', MILLON),
+            ],
+          }),
+        ],
+      }),
+      HOY,
+    ).morosos;
+    expect(m.telefono).toBeNull();
+    expect(m.periodos_detalle).toEqual([
+      { periodo: '2027-01-01', estado: 'PARCIAL', saldo_centavos: 600_000 },
+      { periodo: '2027-03-01', estado: 'VENCIDO', saldo_centavos: MILLON },
+    ]);
+    expect(m.periodos_detalle.reduce((s, p) => s + p.saldo_centavos, 0)).toBe(
+      m.monto_centavos,
+    );
+  });
+
+  it('G-14: libre_desde es el día siguiente al fin real del último contrato no cancelado', () => {
+    const cerrado = (id: string, extra: Partial<ContratoParaPanel>) =>
+      contrato({ id, estado: EstadoContrato.VENCIDO, ...extra });
+    const { ocupacion } = construirPanel(
+      entradas({
+        contratos: [
+          cerrado('v1', { unidad_id: 'dos', fecha_fin: d('2026-12-31') }),
+          cerrado('v2', { unidad_id: 'dos', fecha_fin: d('2025-12-31') }),
+          cerrado('t', {
+            unidad_id: 'antes',
+            estado: EstadoContrato.TERMINADO_ANTICIPADAMENTE,
+            terminacion_fecha_efectiva: d('2027-02-28'),
+          }),
+          cerrado('x', {
+            unidad_id: 'cancelada',
+            estado: EstadoContrato.CANCELADO,
+          }),
+          cerrado('p1', { unidad_id: 'prog', fecha_fin: d('2027-01-31') }),
+          cerrado('p2', {
+            unidad_id: 'prog',
+            estado: EstadoContrato.PROGRAMADO,
+          }),
+        ],
+        unidades: ['antes', 'cancelada', 'dos', 'nunca', 'prog'].map((u) =>
+          unidad(u, u),
+        ),
+      }),
+      HOY,
+    );
+    expect(
+      ocupacion.unidades_detalle.map((u) => [u.nombre, u.libre_desde]),
+    ).toEqual([
+      ['antes', '2027-03-01'],
+      ['cancelada', null],
+      ['dos', '2027-01-01'],
+      ['nunca', null],
+      ['prog', null],
+    ]);
   });
 });

@@ -39,7 +39,7 @@ export const MAXIMO_CONTRATOS_POR_PENDIENTE = 5;
 export const DIAS_PARA_CONTRATO_POR_VENCER = 30;
 const MESES_DE_TENDENCIA = 6;
 /** Cuántos morosos se listan (el total es `mora.contratos`). */
-export const MAXIMO_MOROSOS = 10;
+export const MAXIMO_MOROSOS = 50;
 /** La urgencia más alta del enum (el último valor): las solicitudes "urgentes". */
 const URGENCIA_MAS_ALTA = Object.values(UrgenciaMantenimiento).at(-1);
 const DIA_MS = 24 * 60 * 60 * 1000;
@@ -63,6 +63,8 @@ export interface ContratoParaPanel extends DatosTerminacion {
   inmueble: string;
   /** Copia del nombre del inquilino que guarda el contrato (nunca el perfil global). */
   inquilino_nombre: string;
+  /** Copia del teléfono que guarda el contrato (nunca el perfil global). */
+  inquilino_telefono: string;
   fecha_inicio: Date;
   dia_pago: number;
   canon_centavos: number;
@@ -123,6 +125,15 @@ export interface ListaPendiente<T> {
   contratos: T[];
 }
 
+/** Un período en mora de un moroso (IA2-BV5, G-9). */
+export interface PeriodoMorosoPanel {
+  /** "AAAA-MM-DD": primer día del mes. */
+  periodo: string;
+  estado: 'VENCIDO' | 'PARCIAL';
+  /** Canon del período − aprobado. */
+  saldo_centavos: number;
+}
+
 export interface MorosoPanel {
   contrato_id: string;
   unidad: { id: string; nombre: string };
@@ -137,6 +148,10 @@ export interface MorosoPanel {
   dias_mora: number;
   /** "AAAA-MM-DD" del período en mora más antiguo (primer día del mes). */
   periodo_mas_antiguo: string;
+  /** Teléfono que guarda el contrato; null si está vacío. */
+  telefono: string | null;
+  /** Del más antiguo al más reciente; la suma de los saldos es `monto_centavos`. */
+  periodos_detalle: PeriodoMorosoPanel[];
 }
 
 export interface MesAnioPanel {
@@ -157,6 +172,8 @@ export interface InmueblePanel {
   inmueble_id: string;
   direccion: string;
   ingresos_anio_centavos: number;
+  /** De enero al mes actual; suman `ingresos_anio_centavos`. */
+  meses: { mes: string; ingresos_centavos: number }[];
   unidades: number;
   ocupadas: number;
 }
@@ -175,6 +192,8 @@ export interface UnidadOcupacion {
   inmueble_id: string;
   inmueble_direccion: string;
   estado: EstadoOcupacionUnidad;
+  /** "AAAA-MM-DD"; solo en una unidad LIBRE que ya tuvo contrato. */
+  libre_desde: string | null;
 }
 
 export interface PanelArrendador {
@@ -334,17 +353,43 @@ function construirAnio(contratos: ContratoParaPanel[], hoy: Date): AnioPanel {
   };
 }
 
-/** Ingresos del año en curso (1 de enero a hoy) de un contrato. */
-function ingresosDelAnio(contrato: ContratoParaPanel, hoy: Date): number {
+/** Suma en `meses` (índice 0 = enero) los ingresos del año en curso (1 de enero a hoy) de un contrato. */
+function sumarIngresosDelAnio(
+  meses: number[],
+  contrato: ContratoParaPanel,
+  hoy: Date,
+): void {
   const inicioAnio = Date.UTC(hoy.getUTCFullYear(), 0, 1);
-  return contrato.pagos
-    .filter(
-      (p) =>
-        p.estado === 'APROBADO' &&
-        p.fecha_reportada.getTime() >= inicioAnio &&
-        p.fecha_reportada.getTime() <= hoy.getTime(),
-    )
-    .reduce((suma, p) => suma + p.monto_centavos, 0);
+  for (const p of contrato.pagos) {
+    if (
+      p.estado === 'APROBADO' &&
+      p.fecha_reportada.getTime() >= inicioAnio &&
+      p.fecha_reportada.getTime() <= hoy.getTime()
+    ) {
+      meses[p.fecha_reportada.getUTCMonth()] += p.monto_centavos;
+    }
+  }
+}
+
+/**
+ * Por unidad, el día siguiente al fin real de su último contrato no cancelado (la fecha efectiva si terminó
+ * antes, como en `fechaFinParaEstadoCuenta`).
+ */
+function libreDesdePorUnidad(
+  contratos: ContratoParaPanel[],
+): Map<string, Date> {
+  const libreDesde = new Map<string, Date>();
+  for (const contrato of contratos) {
+    if (contrato.estado === EstadoContrato.CANCELADO) {
+      continue;
+    }
+    const desde = sumarDiasUTC(fechaFinParaEstadoCuenta(contrato), 1);
+    const anterior = libreDesde.get(contrato.unidad_id);
+    if (!anterior || desde.getTime() > anterior.getTime()) {
+      libreDesde.set(contrato.unidad_id, desde);
+    }
+  }
+  return libreDesde;
 }
 
 function ordenarPorFecha<T extends { id: string; fecha: Date }>(
@@ -379,7 +424,7 @@ export function construirPanel(
     const periodos = periodosDe(contrato, hoy);
     let tienePeriodoEnElMes = false;
     let tieneMora = false;
-    let periodosEnMora = 0;
+    const enMora: PeriodoMorosoPanel[] = [];
     let deuda = 0;
     let masAntiguo: PeriodoEstadoCuenta | null = null;
 
@@ -416,7 +461,11 @@ export function construirPanel(
         );
         mora.periodos += 1;
         mora.total_centavos += saldo;
-        periodosEnMora += 1;
+        enMora.push({
+          periodo: aTextoDia(periodo.periodo),
+          estado: periodo.estado,
+          saldo_centavos: saldo,
+        });
         deuda += saldo;
         // Los períodos vienen en orden: el primero en mora es el más antiguo.
         masAntiguo ??= periodo;
@@ -430,18 +479,21 @@ export function construirPanel(
       mora.contratos += 1;
       conMora.add(contrato.id);
       const nombre = contrato.inquilino_nombre.trim();
+      const telefono = contrato.inquilino_telefono.trim();
       morosos.push({
         contrato_id: contrato.id,
         unidad: { id: contrato.unidad_id, nombre: contrato.unidad },
         inmueble: { id: contrato.inmueble_id, direccion: contrato.inmueble },
         inquilino: nombre ? { nombre } : null,
-        periodos: periodosEnMora,
+        periodos: enMora.length,
         monto_centavos: deuda,
         // Fechas de día (medianoche UTC): la diferencia es un número entero de días de Bogotá.
         dias_mora: Math.round(
           (hoy.getTime() - masAntiguo.fecha_limite.getTime()) / DIA_MS,
         ),
         periodo_mas_antiguo: aTextoDia(masAntiguo.periodo),
+        telefono: telefono || null,
+        periodos_detalle: enMora,
       });
     }
   }
@@ -501,14 +553,20 @@ export function construirPanel(
     }
     return conProgramado.has(unidadId) ? 'PROGRAMADA' : 'LIBRE';
   };
+  const libreDesde = libreDesdePorUnidad(contratos);
   const unidadesDetalle: UnidadOcupacion[] = entradas.unidades
-    .map((u) => ({
-      unidad_id: u.id,
-      nombre: u.nombre,
-      inmueble_id: u.inmueble_id,
-      inmueble_direccion: u.inmueble_direccion,
-      estado: estadoDeUnidad(u.id),
-    }))
+    .map((u) => {
+      const estado = estadoDeUnidad(u.id);
+      const desde = estado === 'LIBRE' ? libreDesde.get(u.id) : undefined;
+      return {
+        unidad_id: u.id,
+        nombre: u.nombre,
+        inmueble_id: u.inmueble_id,
+        inmueble_direccion: u.inmueble_direccion,
+        estado,
+        libre_desde: desde ? aTextoDia(desde) : null,
+      };
+    })
     .sort(
       (a, b) =>
         compararTexto(a.inmueble_direccion, b.inmueble_direccion) ||
@@ -518,21 +576,26 @@ export function construirPanel(
 
   // ---- Año en curso y por inmueble ----
   const anio = construirAnio(contratos, hoy);
-  const ingresosPorInmueble = new Map<string, number>();
+  const mesesEnCero = () => anio.meses.map(() => 0);
+  const ingresosPorInmueble = new Map<string, number[]>();
   for (const contrato of contratos) {
-    ingresosPorInmueble.set(
-      contrato.inmueble_id,
-      (ingresosPorInmueble.get(contrato.inmueble_id) ?? 0) +
-        ingresosDelAnio(contrato, hoy),
-    );
+    const meses =
+      ingresosPorInmueble.get(contrato.inmueble_id) ?? mesesEnCero();
+    sumarIngresosDelAnio(meses, contrato, hoy);
+    ingresosPorInmueble.set(contrato.inmueble_id, meses);
   }
   const porInmueble: InmueblePanel[] = entradas.inmuebles
     .map((i) => {
       const suyas = entradas.unidades.filter((u) => u.inmueble_id === i.id);
+      const ingresos = ingresosPorInmueble.get(i.id) ?? mesesEnCero();
       return {
         inmueble_id: i.id,
         direccion: i.direccion,
-        ingresos_anio_centavos: ingresosPorInmueble.get(i.id) ?? 0,
+        ingresos_anio_centavos: ingresos.reduce((suma, m) => suma + m, 0),
+        meses: anio.meses.map((m, indice) => ({
+          mes: m.mes,
+          ingresos_centavos: ingresos[indice],
+        })),
         unidades: suyas.length,
         ocupadas: suyas.filter((u) => ocupadas.has(u.id)).length,
       };

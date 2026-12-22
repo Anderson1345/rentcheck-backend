@@ -86,6 +86,12 @@ interface MorosoApi {
   monto_centavos: number;
   dias_mora: number;
   periodo_mas_antiguo: string;
+  telefono: string | null;
+  periodos_detalle: {
+    periodo: string;
+    estado: string;
+    saldo_centavos: number;
+  }[];
 }
 interface UnidadDetalleApi {
   unidad_id: string;
@@ -93,6 +99,7 @@ interface UnidadDetalleApi {
   inmueble_id: string;
   inmueble_direccion: string;
   estado: 'EN_MORA' | 'AL_DIA' | 'PROGRAMADA' | 'LIBRE';
+  libre_desde: string | null;
 }
 interface PanelApi {
   mes: string;
@@ -130,6 +137,7 @@ interface PanelApi {
     inmueble_id: string;
     direccion: string;
     ingresos_anio_centavos: number;
+    meses: { mes: string; ingresos_centavos: number }[];
     unidades: number;
     ocupadas: number;
   }[];
@@ -842,6 +850,19 @@ describe('Panel del arrendador (e2e, B-58)', () => {
           monto_centavos: 2 * MILLON,
           dias_mora: 100, // del 05/12/2026 al 15/03/2027
           periodo_mas_antiguo: '2026-12-01',
+          telefono: expect.any(String) as string,
+          periodos_detalle: [
+            {
+              periodo: '2026-12-01',
+              estado: 'VENCIDO',
+              saldo_centavos: MILLON,
+            },
+            {
+              periodo: '2027-01-01',
+              estado: 'VENCIDO',
+              saldo_centavos: MILLON,
+            },
+          ],
         },
         {
           contrato_id: idsA.c2,
@@ -852,6 +873,14 @@ describe('Panel del arrendador (e2e, B-58)', () => {
           monto_centavos: 600_000,
           dias_mora: 38, // del 05/02 al 15/03
           periodo_mas_antiguo: '2027-02-01',
+          telefono: expect.any(String) as string,
+          periodos_detalle: [
+            {
+              periodo: '2027-02-01',
+              estado: 'PARCIAL',
+              saldo_centavos: 600_000,
+            },
+          ],
         },
       ]);
       expect(a.morosos.reduce((s, m) => s + m.monto_centavos, 0)).toBe(
@@ -888,6 +917,10 @@ describe('Panel del arrendador (e2e, B-58)', () => {
           inmueble_id: idsA.inmueble,
           direccion: 'Calle A 1',
           ingresos_anio_centavos: a.anio.total_actual_centavos,
+          meses: a.anio.meses.map((m) => ({
+            mes: m.mes,
+            ingresos_centavos: m.actual_centavos,
+          })),
           unidades: 8,
           ocupadas: 4,
         },
