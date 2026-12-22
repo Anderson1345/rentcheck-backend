@@ -1,6 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import { EstadoSolicitudMantenimiento, Prisma } from '@prisma/client';
+import {
+  EstadoContrato,
+  EstadoSolicitudMantenimiento,
+  Prisma,
+} from '@prisma/client';
 import { contratoVinculadoDelInquilino } from '../../common/contrato-vinculado-inquilino';
+import { SELECT_PARA_CUENTA } from '../../common/deuda-contrato.util';
 import { PrismaService } from '../../prisma/prisma.service';
 
 /** De quién y de qué es un contrato, para la etiqueta de un botón. */
@@ -63,6 +68,32 @@ export class LecturasAsistenteService {
       { unidad: SELECT_LUGAR },
     );
     return { unidad: c.unidad.nombre, direccion: c.unidad.inmueble.direccion };
+  }
+
+  /** Todos sus contratos vinculados y no cancelados, con lo justo para su cuenta. Una sola consulta. */
+  contratosDelInquilino(inquilinoId: string) {
+    return this.prisma.contrato.findMany({
+      where: {
+        inquilino_id: inquilinoId,
+        vinculado_en: { not: null },
+        estado: { not: EstadoContrato.CANCELADO },
+      },
+      select: {
+        ...SELECT_PARA_CUENTA,
+        id: true,
+        creado_en: true,
+        unidad: SELECT_LUGAR,
+        pagos: {
+          select: {
+            periodo: true,
+            estado: true,
+            monto_centavos: true,
+            fecha_reportada: true,
+            creado_en: true,
+          },
+        },
+      },
+    });
   }
 
   solicitudesDelArrendador(

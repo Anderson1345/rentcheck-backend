@@ -5,6 +5,7 @@ import {
   DatosPagoParaEstadoCuenta,
   PeriodoEstadoCuenta,
 } from './estado-cuenta.util';
+import { sumarDiasUTC } from './fechas-contrato.util';
 import { fechaFinParaEstadoCuenta } from './terminacion.util';
 
 /** Lo que `calcularEstadoCuenta` necesita de un contrato del portal del inquilino. */
@@ -69,6 +70,47 @@ export function periodosDeContrato(
     contrato.pagos,
     hoy,
   );
+}
+
+/** Tope de seguridad de períodos pagados por adelantado que se miran hacia delante. */
+const MAXIMO_PERIODOS_ADELANTADOS = 60;
+
+/**
+ * El próximo período por pagar de un contrato ACTIVO o PROGRAMADO: el primero sin pagar cuya fecha límite no ha
+ * pasado (lo ya vencido es mora: `resumirDeuda`). `calcularEstadoCuenta` solo genera períodos hasta el día que
+ * recibe, así que si los generados ya están pagados o vencidos se le pide el siguiente. null si no queda ninguno.
+ */
+export function proximoPeriodoPorPagar(
+  contrato: ContratoParaCuenta,
+  hoy: Date,
+): PeriodoEstadoCuenta | null {
+  if (
+    contrato.estado !== EstadoContrato.ACTIVO &&
+    contrato.estado !== EstadoContrato.PROGRAMADO
+  ) {
+    return null;
+  }
+  let corte = contrato.fecha_inicio > hoy ? contrato.fecha_inicio : hoy;
+  for (let i = 0; i < MAXIMO_PERIODOS_ADELANTADOS; i += 1) {
+    const periodos = periodosDeContrato(contrato, corte);
+    const proximo = periodos.find(
+      (p) => p.fecha_limite.getTime() >= hoy.getTime() && p.estado !== 'PAGADO',
+    );
+    if (proximo) {
+      return proximo;
+    }
+    const ultimo = periodos.at(-1);
+    if (!ultimo) {
+      return null;
+    }
+    const siguiente = sumarDiasUTC(ultimo.fecha_limite, 1);
+    // No se generó ningún período nuevo: el contrato ya no tiene más.
+    if (siguiente.getTime() <= corte.getTime()) {
+      return null;
+    }
+    corte = siguiente;
+  }
+  return null;
 }
 
 export interface ResumenDeuda {

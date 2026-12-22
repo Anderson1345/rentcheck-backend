@@ -1,4 +1,5 @@
 import {
+  Allow,
   IsIn,
   IsNotEmpty,
   IsObject,
@@ -33,4 +34,11 @@ export class PasoAsistente {
   @IsOptional()
   @IsObject()
   parametros?: Record<string, unknown>;
+
+  /**
+   * Secciones de RESUMEN_INICIAL que usó la respuesta. Se acepta cualquier cosa y la lee `leerFuentes`: un valor
+   * raro se ignora, no invalida una respuesta buena (que costaría otra llamada).
+   */
+  @Allow()
+  fuentes?: unknown;
 }

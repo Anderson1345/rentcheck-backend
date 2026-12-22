@@ -22,6 +22,7 @@ import {
 } from '../common/estado-cuenta.util';
 import { diasEntreUTC } from '../common/fechas-contrato.util';
 import { hoyEnBogota } from '../common/hoy-bogota.util';
+import { compararContratosDelInquilino } from '../common/orden-contratos-inquilino';
 import { Puntualidad, puntualidad } from '../common/puntualidad.util';
 import { referenciaPago } from '../common/referencia-pago.util';
 import { resolverIdContratoDelInquilino } from '../common/resolver-contrato-inquilino';
@@ -145,11 +146,6 @@ export type PanelContrato =
       puntualidad: Puntualidad;
     };
 
-const RANGO_ESTADO_LISTA: Partial<Record<EstadoContrato, number>> = {
-  [EstadoContrato.ACTIVO]: 0,
-  [EstadoContrato.PROGRAMADO]: 1,
-};
-
 @Injectable()
 export class InquilinoPanelService {
   private readonly logger = new Logger(InquilinoPanelService.name);
@@ -184,17 +180,7 @@ export class InquilinoPanelService {
     });
     const hoy = hoyEnBogota();
 
-    const ordenados = [...contratos].sort((a, b) => {
-      const rangoA = RANGO_ESTADO_LISTA[a.estado] ?? 2;
-      const rangoB = RANGO_ESTADO_LISTA[b.estado] ?? 2;
-      if (rangoA !== rangoB) {
-        return rangoA - rangoB;
-      }
-      if (a.estado === EstadoContrato.PROGRAMADO) {
-        return a.fecha_inicio.getTime() - b.fecha_inicio.getTime();
-      }
-      return b.creado_en.getTime() - a.creado_en.getTime();
-    });
+    const ordenados = [...contratos].sort(compararContratosDelInquilino);
 
     return ordenados.map((contrato) => ({
       id: contrato.id,

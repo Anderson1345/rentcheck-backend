@@ -444,7 +444,7 @@ export function mapearPazYSalvos(valor: unknown): Record<string, unknown>[] {
 export const MAXIMO_DESCRIPCION = 160;
 
 /** Solo el *_cop de un monto: lo que el modelo puede copiar. Lo que falta es null. */
-function pesos<P extends string>(
+export function pesos<P extends string>(
   prefijo: P,
   valor: unknown,
 ): Record<`${P}_cop`, string | null> {

@@ -9,6 +9,12 @@ import { ReciboService } from '../../recibo/recibo.service';
 import { InquilinoPanelService } from '../../inquilino-panel/inquilino-panel.service';
 import { TopeCanonService } from '../../tope-canon/tope-canon.service';
 import { formatearBaseLegalParaModelo } from '../../base-legal/formatear-base-legal';
+import { hoyEnBogota } from '../../common/hoy-bogota.util';
+import {
+  armarPrecargaArrendador,
+  armarPrecargaInquilino,
+  type Precarga,
+} from '../precarga';
 import {
   conEtiquetasDistintas,
   crearAccion,
@@ -117,6 +123,25 @@ export class HerramientasAsistenteService {
   definicionesPara(rol: RolAsistente): DefinicionHerramienta[] {
     return DEFINICIONES_HERRAMIENTAS.filter((d) => d.roles.includes(rol)).map(
       (d) => ({ ...d, roles: [...d.roles] }),
+    );
+  }
+
+  /**
+   * RESUMEN_INICIAL del mensaje: una lectura con el dueño del token, antes de la primera llamada al modelo. No es
+   * una herramienta (no cuenta como ejecución ni sale en `herramientas_usadas`).
+   */
+  async precargar(
+    contexto: ContextoHerramienta,
+    ahora: Date,
+  ): Promise<Precarga> {
+    if (contexto.rol === 'ARRENDADOR') {
+      return armarPrecargaArrendador(
+        await this.panel.obtener(contexto.arrendadorId!),
+      );
+    }
+    return armarPrecargaInquilino(
+      await this.lecturas.contratosDelInquilino(contexto.inquilinoId!),
+      hoyEnBogota(ahora),
     );
   }
 

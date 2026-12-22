@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
+import { formatearCop } from '../src/asistente/herramientas/formatear-cop';
 import { HerramientasAsistenteService } from '../src/asistente/herramientas/herramientas-asistente.service';
 import { configurarApp } from '../src/configurar-app';
 import { CanalIaFalso } from '../src/ia/canal-falso';
@@ -297,5 +298,76 @@ describe('Herramientas nuevas del asistente (e2e, IA2-BV5)', () => {
     expect(canal.llamadas.map((l) => l.texto).join()).not.toMatch(
       /tope_cop|avalúo/i,
     );
+  });
+
+  describe('RESUMEN_INICIAL (F3)', () => {
+    const preguntar = (token: string, mensaje: string) =>
+      request(app.getHttpServer())
+        .post('/asistente/mensaje')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ mensaje })
+        .expect(200);
+    const resumen = () => {
+      const lineas = (canal.llamadas[0].texto ?? '').split('\n');
+      const i = lineas.findIndex((l) => l.startsWith('=== RESUMEN_INICIAL'));
+      return JSON.parse(lineas[i + 1]) as {
+        recaudo: { sin_reportar_cop: string };
+        mora: { total_cop: string };
+        contratos: { saldo_en_mora_cop: string }[];
+      };
+    };
+    /** Un modelo que copia la cifra que ve, como se le pide. */
+    const copiar = (cifra: () => string, fuentes: string[]) =>
+      canal.configurar('asistente-paso', () => ({
+        tipo: 'RESPONDER',
+        texto: `Son ${cifra()}.`,
+        fuentes,
+      }));
+
+    it('«¿Cuánto me falta por cobrar este mes?»: la cifra del panel, en UNA llamada y sin herramientas', async () => {
+      copiar(() => resumen().recaudo.sin_reportar_cop, ['recaudo']);
+      const r = await preguntar(
+        a.token,
+        '¿Cuánto me falta por cobrar este mes?',
+      );
+      const panel = await request(app.getHttpServer())
+        .get('/arrendadores/panel')
+        .set('Authorization', `Bearer ${a.token}`)
+        .expect(200);
+      const { recaudo } = panel.body as {
+        recaudo: { sin_reportar_centavos: number };
+      };
+      expect(r.body).toEqual({
+        respuesta: `Son ${formatearCop(recaudo.sin_reportar_centavos)}.`,
+        acciones: [],
+        herramientas_usadas: [],
+      });
+      expect(canal.llamadas).toHaveLength(1);
+    });
+
+    it('el del arrendador trae sus morosos con botón y nada del otro arrendador', async () => {
+      copiar(() => resumen().mora.total_cop, ['mora']);
+      const r = await preguntar(a.token, '¿Quién me debe?');
+      const { acciones } = r.body as {
+        acciones: { etiqueta: string; destino: { contratoId: string } }[];
+      };
+      expect(acciones.map((x) => x.destino.contratoId)).toEqual([a.contratoId]);
+      expect(acciones[0].etiqueta).toMatch(/^Cuenta de Inquilino · /);
+      const texto = canal.llamadas[0].texto ?? '';
+      expect(texto).not.toContain(b.contratoId);
+      expect(texto).not.toMatch(/3009876543|@correo\.com|https?:/);
+    });
+
+    it('el del inquilino trae solo su contrato, sin datos del arrendador ni el tope', async () => {
+      copiar(() => resumen().contratos[0].saldo_en_mora_cop, ['contratos']);
+      const r = await preguntar(tokenInquilinoA, '¿Cuánto debo?');
+      expect(canal.llamadas).toHaveLength(1);
+      expect((r.body as { acciones: object[] }).acciones).toMatchObject([
+        { destino: { objeto: 'ESTADO_CUENTA', contratoId: a.contratoId } },
+      ]);
+      const texto = canal.llamadas[0].texto ?? '';
+      expect(texto).not.toContain(b.contratoId);
+      expect(texto).not.toMatch(/tope|aval[uú]o|recaudo|Arrendador A/i);
+    });
   });
 });

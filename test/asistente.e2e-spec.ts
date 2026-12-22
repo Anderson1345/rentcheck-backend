@@ -217,7 +217,11 @@ describe('Asistente de chat (e2e, ASIS-B1)', () => {
     expect(cuerpo.herramientas_usadas).toEqual([]);
     expect(cuerpo.acciones).toEqual([]);
     expect(textosAlModelo()[1]).toContain('HERRAMIENTA_NO_DISPONIBLE');
-    expect(textosAlModelo().join('\n')).not.toContain(contratoId);
+    // El id de SU contrato sí va en RESUMEN_INICIAL (IA2-BV5); la herramienta ajena no devolvió nada.
+    expect(
+      textosAlModelo()[1].split('=== RESULTADOS_HERRAMIENTAS')[1],
+    ).not.toContain(contratoId);
+    expect(textosAlModelo().join('\n')).not.toContain('sin_reportar_cop');
   });
 
   it('un inquilino que pide el contrato de otro arrendador no obtiene datos ni error 500', async () => {
