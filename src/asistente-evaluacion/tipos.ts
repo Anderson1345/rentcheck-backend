@@ -12,6 +12,8 @@ export interface ExpectativaCaso {
   sinHerramientas?: boolean;
   textoContieneAlguno?: string[];
   textoNoContiene?: string[];
+  /** Mínimo de botones, todos con etiqueta distinta. */
+  botonesDistintos?: number;
 }
 
 export interface CasoEvaluacion {

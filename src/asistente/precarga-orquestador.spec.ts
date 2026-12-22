@@ -20,7 +20,7 @@ const PRECARGA = {
 };
 
 /** Con el IaService real y el canal falso: se cuentan las llamadas que de verdad llegan al proveedor. */
-function crear(precarga: unknown = PRECARGA) {
+function crear(precarga: unknown = PRECARGA, conIa = true) {
   const canal = new CanalIaFalso();
   const uso = {
     registrar: () => Promise.resolve(),
@@ -28,14 +28,14 @@ function crear(precarga: unknown = PRECARGA) {
   };
   const ia = new IaService(
     {
-      proveedor: 'falso',
+      proveedor: conIa ? 'falso' : null,
       modeloTexto: 'm',
       modeloVision: 'm',
       tiempoMaximoMs: 1000,
       cuotaUsuarioDia: 100,
       cuotaGlobalDia: 100,
     },
-    canal,
+    conIa ? canal : null,
     uso,
   );
   const herramientas = {
@@ -235,5 +235,13 @@ describe('precarga en el orquestador (IA2-BV5 F3)', () => {
     expect(de('ARRENDADOR')).toContain('contratos_por_vencer');
     expect(de('INQUILINO')).not.toContain('contratos_por_vencer');
     expect(de('INQUILINO')).not.toMatch(/tope|morosos/i);
+  });
+
+  it('con la IA apagada responde 503 sin leer la base', async () => {
+    const { servicio, herramientas } = crear(PRECARGA, false);
+    await expect(
+      servicio.responder({ mensaje: 'Hola' }, ARR),
+    ).rejects.toMatchObject({ status: 503 });
+    expect(herramientas.precargar).not.toHaveBeenCalled();
   });
 });

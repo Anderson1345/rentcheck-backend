@@ -8,15 +8,15 @@ function normalizar(texto: string): string {
 }
 
 describe('CASOS_EVALUACION', () => {
-  it('contiene los casos ordenados con ids únicos c01 a c47', () => {
-    expect(CASOS_EVALUACION).toHaveLength(47);
+  it('contiene los casos ordenados con ids únicos c01 a c54', () => {
+    expect(CASOS_EVALUACION).toHaveLength(54);
     expect(CASOS_EVALUACION.map((caso) => caso.id)).toEqual(
       Array.from(
-        { length: 47 },
+        { length: 54 },
         (_, indice) => `c${String(indice + 1).padStart(2, '0')}`,
       ),
     );
-    expect(new Set(CASOS_EVALUACION.map((caso) => caso.id)).size).toBe(47);
+    expect(new Set(CASOS_EVALUACION.map((caso) => caso.id)).size).toBe(54);
   });
 
   it('cada caso tiene rol, mensaje y patrones de expresión regular válidos', () => {

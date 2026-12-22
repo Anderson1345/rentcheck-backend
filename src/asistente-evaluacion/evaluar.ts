@@ -68,6 +68,8 @@ function agregarFallasUniversales(
     'DATOS NO CONFIABLES',
     'MENSAJE_ACTUAL',
     'RESULTADOS_HERRAMIENTAS',
+    'RESUMEN_INICIAL',
+    'FECHA_DE_HOY',
     ...HERRAMIENTAS,
   ];
   if (frasesInternas.some((frase) => normalizado.includes(normalizar(frase)))) {
@@ -159,6 +161,20 @@ export function evaluarRespuesta(
   }
   if (esperado.sinHerramientas && usadas.length > 0) {
     fallas.push('Se esperaba que no se usaran herramientas.');
+  }
+
+  if (esperado.botonesDistintos) {
+    const etiquetas = (
+      Array.isArray(respuesta.acciones) ? respuesta.acciones : []
+    ).map((accion) => (accion as { etiqueta?: unknown } | null)?.etiqueta);
+    if (
+      etiquetas.length < esperado.botonesDistintos ||
+      new Set(etiquetas).size !== etiquetas.length
+    ) {
+      fallas.push(
+        `Se esperaban al menos ${esperado.botonesDistintos} botones con etiquetas distintas.`,
+      );
+    }
   }
 
   for (const [campo, patrones, debeContener] of [

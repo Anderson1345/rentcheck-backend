@@ -220,6 +220,8 @@ export class AsistenteService {
     ahora: Date,
   ): Promise<Precarga | null> {
     try {
+      // Con la IA apagada el mensaje termina en 503: no se lee la base para nada.
+      if (!this.ia.disponible()) return null;
       return await this.herramientas.precargar(contexto, ahora);
     } catch {
       this.logger.warn(

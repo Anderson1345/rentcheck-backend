@@ -211,6 +211,11 @@ export function fechaDeInstante(valor: unknown): string | null {
   return fechaDeDia(hoyEnBogota(f));
 }
 
+/** Un nombre escrito por una persona, sin el teléfono, la cédula o el correo que le hayan puesto. */
+function nombreLimpio(valor: unknown): string | null {
+  return ocultarDatosPersonales(texto(valor) ?? '') || null;
+}
+
 export function mapearMorosos(valor: unknown): Record<string, unknown>[] {
   return comoLista(valor).map((item) => {
     const r = comoRegistro(item);
@@ -218,8 +223,8 @@ export function mapearMorosos(valor: unknown): Record<string, unknown>[] {
     const inquilino = comoRegistro(r.inquilino);
     return {
       contratoId: texto(r.contrato_id),
-      unidad: texto(unidad.nombre),
-      inquilino: texto(inquilino.nombre),
+      unidad: nombreLimpio(unidad.nombre),
+      inquilino: nombreLimpio(inquilino.nombre),
       periodos: numero(r.periodos),
       ...dinero('saldo', r.monto_centavos),
       dias_mora: numero(r.dias_mora),
@@ -234,7 +239,7 @@ export function mapearContratosPorVencer(
     return {
       contratoId: texto(r.contrato_id),
       fecha_fin: fechaDeDia(r.fecha_fin),
-      unidad: texto(r.unidad),
+      unidad: nombreLimpio(r.unidad),
     };
   });
 }
@@ -293,10 +298,12 @@ export function mapearPagos(valor: unknown): Record<string, unknown>[] {
       ...dinero('monto', r.monto_centavos),
       fecha: fechaDeDia(r.fecha_reportada),
       periodo: fechaDeDia(r.periodo),
-      ...(texto(inquilino.nombre)
-        ? { inquilino: texto(inquilino.nombre) }
+      ...(nombreLimpio(inquilino.nombre)
+        ? { inquilino: nombreLimpio(inquilino.nombre) }
         : {}),
-      ...(texto(unidad.nombre) ? { unidad: texto(unidad.nombre) } : {}),
+      ...(nombreLimpio(unidad.nombre)
+        ? { unidad: nombreLimpio(unidad.nombre) }
+        : {}),
       estado: texto(r.estado),
     };
   });
@@ -310,8 +317,9 @@ export function mapearContratosArrendador(
     const inquilino = comoRegistro(r.inquilino);
     return {
       contratoId: texto(r.id),
-      unidad: texto(unidad.nombre),
-      inquilino: texto(inquilino.nombre) ?? texto(r.inquilino_nombre),
+      unidad: nombreLimpio(unidad.nombre),
+      inquilino:
+        nombreLimpio(inquilino.nombre) ?? nombreLimpio(r.inquilino_nombre),
       ...dinero('canon', r.canon_centavos),
       estado: texto(r.estado),
       fecha_fin: fechaDeDia(r.fecha_fin),
@@ -326,7 +334,7 @@ export function mapearContratosInquilino(
     const unidad = comoRegistro(r.unidad);
     return {
       contratoId: texto(r.id),
-      unidad: texto(unidad.nombre),
+      unidad: nombreLimpio(unidad.nombre),
       tipo_unidad: texto(unidad.tipo),
       estado: texto(r.estado),
       fecha_inicio: fechaDeDia(r.fecha_inicio),
@@ -461,7 +469,7 @@ export function mapearSolicitudes(valor: unknown): Record<string, unknown>[] {
     const unidad = comoRegistro(r.unidad);
     const descripcion = texto(r.descripcion);
     return {
-      unidad: texto(unidad.nombre),
+      unidad: nombreLimpio(unidad.nombre),
       inmueble: texto(comoRegistro(unidad.inmueble).direccion),
       urgencia: texto(r.urgencia),
       estado: texto(r.estado),
@@ -488,7 +496,7 @@ export function mapearInmuebles(valor: unknown): Record<string, unknown>[] {
         const unidad = comoRegistro(u);
         return {
           unidad_id: texto(unidad.id),
-          nombre: texto(unidad.nombre),
+          nombre: nombreLimpio(unidad.nombre),
           tipo: texto(unidad.tipo),
           ...pesos('canon_base', unidad.canon_base_centavos),
           estado: texto(unidad.estado),
