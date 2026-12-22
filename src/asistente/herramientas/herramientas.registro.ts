@@ -1,3 +1,4 @@
+import { hoyEnBogota } from '../../common/hoy-bogota.util';
 import { DefinicionHerramienta } from './herramientas.tipos';
 import { formatearCop } from './formatear-cop';
 
@@ -102,16 +103,49 @@ export function comoRegistro(valor: unknown): Record<string, unknown> {
 export function comoLista(valor: unknown): unknown[] {
   return Array.isArray(valor) ? valor : [];
 }
-function texto(valor: unknown): string | null {
+export function texto(valor: unknown): string | null {
   return typeof valor === 'string' ? valor : null;
 }
-function numero(valor: unknown): number | null {
+export function numero(valor: unknown): number | null {
   return typeof valor === 'number' && Number.isFinite(valor) ? valor : null;
 }
-function fecha(valor: unknown): string | null {
-  return valor instanceof Date
-    ? valor.toISOString().slice(0, 10)
-    : texto(valor);
+/**
+ * Un monto para el modelo: los centavos y, al lado, los pesos que puede copiar (el verificador de cifras solo
+ * acepta campos *_cop). Lo que falta es null en los dos: nunca "$0".
+ */
+export function dinero<P extends string>(
+  prefijo: P,
+  valor: unknown,
+): Record<`${P}_centavos`, number | null> & Record<`${P}_cop`, string | null> {
+  const centavos = numero(valor);
+  return {
+    [`${prefijo}_centavos`]: centavos,
+    [`${prefijo}_cop`]: centavos === null ? null : formatearCop(centavos),
+  } as never;
+}
+
+const SOLO_DIA = /^\d{4}-\d{2}-\d{2}$/;
+
+function comoFecha(valor: unknown): Date | null {
+  if (!(valor instanceof Date) && typeof valor !== 'string') return null;
+  if (typeof valor === 'string' && !/^\d{4}-\d{2}-\d{2}/.test(valor))
+    return null;
+  const f = new Date(valor);
+  return Number.isNaN(f.getTime()) ? null : f;
+}
+
+/** Una columna `@db.Date` o un período (medianoche UTC): el día tal cual, "AAAA-MM-DD". */
+export function fechaDeDia(valor: unknown): string | null {
+  return comoFecha(valor)?.toISOString().slice(0, 10) ?? null;
+}
+
+/** Un instante (`generado_en`, `emitido_en`, `creado_en`…): el día de Bogotá en que ocurrió. */
+export function fechaDeInstante(valor: unknown): string | null {
+  const f = comoFecha(valor);
+  if (f === null) return null;
+  // Un texto que ya es un día no se convierte: correrlo daría el día anterior.
+  if (typeof valor === 'string' && SOLO_DIA.test(valor)) return valor;
+  return fechaDeDia(hoyEnBogota(f));
 }
 
 export function mapearMorosos(valor: unknown): Record<string, unknown>[] {
@@ -119,14 +153,12 @@ export function mapearMorosos(valor: unknown): Record<string, unknown>[] {
     const r = comoRegistro(item);
     const unidad = comoRegistro(r.unidad);
     const inquilino = comoRegistro(r.inquilino);
-    const saldo = numero(r.monto_centavos) ?? 0;
     return {
       contratoId: texto(r.contrato_id),
       unidad: texto(unidad.nombre),
       inquilino: texto(inquilino.nombre),
       periodos: numero(r.periodos),
-      saldo_centavos: saldo,
-      saldo_cop: formatearCop(saldo),
+      ...dinero('saldo', r.monto_centavos),
       dias_mora: numero(r.dias_mora),
     };
   });
@@ -138,7 +170,7 @@ export function mapearContratosPorVencer(
     const r = comoRegistro(item);
     return {
       contratoId: texto(r.contrato_id),
-      fecha_fin: texto(r.fecha_fin),
+      fecha_fin: fechaDeDia(r.fecha_fin),
       unidad: texto(r.unidad),
     };
   });
@@ -152,18 +184,14 @@ export function mapearPanel(valor: unknown): Record<string, unknown> {
   const porVencer = comoRegistro(pendientes.contratos_por_vencer);
   const morosos = mapearMorosos(r.morosos);
   const vencimientos = mapearContratosPorVencer(porVencer.contratos);
-  const m = numero(mora.total_centavos) ?? 0;
-  const ingresos = numero(r.ingresos_mes_centavos) ?? 0;
   return {
     mes: texto(r.mes),
     calculado_para: texto(r.calculado_para),
-    ingresos_mes_centavos: ingresos,
-    ingresos_mes_cop: formatearCop(ingresos),
+    ...dinero('ingresos_mes', r.ingresos_mes_centavos),
     mora: {
       contratos: mora.contratos,
       periodos: mora.periodos,
-      total_centavos: m,
-      total_cop: formatearCop(m),
+      ...dinero('total', mora.total_centavos),
     },
     morosos,
     contratos_por_vencer: {
@@ -171,10 +199,10 @@ export function mapearPanel(valor: unknown): Record<string, unknown> {
       contratos: vencimientos,
     },
     recaudo: {
-      esperado_centavos: recaudo.esperado_centavos,
-      aprobado_centavos: recaudo.aprobado_centavos,
-      en_revision_centavos: recaudo.en_revision_centavos,
-      sin_reportar_centavos: recaudo.sin_reportar_centavos,
+      ...dinero('esperado', recaudo.esperado_centavos),
+      ...dinero('aprobado', recaudo.aprobado_centavos),
+      ...dinero('en_revision', recaudo.en_revision_centavos),
+      ...dinero('sin_reportar', recaudo.sin_reportar_centavos),
     },
     ocupacion: {
       unidades: ocupacion.unidades,
@@ -193,18 +221,19 @@ export function mapearPagos(valor: unknown): Record<string, unknown>[] {
   return comoLista(valor).map((item) => {
     const r = comoRegistro(item);
     const contrato = comoRegistro(r.contrato);
-    const inquilino = comoRegistro(r.inquilino);
-    const centavos = numero(r.monto_centavos) ?? 0;
+    // El nombre es la copia que guarda el contrato (`contrato.inquilino`).
+    const inquilino = comoRegistro(contrato.inquilino ?? r.inquilino);
+    const unidad = comoRegistro(contrato.unidad);
     return {
       pagoId: texto(r.id) ?? texto(r.pago_id),
       contratoId: texto(r.contrato_id) ?? texto(contrato.id),
-      monto_centavos: centavos,
-      monto_cop: formatearCop(centavos),
-      fecha: fecha(r.fecha_reportada),
-      periodo: fecha(r.periodo),
+      ...dinero('monto', r.monto_centavos),
+      fecha: fechaDeDia(r.fecha_reportada),
+      periodo: fechaDeDia(r.periodo),
       ...(texto(inquilino.nombre)
         ? { inquilino: texto(inquilino.nombre) }
         : {}),
+      ...(texto(unidad.nombre) ? { unidad: texto(unidad.nombre) } : {}),
       estado: texto(r.estado),
     };
   });
@@ -216,15 +245,13 @@ export function mapearContratosArrendador(
     const r = comoRegistro(item);
     const unidad = comoRegistro(r.unidad);
     const inquilino = comoRegistro(r.inquilino);
-    const centavos = numero(r.canon_centavos) ?? 0;
     return {
       contratoId: texto(r.id),
       unidad: texto(unidad.nombre),
       inquilino: texto(inquilino.nombre) ?? texto(r.inquilino_nombre),
-      canon_centavos: centavos,
-      canon_cop: formatearCop(centavos),
+      ...dinero('canon', r.canon_centavos),
       estado: texto(r.estado),
-      fecha_fin: fecha(r.fecha_fin),
+      fecha_fin: fechaDeDia(r.fecha_fin),
     };
   });
 }
@@ -239,8 +266,8 @@ export function mapearContratosInquilino(
       unidad: texto(unidad.nombre),
       tipo_unidad: texto(unidad.tipo),
       estado: texto(r.estado),
-      fecha_inicio: fecha(r.fecha_inicio),
-      fecha_fin: fecha(r.fecha_fin),
+      fecha_inicio: fechaDeDia(r.fecha_inicio),
+      fecha_fin: fechaDeDia(r.fecha_fin),
       estado_pago: texto(r.estado_pago),
     };
   });
@@ -250,20 +277,18 @@ export function mapearEstadoCuenta(valor: unknown): Record<string, unknown> {
   const periodos = comoLista(r.periodos).map((item) => {
     const p = comoRegistro(item);
     const canon =
-      numero(p.canonVigenteCentavos) ?? numero(p.canon_vigente_centavos) ?? 0;
+      numero(p.canonVigenteCentavos) ?? numero(p.canon_vigente_centavos);
     const pagado =
-      numero(p.montoAprobadoCentavos) ?? numero(p.monto_aprobado_centavos) ?? 0;
-    const saldo = Math.max(0, canon - pagado);
+      numero(p.montoAprobadoCentavos) ?? numero(p.monto_aprobado_centavos);
+    const saldo =
+      canon === null || pagado === null ? null : Math.max(0, canon - pagado);
     return {
-      periodo: fecha(p.periodo),
-      fecha_limite: fecha(p.fechaLimite) ?? fecha(p.fecha_limite),
+      periodo: fechaDeDia(p.periodo),
+      fecha_limite: fechaDeDia(p.fechaLimite) ?? fechaDeDia(p.fecha_limite),
       estado: texto(p.estado),
-      canon_centavos: canon,
-      canon_cop: formatearCop(canon),
-      pagado_centavos: pagado,
-      pagado_cop: formatearCop(pagado),
-      saldo_centavos: saldo,
-      saldo_cop: formatearCop(saldo),
+      ...dinero('canon', canon),
+      ...dinero('pagado', pagado),
+      ...dinero('saldo', saldo),
     };
   });
   const porPeriodoAscendente = [...periodos].sort((a, b) =>
@@ -280,10 +305,14 @@ export function mapearEstadoCuenta(valor: unknown): Record<string, unknown> {
   const parciales = periodos.filter((p) => p.estado === 'PARCIAL').length;
   const pagados = periodos.filter((p) => p.estado === 'PAGADO').length;
   const enRevision = periodos.filter((p) => p.estado === 'EN_REVISION').length;
-  const saldoEnMora = periodos.reduce((s, p) => {
-    if (p.estado !== 'VENCIDO' && p.estado !== 'PARCIAL') return s;
-    return s + (typeof p.saldo_centavos === 'number' ? p.saldo_centavos : 0);
-  }, 0);
+  // Un saldo que no se conoce deja el total sin dato: nunca se cuenta como cero.
+  const saldoEnMora = periodos
+    .filter((p) => p.estado === 'VENCIDO' || p.estado === 'PARCIAL')
+    .reduce<number | null>(
+      (s, p) =>
+        s === null || p.saldo_centavos === null ? null : s + p.saldo_centavos,
+      0,
+    );
   const proximo =
     porPeriodoAscendente.find((p) => p.estado === 'PENDIENTE') ?? null;
   const pagadosOrdenados = porPeriodoAscendente.filter(
@@ -296,8 +325,7 @@ export function mapearEstadoCuenta(valor: unknown): Record<string, unknown> {
     periodos_parciales: parciales,
     periodos_pagados: pagados,
     periodos_en_revision: enRevision,
-    saldo_en_mora_centavos: saldoEnMora,
-    saldo_en_mora_cop: formatearCop(saldoEnMora),
+    ...dinero('saldo_en_mora', saldoEnMora),
     periodos: seleccion,
     proximo_periodo: proximo,
     ultimo_pagado: ultimoPagado,
@@ -311,7 +339,7 @@ export function mapearDocumentos(valor: unknown): Record<string, unknown>[] {
       documentoId: texto(r.id),
       tipo: texto(r.tipo),
       version: numero(r.version),
-      generado_en: fecha(r.generado_en),
+      generado_en: fechaDeInstante(r.generado_en),
     };
   });
 }
@@ -319,19 +347,19 @@ export function mapearRecibos(valor: unknown): Record<string, unknown>[] {
   return comoLista(valor).map((item) => {
     const r = comoRegistro(item);
     const recibo = comoRegistro(r.recibo);
-    const monto = numero(r.monto_centavos) ?? 0;
     return {
       pagoId: texto(r.pago_id),
-      periodo: fecha(r.periodo),
-      monto_centavos: monto,
-      monto_cop: formatearCop(monto),
+      periodo: fechaDeDia(r.periodo),
+      ...dinero('monto', r.monto_centavos),
       recibo: r.recibo
         ? {
             numero: texto(recibo.numero),
             etiqueta: texto(recibo.etiqueta),
-            emitido_en: fecha(recibo.emitido_en),
+            emitido_en: fechaDeInstante(recibo.emitido_en),
           }
         : null,
+      // Emitido y con el archivo disponible (la URL firmada nunca sale de aquí).
+      se_puede_abrir: Boolean(texto(recibo.url_firmada)),
     };
   });
 }
@@ -342,8 +370,8 @@ export function mapearPazYSalvos(valor: unknown): Record<string, unknown>[] {
       documentoId: texto(r.id),
       numero: numero(r.numero),
       etiqueta: texto(r.etiqueta),
-      fecha_corte: fecha(r.fecha_corte),
-      emitido_en: fecha(r.emitido_en),
+      fecha_corte: fechaDeDia(r.fecha_corte),
+      emitido_en: fechaDeInstante(r.emitido_en),
       anulado: typeof r.anulado === 'boolean' ? r.anulado : null,
     };
   });

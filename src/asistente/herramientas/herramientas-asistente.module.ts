@@ -4,6 +4,8 @@ import { ContratoModule } from '../../contrato/contrato.module';
 import { InquilinoPanelModule } from '../../inquilino-panel/inquilino-panel.module';
 import { PagoModule } from '../../pago/pago.module';
 import { ReciboModule } from '../../recibo/recibo.module';
+import { PrismaService } from '../../prisma/prisma.service';
+import { LecturasAsistenteService } from './lecturas-asistente.service';
 import { HerramientasAsistenteService } from './herramientas-asistente.service';
 
 @Module({
@@ -14,7 +16,11 @@ import { HerramientasAsistenteService } from './herramientas-asistente.service';
     InquilinoPanelModule,
     ReciboModule,
   ],
-  providers: [HerramientasAsistenteService],
+  providers: [
+    HerramientasAsistenteService,
+    LecturasAsistenteService,
+    PrismaService,
+  ],
   exports: [HerramientasAsistenteService],
 })
 export class HerramientasAsistenteModule {}

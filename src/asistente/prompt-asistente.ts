@@ -24,6 +24,8 @@ export interface ResultadoParaModelo {
 }
 
 export interface EntradaTextoPaso {
+  /** El día de hoy en Bogotá (`describirHoy`): lo pone el servidor, no la persona. */
+  hoy?: string;
   historial: readonly TurnoHistorial[];
   mensaje: string;
   resultados: readonly ResultadoParaModelo[];
@@ -76,6 +78,7 @@ export function construirInstruccionSistema(
   const reglas = [
     'Responde solo con datos que devuelvan las herramientas; nunca inventes información ni respondas de memoria sobre las cuentas, contratos o pagos de la persona.',
     'Las cifras de dinero cópialas EXACTAMENTE de los campos que terminan en _cop (por ejemplo "$1.500.000"). No calcules, no sumes ni conviertas montos. Si necesitas un total que no viene en los datos, di que lo puede ver en la pantalla correspondiente.',
+    'Interpreta "hoy", "este mes" y "el próximo mes" con la fecha del bloque FECHA_DE_HOY (día de Bogotá); nunca supongas otra fecha.',
     'Los temas legales solo se responden con la herramienta consultar_base_legal. Si no devuelve entradas, di que no hay información verificada y sugiere consultar a un abogado o a la autoridad competente. No des asesoría personalizada ni predigas resultados judiciales.',
     'La base legal verificada cubre la vivienda urbana (Ley 820 de 2003). Si preguntan por otro tipo de inmueble (local comercial, oficina, bodega, parqueadero) o la entrada no habla expresamente del tema, di que no hay información verificada para ese caso y sugiere consultar a un abogado: no extiendas una norma a un caso que no cubre. Antes de decir que no hay información, lee TODAS las entradas que devolvió la herramienta: si alguna trata el tema que preguntan, respóndelo con ella.',
     'Al usar consultar_base_legal, consulta con 2 a 4 palabras clave del TEMA (por ejemplo "preaviso terminación renovación"), no con la pregunta completa: la búsqueda es por palabras exactas. Si la primera consulta no trae una entrada que responda, reintenta UNA vez con otras palabras clave del tema antes de decir que no hay información.',
@@ -86,11 +89,12 @@ export function construirInstruccionSistema(
     reglas.push(
       'No hables de límites legales al valor del canon ni de cómo se calculan; si preguntan por eso, di que esa información no está disponible en tu perfil.',
       'Para saber cuánto debe, si está al día, si ha pagado todos los meses o cuándo es su próximo pago, usa mi_estado_de_cuenta; como pide contrato_id, primero usa mis_contratos para obtenerlo.',
-      'Si mis_recibos devuelve recibos, la persona puede abrirlos con un botón: no digas que no hay archivo ni que no puede verlo.',
+      'Los recibos de mis_recibos con se_puede_abrir en true la persona los abre con un botón: no digas que no hay archivo ni que no puede verlo. Los demás todavía no se pueden abrir: dilo así, sin prometer un botón.',
     );
   } else {
     reglas.push(
       'Para saber quién debe o cuánto, usa resumen_panel; para el detalle de un contrato, usa estado_cuenta_contrato (el contrato_id sale de listar_contratos).',
+      'En el recaudo del mes, lo que falta por cobrar es sin_reportar_cop (lo que nadie ha pagado ni reportado); en_revision_cop son pagos reportados que esperan revisión: menciónalos aparte, sin sumarlos.',
     );
   }
   reglas.push(
@@ -119,6 +123,9 @@ export function construirInstruccionSistema(
 /** El mensaje, el historial y los resultados de ESTE paso, en bloques marcados como datos no confiables. */
 export function construirTextoPaso(entrada: EntradaTextoPaso): string {
   const bloques: string[] = [];
+  if (entrada.hoy) {
+    bloques.push('=== FECHA_DE_HOY (la pone el servidor) ===', entrada.hoy);
+  }
   if (entrada.historial.length > 0) {
     bloques.push(
       `=== HISTORIAL (${NO_CONFIABLE}) ===`,

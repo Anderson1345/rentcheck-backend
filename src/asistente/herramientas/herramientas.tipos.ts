@@ -38,10 +38,18 @@ export interface AccionAsistente {
   };
 }
 
+/**
+ * Un botón con las etiquetas que podría llevar, de la más corta a la más precisa: el orquestador elige la que lo
+ * distingue de los demás y no las devuelve a la app.
+ */
+export interface AccionConVariantes extends AccionAsistente {
+  variantes?: string[];
+}
+
 export interface ResultadoHerramienta {
   ok: boolean;
   datos?: Record<string, unknown>;
-  acciones?: AccionAsistente[];
+  acciones?: AccionConVariantes[];
   error?:
     | 'NO_ENCONTRADO'
     | 'PARAMETROS_INVALIDOS'

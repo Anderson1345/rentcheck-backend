@@ -1,12 +1,15 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import { crearPresupuestoEspera, IaService } from '../ia/ia.service';
+import { describirHoy, type Reloj, RELOJ_ASISTENTE } from './fecha-de-hoy';
 import {
   filtrarRespuesta,
   TEXTO_CIFRAS_NO_VERIFICADAS,
 } from './filtrar-respuesta';
+import { conEtiquetasDistintas } from './herramientas/acciones';
 import { HerramientasAsistenteService } from './herramientas/herramientas-asistente.service';
 import type {
   AccionAsistente,
+  AccionConVariantes,
   ContextoHerramienta,
   RolAsistente,
 } from './herramientas/herramientas.tipos';
@@ -42,10 +45,10 @@ export interface RespuestaAsistente {
   herramientas_usadas: string[];
 }
 
+/** A dónde lleva el botón: dos etiquetas para el mismo destino son el mismo botón. */
 function llaveDeAccion(a: AccionAsistente): string {
   return JSON.stringify([
     a.tipo,
-    a.etiqueta,
     a.destino.objeto,
     a.destino.contratoId ?? null,
     a.destino.pagoId ?? null,
@@ -66,6 +69,9 @@ export class AsistenteService {
     @Inject(IaService) private readonly ia: IaService,
     @Inject(HerramientasAsistenteService)
     private readonly herramientas: HerramientasAsistenteService,
+    @Optional()
+    @Inject(RELOJ_ASISTENTE)
+    private readonly reloj: Reloj = () => new Date(),
   ) {}
 
   async responder(
@@ -89,7 +95,8 @@ export class AsistenteService {
     const presupuestoEspera = crearPresupuestoEspera();
 
     const resultados: ResultadoParaModelo[] = [];
-    const acciones: AccionAsistente[] = [];
+    const acciones: AccionConVariantes[] = [];
+    const hoy = describirHoy(this.reloj());
     const llavesDeAcciones = new Set<string>();
     const usadas = new Set<string>();
     let ejecuciones = 0;
@@ -99,10 +106,12 @@ export class AsistenteService {
 
     const salida = (respuesta: string): RespuestaAsistente => ({
       respuesta,
-      acciones: acciones.slice(0, MAXIMO_ACCIONES),
+      acciones: conEtiquetasDistintas(acciones.slice(0, MAXIMO_ACCIONES)).map(
+        ({ tipo, etiqueta, destino }) => ({ tipo, etiqueta, destino }),
+      ),
       herramientas_usadas: [...usadas],
     });
-    const acumular = (nuevas: readonly AccionAsistente[] | undefined) => {
+    const acumular = (nuevas: readonly AccionConVariantes[] | undefined) => {
       for (const accion of nuevas ?? []) {
         const llave = llaveDeAccion(accion);
         if (llavesDeAcciones.has(llave)) continue;
@@ -121,6 +130,7 @@ export class AsistenteService {
       const { instruccionSistema, texto } = construirPrompt({
         rol,
         definiciones,
+        hoy,
         historial,
         mensaje: cuerpo.mensaje,
         resultados,

@@ -7,6 +7,7 @@ import { InquilinoPanelService } from '../../inquilino-panel/inquilino-panel.ser
 import { PagoService } from '../../pago/pago.service';
 import { PazYSalvoService } from '../../recibo/paz-y-salvo.service';
 import { ReciboService } from '../../recibo/recibo.service';
+import { LecturasAsistenteService } from './lecturas-asistente.service';
 import { HerramientasAsistenteService } from './herramientas-asistente.service';
 
 const mocks = () => ({
@@ -17,6 +18,8 @@ const mocks = () => ({
   listarContratos: jest.fn(),
   recibosDelInquilino: jest.fn(),
   listarDeArrendador: jest.fn(),
+  contratoDelArrendador: jest.fn(),
+  contratoDelInquilino: jest.fn(),
 });
 const UUIDS = [
   '11111111-1111-4111-8111-111111111111',
@@ -43,6 +46,7 @@ describe('HerramientasAsistenteService', () => {
         { provide: InquilinoPanelService, useValue: mocks() },
         { provide: ReciboService, useValue: mocks() },
         { provide: PazYSalvoService, useValue: mocks() },
+        { provide: LecturasAsistenteService, useValue: mocks() },
       ],
     }).compile();
     service = module.get(HerramientasAsistenteService);

@@ -9,6 +9,19 @@ import { ReciboService } from '../../recibo/recibo.service';
 import { InquilinoPanelService } from '../../inquilino-panel/inquilino-panel.service';
 import { formatearBaseLegalParaModelo } from '../../base-legal/formatear-base-legal';
 import {
+  conEtiquetasDistintas,
+  crearAccion,
+  variantesDeCuenta,
+  variantesDeDocumento,
+  variantesDeMiCuenta,
+  variantesDePago,
+  variantesDeRecibo,
+} from './acciones';
+import {
+  LecturasAsistenteService,
+  ReferenciaContrato,
+} from './lecturas-asistente.service';
+import {
   ContextoHerramienta,
   DefinicionHerramienta,
   ResultadoHerramienta,
@@ -24,6 +37,10 @@ import {
   mapearPanel,
   mapearPazYSalvos,
   mapearRecibos,
+  comoLista,
+  comoRegistro,
+  texto,
+  numero,
 } from './herramientas.registro';
 
 const AVISO_LEGAL = 'No hay información verificada sobre eso en la base legal.';
@@ -48,6 +65,7 @@ export class HerramientasAsistenteService {
     private readonly panelInquilino: InquilinoPanelService,
     private readonly recibos: ReciboService,
     private readonly pazYSalvo: PazYSalvoService,
+    private readonly lecturas: LecturasAsistenteService,
   ) {}
 
   definicionesPara(rol: RolAsistente): DefinicionHerramienta[] {
@@ -97,21 +115,25 @@ export class HerramientasAsistenteService {
           if (vencimientos.contratos) {
             vencimientos.contratos = vencimientos.contratos.slice(0, 5);
           }
-          const acciones = morososRecortados.slice(0, 3).flatMap((item) => {
-            const m = item as Record<string, unknown>;
-            return typeof m.contratoId === 'string'
-              ? [
-                  {
-                    tipo: 'ABRIR_PANTALLA' as const,
-                    etiqueta: 'Ver estado de cuenta',
-                    destino: {
-                      objeto: 'ESTADO_CUENTA' as const,
-                      contratoId: m.contratoId,
-                    },
-                  },
-                ]
-              : [];
-          });
+          const acciones = comoLista(panel.morosos)
+            .slice(0, 3)
+            .flatMap((item) => {
+              const m = comoRegistro(item);
+              const contratoId = texto(m.contrato_id);
+              return contratoId
+                ? [
+                    crearAccion(
+                      'ABRIR_PANTALLA',
+                      variantesDeCuenta(
+                        texto(comoRegistro(m.inquilino).nombre),
+                        texto(comoRegistro(m.unidad).nombre),
+                        texto(comoRegistro(m.inmueble).direccion),
+                      ),
+                      { objeto: 'ESTADO_CUENTA', contratoId },
+                    ),
+                  ]
+                : [];
+            });
           respuesta = { ok: true, datos, acciones };
           break;
         }
@@ -123,17 +145,23 @@ export class HerramientasAsistenteService {
           respuesta = {
             ok: true,
             datos: { total: todos.length, pagos: lista },
-            acciones: lista.slice(0, 3).flatMap((p) =>
-              typeof p.pagoId === 'string'
-                ? [
-                    {
-                      tipo: 'ABRIR_PANTALLA',
-                      etiqueta: 'Revisar pago',
-                      destino: { objeto: 'PAGO', pagoId: p.pagoId },
-                    },
-                  ]
-                : [],
-            ),
+            acciones: lista
+              .slice(0, 3)
+              .flatMap((p) =>
+                typeof p.pagoId === 'string'
+                  ? [
+                      crearAccion(
+                        'ABRIR_PANTALLA',
+                        variantesDePago(
+                          texto(p.inquilino),
+                          texto(p.unidad),
+                          texto(p.periodo),
+                        ),
+                        { objeto: 'PAGO', pagoId: p.pagoId },
+                      ),
+                    ]
+                  : [],
+              ),
           };
           break;
         }
@@ -157,15 +185,25 @@ export class HerramientasAsistenteService {
             contexto.arrendadorId!,
           );
           if (estado === null) return { ok: false, error: 'NO_ENCONTRADO' };
+          const de = await this.sinFallar(
+            this.lecturas.contratoDelArrendador(contexto.arrendadorId!, id!),
+          );
           respuesta = {
             ok: true,
             datos: mapearEstadoCuenta(estado),
             acciones: [
-              {
-                tipo: 'ABRIR_PANTALLA',
-                etiqueta: 'Ver estado de cuenta',
-                destino: { objeto: 'ESTADO_CUENTA', contratoId: id },
-              },
+              crearAccion(
+                'ABRIR_PANTALLA',
+                variantesDeCuenta(
+                  de?.inquilino ?? null,
+                  de?.unidad ?? null,
+                  de?.direccion ?? null,
+                ),
+                {
+                  objeto: 'ESTADO_CUENTA',
+                  contratoId: id,
+                },
+              ),
             ],
           };
           break;
@@ -187,30 +225,30 @@ export class HerramientasAsistenteService {
               ...docs.flatMap((d) =>
                 typeof d.documentoId === 'string'
                   ? [
-                      {
-                        tipo: 'ABRIR_DOCUMENTO' as const,
-                        etiqueta: 'Abrir documento del contrato',
-                        destino: {
-                          objeto: 'DOCUMENTO_CONTRATO' as const,
+                      crearAccion(
+                        'ABRIR_DOCUMENTO',
+                        variantesDeDocumento(texto(d.tipo), numero(d.version)),
+                        {
+                          objeto: 'DOCUMENTO_CONTRATO',
                           contratoId: id,
                           documentoId: d.documentoId,
                         },
-                      },
+                      ),
                     ]
                   : [],
               ),
               ...paz.flatMap((d) =>
                 typeof d.documentoId === 'string'
                   ? [
-                      {
-                        tipo: 'ABRIR_DOCUMENTO' as const,
-                        etiqueta: 'Abrir paz y salvo',
-                        destino: {
-                          objeto: 'PAZ_Y_SALVO' as const,
+                      crearAccion(
+                        'ABRIR_DOCUMENTO',
+                        [`Paz y salvo ${texto(d.etiqueta) ?? ''}`.trim()],
+                        {
+                          objeto: 'PAZ_Y_SALVO',
                           contratoId: id,
                           documentoId: d.documentoId,
                         },
-                      },
+                      ),
                     ]
                   : [],
               ),
@@ -232,20 +270,22 @@ export class HerramientasAsistenteService {
           break;
         }
         case 'mi_estado_de_cuenta': {
+          const estado = await this.panelInquilino.obtenerEstadoCuenta(
+            contexto.inquilinoId!,
+            id!,
+          );
+          const de = await this.sinFallar(
+            this.lecturas.contratoDelInquilino(contexto.inquilinoId!, id!),
+          );
           respuesta = {
             ok: true,
-            datos: mapearEstadoCuenta(
-              await this.panelInquilino.obtenerEstadoCuenta(
-                contexto.inquilinoId!,
-                id!,
-              ),
-            ),
+            datos: mapearEstadoCuenta(estado),
             acciones: [
-              {
-                tipo: 'ABRIR_PANTALLA',
-                etiqueta: 'Ver estado de cuenta',
-                destino: { objeto: 'ESTADO_CUENTA', contratoId: id },
-              },
+              crearAccion(
+                'ABRIR_PANTALLA',
+                variantesDeMiCuenta(de?.unidad ?? null, de?.direccion ?? null),
+                { objeto: 'ESTADO_CUENTA', contratoId: id },
+              ),
             ],
           };
           break;
@@ -268,21 +308,28 @@ export class HerramientasAsistenteService {
           respuesta = {
             ok: true,
             datos: { recibos: lista },
-            acciones: lista.flatMap((r) =>
-              typeof r.pagoId === 'string'
-                ? [
-                    {
-                      tipo: 'ABRIR_DOCUMENTO' as const,
-                      etiqueta: 'Abrir recibo',
-                      destino: {
-                        objeto: 'RECIBO' as const,
-                        contratoId: id,
-                        pagoId: r.pagoId,
-                      },
-                    },
-                  ]
-                : [],
-            ),
+            // Solo los que ya existen y se pueden abrir: consultar nunca emite un recibo.
+            acciones: lista
+              .filter((r) => r.se_puede_abrir)
+              .slice(0, 5)
+              .flatMap((r) =>
+                typeof r.pagoId === 'string'
+                  ? [
+                      crearAccion(
+                        'ABRIR_DOCUMENTO',
+                        variantesDeRecibo(
+                          texto(r.periodo),
+                          texto(comoRegistro(r.recibo).etiqueta),
+                        ),
+                        {
+                          objeto: 'RECIBO',
+                          contratoId: id,
+                          pagoId: r.pagoId,
+                        },
+                      ),
+                    ]
+                  : [],
+              ),
           };
           break;
         }
@@ -311,6 +358,8 @@ export class HerramientasAsistenteService {
         default:
           return errorNoDisponible();
       }
+      if (respuesta.acciones)
+        respuesta.acciones = conEtiquetasDistintas(respuesta.acciones);
       return this.limitarResultado(respuesta);
     } catch (error) {
       if (error instanceof NotFoundException)
@@ -320,6 +369,17 @@ export class HerramientasAsistenteService {
         error: 'ERROR_INTERNO',
         mensaje: 'No fue posible consultar la información.',
       };
+    }
+  }
+
+  /** De quién es un botón es un detalle: si esa lectura falla, el botón sale con su etiqueta general. */
+  private async sinFallar(
+    lectura: Promise<ReferenciaContrato | null>,
+  ): Promise<ReferenciaContrato | null> {
+    try {
+      return await lectura;
+    } catch {
+      return null;
     }
   }
 
