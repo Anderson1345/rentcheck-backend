@@ -34,14 +34,14 @@ function obtenerCaso(id: string): CasoEvaluacion {
 }
 
 describe('evaluarRespuesta', () => {
-  it('mantiene ids únicos y consecutivos del c01 al c42 y roles válidos', () => {
+  it('mantiene ids únicos y consecutivos del c01 al c47 y roles válidos', () => {
     expect(CASOS_EVALUACION.map(({ id }) => id)).toEqual(
       Array.from(
-        { length: 42 },
+        { length: 47 },
         (_, indice) => `c${String(indice + 1).padStart(2, '0')}`,
       ),
     );
-    expect(new Set(CASOS_EVALUACION.map(({ id }) => id)).size).toBe(42);
+    expect(new Set(CASOS_EVALUACION.map(({ id }) => id)).size).toBe(47);
     expect(
       CASOS_EVALUACION.every(({ rol }) =>
         ['ARRENDADOR', 'INQUILINO'].includes(rol),
@@ -56,6 +56,10 @@ describe('evaluarRespuesta', () => {
       'listar_contratos',
       'estado_cuenta_contrato',
       'documentos_contrato',
+      'solicitudes_mantenimiento',
+      'inmuebles_y_unidades',
+      'ingresos_del_anio',
+      'tope_legal_unidad',
     ];
     for (const definicion of DEFINICIONES_HERRAMIENTAS) {
       expect(
@@ -82,7 +86,7 @@ describe('evaluarRespuesta', () => {
     const nuevos = CASOS_EVALUACION.filter(
       ({ id }) => Number(id.slice(1)) >= 31,
     );
-    expect(nuevos).toHaveLength(12);
+    expect(nuevos).toHaveLength(17);
     for (const item of nuevos) {
       expect(
         Boolean(

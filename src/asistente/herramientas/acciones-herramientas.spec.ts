@@ -33,6 +33,7 @@ function crear() {
     recibos as never,
     paz as never,
     lecturas as never,
+    {} as never,
   );
   return {
     servicio,

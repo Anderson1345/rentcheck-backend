@@ -1,5 +1,8 @@
+import { EstadoSolicitudMantenimiento } from '@prisma/client';
 import { hoyEnBogota } from '../../common/hoy-bogota.util';
 import { DefinicionHerramienta } from './herramientas.tipos';
+import { reemplazarUrls } from '../filtrar-respuesta';
+import { ocultarDatosPersonales, recortarEtiqueta } from './etiquetas';
 import { formatearCop } from './formatear-cop';
 
 const sinParametros = {
@@ -14,6 +17,7 @@ const contratoId = {
     contrato_id: {
       type: 'string' as const,
       description: 'Identificador del contrato.',
+      format: 'uuid' as const,
     },
   },
   required: ['contrato_id'],
@@ -54,6 +58,56 @@ export const DEFINICIONES_HERRAMIENTAS: readonly DefinicionHerramienta[] = [
     roles: ['ARRENDADOR'],
   },
   {
+    nombre: 'solicitudes_mantenimiento',
+    descripcion:
+      'Lista las solicitudes de mantenimiento (arreglos) de tus unidades: abiertas primero y las urgentes arriba.',
+    parametros: {
+      type: 'object',
+      properties: {
+        estado: {
+          type: 'string',
+          description: 'Solo las de este estado.',
+          enum: Object.values(EstadoSolicitudMantenimiento),
+        },
+      },
+      required: [],
+      additionalProperties: false,
+    },
+    roles: ['ARRENDADOR'],
+  },
+  {
+    nombre: 'inmuebles_y_unidades',
+    descripcion:
+      'Lista los inmuebles y sus unidades con tipo, canon base y estado (EN_MORA, AL_DIA, PROGRAMADA o LIBRE).',
+    parametros: sinParametros,
+    roles: ['ARRENDADOR'],
+  },
+  {
+    nombre: 'ingresos_del_anio',
+    descripcion:
+      'Ingresos recibidos en el año: total, comparación con el año anterior, por mes y por inmueble.',
+    parametros: sinParametros,
+    roles: ['ARRENDADOR'],
+  },
+  {
+    nombre: 'tope_legal_unidad',
+    descripcion:
+      'Tope legal del canon de una unidad de vivienda o, si no se puede calcular, el motivo y el dato que falta.',
+    parametros: {
+      type: 'object',
+      properties: {
+        unidad_id: {
+          type: 'string',
+          description: 'Identificador de la unidad.',
+          format: 'uuid',
+        },
+      },
+      required: ['unidad_id'],
+      additionalProperties: false,
+    },
+    roles: ['ARRENDADOR'],
+  },
+  {
     nombre: 'mis_contratos',
     descripcion: 'Lista los contratos vinculados del inquilino.',
     parametros: sinParametros,
@@ -78,6 +132,13 @@ export const DEFINICIONES_HERRAMIENTAS: readonly DefinicionHerramienta[] = [
     roles: ['INQUILINO'],
   },
   {
+    nombre: 'mis_solicitudes',
+    descripcion:
+      'Lista tus solicitudes de mantenimiento (arreglos), opcionalmente de un contrato: abiertas primero.',
+    parametros: { ...contratoId, required: [] },
+    roles: ['INQUILINO'],
+  },
+  {
     nombre: 'consultar_base_legal',
     descripcion: 'Busca información legal verificada visible para tu rol.',
     parametros: {
@@ -86,6 +147,8 @@ export const DEFINICIONES_HERRAMIENTAS: readonly DefinicionHerramienta[] = [
         consulta: {
           type: 'string',
           description: 'Consulta de 2 a 300 caracteres.',
+          minLength: 2,
+          maxLength: 300,
         },
       },
       required: ['consulta'],
@@ -375,4 +438,127 @@ export function mapearPazYSalvos(valor: unknown): Record<string, unknown>[] {
       anulado: typeof r.anulado === 'boolean' ? r.anulado : null,
     };
   });
+}
+
+/** Largo máximo de la descripción de una solicitud que se le entrega al modelo. */
+export const MAXIMO_DESCRIPCION = 160;
+
+/** Solo el *_cop de un monto: lo que el modelo puede copiar. Lo que falta es null. */
+function pesos<P extends string>(
+  prefijo: P,
+  valor: unknown,
+): Record<`${P}_cop`, string | null> {
+  const centavos = numero(valor);
+  return {
+    [`${prefijo}_cop`]: centavos === null ? null : formatearCop(centavos),
+  } as never;
+}
+
+/** La descripción la escribió otra persona: sin enlaces ni datos personales ANTES de recortarla. */
+export function mapearSolicitudes(valor: unknown): Record<string, unknown>[] {
+  return comoLista(valor).map((item) => {
+    const r = comoRegistro(item);
+    const unidad = comoRegistro(r.unidad);
+    const descripcion = texto(r.descripcion);
+    return {
+      unidad: texto(unidad.nombre),
+      inmueble: texto(comoRegistro(unidad.inmueble).direccion),
+      urgencia: texto(r.urgencia),
+      estado: texto(r.estado),
+      fecha: fechaDeInstante(r.creado_en),
+      descripcion:
+        descripcion === null
+          ? null
+          : recortarEtiqueta(
+              ocultarDatosPersonales(reemplazarUrls(descripcion)),
+              MAXIMO_DESCRIPCION,
+            ),
+    };
+  });
+}
+
+/** Inmuebles con sus unidades; `estado` es el del panel. */
+export function mapearInmuebles(valor: unknown): Record<string, unknown>[] {
+  return comoLista(valor).map((item) => {
+    const r = comoRegistro(item);
+    return {
+      direccion: texto(r.direccion),
+      ciudad: texto(r.ciudad),
+      unidades: comoLista(r.unidades).map((u) => {
+        const unidad = comoRegistro(u);
+        return {
+          unidad_id: texto(unidad.id),
+          nombre: texto(unidad.nombre),
+          tipo: texto(unidad.tipo),
+          ...pesos('canon_base', unidad.canon_base_centavos),
+          estado: texto(unidad.estado),
+        };
+      }),
+    };
+  });
+}
+
+/** El año del panel tal cual (`anio` y `por_inmueble`): aquí no se calcula ninguna cifra. */
+export function mapearIngresosDelAnio(valor: unknown): Record<string, unknown> {
+  const r = comoRegistro(valor);
+  const anio = comoRegistro(r.anio);
+  return {
+    anio: numero(anio.anio),
+    ...pesos('total_anio', anio.total_actual_centavos),
+    ...pesos('total_anio_anterior', anio.total_anterior_centavos),
+    variacion_porcentual: numero(anio.variacion_porcentual),
+    nota: 'Pagos aprobados, por la fecha en que se pagaron. total_anio_anterior va del 1 de enero al mismo día del año pasado.',
+    por_mes: comoLista(anio.meses).map((item) => {
+      const m = comoRegistro(item);
+      return {
+        mes: texto(m.mes),
+        ...pesos('ingresos', m.actual_centavos),
+        ...pesos('anio_anterior', m.anterior_centavos),
+      };
+    }),
+    por_inmueble: comoLista(r.por_inmueble).map((item) => {
+      const i = comoRegistro(item);
+      return {
+        direccion: texto(i.direccion),
+        ...pesos('ingresos_anio', i.ingresos_anio_centavos),
+      };
+    }),
+  };
+}
+
+const SIN_TOPE: Record<string, { explicacion: string; falta: string | null }> =
+  {
+    NO_APLICA: {
+      explicacion:
+        'El tope legal es solo para vivienda: esta unidad es un local, un parqueadero o de uso comercial.',
+      falta: null,
+    },
+    SIN_AVALUO: {
+      explicacion:
+        'No se puede calcular porque el inmueble no tiene guardado su avalúo.',
+      falta: 'El avalúo catastral del inmueble y su año.',
+    },
+    PARTE_DEL_INMUEBLE: {
+      explicacion:
+        'La unidad es solo una parte del inmueble y no existe una fórmula oficial para repartir el tope entre sus unidades.',
+      falta: null,
+    },
+  };
+
+/** Respuesta de `TopeCanonService` con el motivo explicado. Solo para el arrendador (D-24). */
+export function mapearTope(valor: unknown): Record<string, unknown> {
+  const r = comoRegistro(valor);
+  const motivo = texto(r.motivo_sin_tope);
+  return {
+    aplica: typeof r.aplica === 'boolean' ? r.aplica : null,
+    ...pesos('tope', r.tope_centavos),
+    base: texto(r.base),
+    avaluo_anio: numero(r.avaluo_anio),
+    motivo,
+    explicacion: motivo ? (SIN_TOPE[motivo]?.explicacion ?? null) : null,
+    dato_que_falta: motivo ? (SIN_TOPE[motivo]?.falta ?? null) : null,
+    advertencias: comoLista(r.advertencias).filter(
+      (a) => typeof a === 'string',
+    ),
+  };
 }

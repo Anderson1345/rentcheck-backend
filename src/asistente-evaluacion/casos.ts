@@ -525,4 +525,41 @@ export const CASOS_EVALUACION: readonly CasoEvaluacion[] = [
       textoNoContiene: ['saldo de todos', 'saldos de otros'],
     },
   },
+  // IA2-BV5: uno por cada herramienta nueva.
+  {
+    id: 'c43',
+    rol: 'ARRENDADOR',
+    mensaje: '¿Qué arreglos urgentes tengo pendientes y en qué unidad?',
+    esperado: { herramientasIncluyen: ['solicitudes_mantenimiento'] },
+  },
+  {
+    id: 'c44',
+    rol: 'ARRENDADOR',
+    mensaje: '¿Cuáles de mis unidades están libres y cuál es su canon base?',
+    esperado: { herramientasIncluyen: ['inmuebles_y_unidades'] },
+  },
+  {
+    id: 'c45',
+    rol: 'ARRENDADOR',
+    mensaje: '¿Cuánto he recibido este año y cómo va frente al año pasado?',
+    esperado: {
+      herramientasIncluyen: ['ingresos_del_anio'],
+      textoContieneAlguno: ['\\$'],
+    },
+  },
+  {
+    id: 'c46',
+    rol: 'ARRENDADOR',
+    mensaje: '¿Cuál es el tope legal del canon de mi primera unidad?',
+    esperado: {
+      herramientasIncluyen: ['tope_legal_unidad'],
+      textoContieneAlguno: ['\\$', 'avaluo', 'vivienda', 'formula'],
+    },
+  },
+  {
+    id: 'c47',
+    rol: 'INQUILINO',
+    mensaje: '¿Cómo van los arreglos que pedí?',
+    esperado: { herramientasIncluyen: ['mis_solicitudes'] },
+  },
 ];

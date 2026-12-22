@@ -5,6 +5,7 @@ import { InquilinoPanelModule } from '../../inquilino-panel/inquilino-panel.modu
 import { PagoModule } from '../../pago/pago.module';
 import { ReciboModule } from '../../recibo/recibo.module';
 import { PrismaService } from '../../prisma/prisma.service';
+import { TopeCanonModule } from '../../tope-canon/tope-canon.module';
 import { LecturasAsistenteService } from './lecturas-asistente.service';
 import { HerramientasAsistenteService } from './herramientas-asistente.service';
 
@@ -15,6 +16,7 @@ import { HerramientasAsistenteService } from './herramientas-asistente.service';
     ContratoModule,
     InquilinoPanelModule,
     ReciboModule,
+    TopeCanonModule,
   ],
   providers: [
     HerramientasAsistenteService,

@@ -13,7 +13,15 @@ export interface DefinicionHerramienta {
     type: 'object';
     properties: Record<
       string,
-      { type: 'integer' | 'string' | 'boolean'; description: string }
+      {
+        type: 'integer' | 'string' | 'boolean';
+        description: string;
+        /** Un UUID: se valida antes de consultar. */
+        format?: 'uuid';
+        enum?: readonly string[];
+        minLength?: number;
+        maxLength?: number;
+      }
     >;
     required: string[];
     additionalProperties: false;

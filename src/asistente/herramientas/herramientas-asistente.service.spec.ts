@@ -7,6 +7,7 @@ import { InquilinoPanelService } from '../../inquilino-panel/inquilino-panel.ser
 import { PagoService } from '../../pago/pago.service';
 import { PazYSalvoService } from '../../recibo/paz-y-salvo.service';
 import { ReciboService } from '../../recibo/recibo.service';
+import { TopeCanonService } from '../../tope-canon/tope-canon.service';
 import { LecturasAsistenteService } from './lecturas-asistente.service';
 import { HerramientasAsistenteService } from './herramientas-asistente.service';
 
@@ -47,6 +48,7 @@ describe('HerramientasAsistenteService', () => {
         { provide: ReciboService, useValue: mocks() },
         { provide: PazYSalvoService, useValue: mocks() },
         { provide: LecturasAsistenteService, useValue: mocks() },
+        { provide: TopeCanonService, useValue: mocks() },
       ],
     }).compile();
     service = module.get(HerramientasAsistenteService);

@@ -91,6 +91,37 @@ const CASOS: Record<string, { completa: unknown; vacia: unknown }> = {
   },
 };
 
+Object.assign(CASOS, {
+  mapearSolicitudes: {
+    completa: [{ id: 's1', descripcion: 'x', creado_en: NOCHE }],
+    vacia: [{}],
+  },
+  mapearInmuebles: {
+    completa: [
+      {
+        direccion: 'Calle 1',
+        unidades: [{ id: 'u1', nombre: 'A', canon_base_centavos: 100_00 }],
+      },
+    ],
+    vacia: [{ unidades: [{}] }],
+  },
+  mapearIngresosDelAnio: {
+    completa: {
+      anio: {
+        anio: 2026,
+        meses: [
+          { mes: '2026-01', actual_centavos: 1_00, anterior_centavos: 0 },
+        ],
+        total_actual_centavos: 1_00,
+        total_anterior_centavos: 2_00,
+      },
+      por_inmueble: [{ direccion: 'Calle 1', ingresos_anio_centavos: 1_00 }],
+    },
+    vacia: { anio: { meses: [{}] }, por_inmueble: [{}] },
+  },
+  mapearTope: { completa: { aplica: true, tope_centavos: 100_00 }, vacia: {} },
+});
+
 /** Rutas de los `*_centavos` numéricos sin su `*_cop`, y de los null con un `*_cop` que no es null. */
 function centavosSinCop(valor: unknown, ruta = ''): string[] {
   if (Array.isArray(valor))

@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { EstadoSolicitudMantenimiento, Prisma } from '@prisma/client';
 import { contratoVinculadoDelInquilino } from '../../common/contrato-vinculado-inquilino';
 import { PrismaService } from '../../prisma/prisma.service';
 
@@ -8,6 +9,14 @@ export interface ReferenciaContrato {
   unidad: string;
   direccion: string;
 }
+
+/** Cuántas solicitudes se le entregan al modelo (los totales son siempre los reales). */
+export const MAXIMO_SOLICITUDES = 10;
+
+const ABIERTAS: EstadoSolicitudMantenimiento[] = [
+  EstadoSolicitudMantenimiento.PENDIENTE,
+  EstadoSolicitudMantenimiento.EN_PROCESO,
+];
 
 const SELECT_LUGAR = {
   select: { nombre: true, inmueble: { select: { direccion: true } } },
@@ -54,5 +63,95 @@ export class LecturasAsistenteService {
       { unidad: SELECT_LUGAR },
     );
     return { unidad: c.unidad.nombre, direccion: c.unidad.inmueble.direccion };
+  }
+
+  solicitudesDelArrendador(
+    arrendadorId: string,
+    estado?: EstadoSolicitudMantenimiento,
+  ) {
+    return this.solicitudes({
+      arrendador_id: arrendadorId,
+      ...(estado ? { estado } : {}),
+    });
+  }
+
+  /**
+   * Las mismas de `GET /inquilino/solicitudes`: suyas y de unidades con un contrato suyo vinculado. Con
+   * `contratoId`, las de la unidad de ese contrato (404 si no es suyo).
+   */
+  async solicitudesDelInquilino(inquilinoId: string, contratoId?: string) {
+    const contrato = contratoId
+      ? await contratoVinculadoDelInquilino(
+          this.prisma,
+          inquilinoId,
+          contratoId,
+          { unidad_id: true },
+        )
+      : null;
+    return this.solicitudes({
+      inquilino_id: inquilinoId,
+      ...(contrato ? { unidad_id: contrato.unidad_id } : {}),
+      unidad: {
+        contratos: {
+          some: { inquilino_id: inquilinoId, vinculado_en: { not: null } },
+        },
+      },
+    });
+  }
+
+  /** Abiertas primero y, dentro de cada grupo, las más urgentes y recientes arriba. */
+  private async solicitudes(where: Prisma.SolicitudMantenimientoWhereInput) {
+    const leer = (estados: EstadoSolicitudMantenimiento[]) =>
+      this.prisma.solicitudMantenimiento.findMany({
+        where: { AND: [where, { estado: { in: estados } }] },
+        select: {
+          descripcion: true,
+          urgencia: true,
+          estado: true,
+          creado_en: true,
+          unidad: SELECT_LUGAR,
+        },
+        // El orden del enum en la base es BAJO, MEDIO, ALTO.
+        orderBy: [{ urgencia: 'desc' }, { creado_en: 'desc' }],
+        take: MAXIMO_SOLICITUDES,
+      });
+    const [abiertas, resueltas, conteos] = await Promise.all([
+      leer(ABIERTAS),
+      leer([EstadoSolicitudMantenimiento.RESUELTO]),
+      this.prisma.solicitudMantenimiento.groupBy({
+        by: ['estado', 'urgencia'],
+        where,
+        _count: { _all: true },
+      }),
+    ]);
+    const contar = (filas: typeof conteos) =>
+      filas.reduce((suma, f) => suma + f._count._all, 0);
+    const filasAbiertas = conteos.filter((f) => ABIERTAS.includes(f.estado));
+    return {
+      total: contar(conteos),
+      abiertas: contar(filasAbiertas),
+      urgentes: contar(filasAbiertas.filter((f) => f.urgencia === 'ALTO')),
+      solicitudes: [...abiertas, ...resueltas].slice(0, MAXIMO_SOLICITUDES),
+    };
+  }
+
+  inmueblesDelArrendador(arrendadorId: string) {
+    return this.prisma.inmueble.findMany({
+      where: { arrendador_id: arrendadorId },
+      select: {
+        direccion: true,
+        ciudad: true,
+        unidades: {
+          select: {
+            id: true,
+            nombre: true,
+            tipo: true,
+            canon_base_centavos: true,
+          },
+          orderBy: { nombre: 'asc' },
+        },
+      },
+      orderBy: { direccion: 'asc' },
+    });
   }
 }
