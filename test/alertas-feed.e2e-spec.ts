@@ -891,7 +891,8 @@ describe('Alertas: modelo con destinatario y feed por cursor (e2e)', () => {
       // N1-B2 agrega 4 rutas de paz y salvo (emisión y verificación pública).
       // RP19-A agrega POST /pagos/leer-comprobante.
       // IA2-BV5 agrega 2 rutas (vista previa del primer cobro y recibos de un contrato).
-      expect(Object.keys(documento.paths)).toHaveLength(95);
+      // PS-B2 agrega POST /unidades/{id}/precio-sugerido.
+      expect(Object.keys(documento.paths)).toHaveLength(96);
 
       // Base previa a B0.6-B1: operaciones documentadas de los módulos existentes.
       // B0.6-B1 agrega las 7 operaciones nuevas de alertas.
@@ -900,12 +901,13 @@ describe('Alertas: modelo con destinatario y feed por cursor (e2e)', () => {
       // N1-B2 agrega 4 operaciones de paz y salvo (emisión y verificación pública).
       // RP19-A agrega POST /pagos/leer-comprobante.
       // IA2-BV5 agrega 3 operaciones (esas 2 y DELETE de la foto de portada).
+      // PS-B2 agrega POST /unidades/{id}/precio-sugerido.
       expect(
         Object.values(documento.paths).reduce(
           (total, metodos) => total + Object.keys(metodos).length,
           0,
         ),
-      ).toBe(109);
+      ).toBe(110);
 
       // Base previa a B0.6-B1: esquemas OpenAPI de los módulos existentes.
       // B0.6-B1 agrega 7 esquemas de alertas.
@@ -917,7 +919,8 @@ describe('Alertas: modelo con destinatario y feed por cursor (e2e)', () => {
       // IA2-B2 F1 agrega 3 (tarjeta, fila y fuente legal del asistente).
       // IA2-B2 F2 agrega 5 (borrador de contrato: datos, primer cobro, opción de unidad y aviso).
       // IA2-B2 F3 agrega 4 (borradores de cobros y de arreglo con sus filas).
-      expect(Object.keys(documento.components.schemas)).toHaveLength(130);
+      // PS-B2 agrega 10 (9 del precio sugerido y la enumeración de advertencias).
+      expect(Object.keys(documento.components.schemas)).toHaveLength(140);
     });
   });
 });

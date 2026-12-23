@@ -126,7 +126,8 @@ export class PrecioSugeridoRespuestaDto implements ResultadoEstimacion {
   @ApiProperty({
     type: () => RangoSugeridoDto,
     nullable: true,
-    description: 'Null si no hay comparables. Nunca supera el tope legal.',
+    description:
+      'Null si no hay comparables o si el tope legal es 0. Nunca supera el tope legal.',
   })
   rango!: RangoSugeridoDto | null;
 
@@ -135,7 +136,7 @@ export class PrecioSugeridoRespuestaDto implements ResultadoEstimacion {
     nullable: true,
     example: 165_000_000,
     description:
-      'Canon mensual sugerido, en centavos. Null si no hay comparables. Nunca supera el tope legal.',
+      'Canon mensual sugerido, en centavos. Null si no hay comparables o si el tope legal es 0. Nunca supera el tope legal.',
   })
   sugerido_centavos!: number | null;
 
