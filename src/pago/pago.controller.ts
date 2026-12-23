@@ -15,8 +15,8 @@ import {
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
+import { interceptorArchivo } from '../common/interceptor-archivo';
 import { interceptorContenidoArchivo } from '../common/validar-contenido-archivo';
-import { FileInterceptor } from '@nestjs/platform-express';
 import { Throttle } from '@nestjs/throttler';
 import {
   ApiBadRequestResponse,
@@ -203,7 +203,7 @@ export class PagoController {
   @UseGuards(InquilinoGuard)
   @Throttle({ default: { limit: 10, ttl: 60000 } })
   @UseInterceptors(
-    FileInterceptor('comprobante', {
+    interceptorArchivo('comprobante', {
       storage: memoryStorage(),
       fileFilter: (_req, file, callback) => {
         if (!TIPOS_ARCHIVO_LECTURA_COMPROBANTE.includes(file.mimetype)) {
@@ -315,7 +315,7 @@ export class PagoController {
   @Post()
   @UseGuards(InquilinoGuard)
   @UseInterceptors(
-    FileInterceptor('comprobante', {
+    interceptorArchivo('comprobante', {
       storage: memoryStorage(),
       fileFilter: (_req, file, callback) => {
         if (!TIPOS_ARCHIVO_COMPROBANTE.includes(file.mimetype)) {

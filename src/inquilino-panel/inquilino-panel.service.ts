@@ -77,7 +77,14 @@ const SELECT_CONTRATO_PORTAL = {
 const SELECT_DETALLE_CONTRATO = {
   ...SELECT_CONTRATO_PORTAL,
   arrendador: { select: { nombre: true, telefono: true, llave_breb: true } },
-  unidad: { select: { inmueble_id: true, foto_principal_url: true } },
+  unidad: {
+    select: {
+      nombre: true,
+      tipo: true,
+      inmueble_id: true,
+      foto_principal_url: true,
+    },
+  },
 } as const satisfies Prisma.ContratoSelect;
 
 const SELECT_CONTRATO_LISTA = {
@@ -289,9 +296,11 @@ export class InquilinoPanelService {
 
     return {
       contratoId: contrato.id,
-      // Solo el id (B-66) y la foto firmada (IA2-BV5, G-2): ningún otro dato de la unidad se agrega aquí.
+      // Solo el id (B-66), la foto firmada (IA2-BV5, G-2), el nombre y el tipo (PS-B2): nada más de la unidad.
       unidad: {
         id: contrato.unidad_id,
+        nombre: contrato.unidad.nombre,
+        tipo: contrato.unidad.tipo,
         foto_principal_url: await firmarFotoOpcional(
           this.almacenamiento,
           contrato.unidad.foto_principal_url,

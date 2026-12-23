@@ -185,9 +185,11 @@ describe('Mantenimiento para la app (B0.6-A4, e2e)', () => {
         `/inquilino/contratos/${contratoId}`,
       ).expect(HttpStatus.OK);
       const cuerpo = respuesta.body as Record<string, unknown>;
-      // IA2-BV5 G-2 agregó la foto (null: esta unidad no tiene) y ningún otro dato de la unidad.
+      // IA2-BV5 G-2 agregó la foto (null: esta unidad no tiene) y PS-B2 el nombre y el tipo; nada más de la unidad.
       expect(cuerpo.unidad).toEqual({
         id: unidadId,
+        nombre: expect.any(String) as string,
+        tipo: expect.any(String) as string,
         foto_principal_url: null,
       });
       for (const campo of [

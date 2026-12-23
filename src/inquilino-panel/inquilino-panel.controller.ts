@@ -87,7 +87,7 @@ export class InquilinoPanelController {
   @ApiOkResponse({
     type: ContratoInquilinoRespuestaDto,
     description:
-      'Detalle del contrato con sus documentos, `arrendador` y `unidad: { id }` (el id de la unidad, para crear solicitudes de mantenimiento).',
+      'Detalle del contrato con sus documentos, `arrendador` y `unidad: { id, nombre, tipo, foto_principal_url }` (el id sirve para crear solicitudes de mantenimiento).',
   })
   @ApiNotFoundResponse({
     description:

@@ -6,6 +6,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { AsistenteService, MENSAJE_NO_COMPLETADO } from './asistente.service';
+import { AVISO_EMERGENCIA } from './borradores/preparar-arreglo';
 import { TEXTO_CIFRAS_NO_VERIFICADAS } from './filtrar-respuesta';
 import { DEFINICIONES_HERRAMIENTAS } from './herramientas/herramientas.registro';
 import type {
@@ -84,6 +85,7 @@ describe('AsistenteService', () => {
         calculado_en: expect.any(String) as string,
         tarjetas: [],
         fuentes_legales: [],
+        emergencia: false,
         borrador: null,
       });
       expect(ia.generarJson).toHaveBeenCalledTimes(1);
@@ -152,6 +154,7 @@ describe('AsistenteService', () => {
         calculado_en: expect.any(String) as string,
         tarjetas: [],
         fuentes_legales: [],
+        emergencia: false,
         borrador: null,
       });
       expect(herramientas.ejecutar).toHaveBeenCalledTimes(1);
@@ -666,6 +669,86 @@ describe('AsistenteService', () => {
       expect(r.respuesta).toContain('[enlace omitido]');
       expect(r.respuesta).not.toContain('https://');
       expect(r.respuesta.length).toBeLessThanOrEqual(1500);
+    });
+  });
+
+  describe('emergencia (PS-B2)', () => {
+    const GAS = { mensaje: 'Huele a gas en la cocina' };
+    const veces = (texto: string) => texto.split(AVISO_EMERGENCIA).length - 1;
+
+    it.each([
+      ['no lo menciona', 'Abre las ventanas.', '\nAbre las ventanas.'],
+      ['ya empieza con el aviso', `${AVISO_EMERGENCIA} Sal ya.`, '\nSal ya.'],
+      ['lo trae al final', `Sal ya. ${AVISO_EMERGENCIA}`, '\nSal ya.'],
+      ['solo trae el aviso', AVISO_EMERGENCIA, ''],
+    ])('INQUILINO, el modelo %s: aviso primero y una vez', async (_n, t, r) => {
+      const { servicio, ia } = crear();
+      ia.generarJson.mockResolvedValueOnce(responde(t));
+      expect(await servicio.responder(GAS, INQ)).toMatchObject({
+        emergencia: true,
+        respuesta: `${AVISO_EMERGENCIA}${r}`,
+      });
+    });
+
+    it('una respuesta larga se recorta sin tocar el aviso', async () => {
+      const { servicio, ia } = crear();
+      ia.generarJson.mockResolvedValueOnce(responde('x'.repeat(1500)));
+      const { respuesta } = await servicio.responder(GAS, INQ);
+      expect(respuesta.startsWith(`${AVISO_EMERGENCIA}\nxxx`)).toBe(true);
+      expect(respuesta).toHaveLength(1500);
+    });
+
+    it('en las respuestas fijas: cifras sin confirmar y consulta sin completar', async () => {
+      const cifras = crear();
+      cifras.ia.generarJson.mockResolvedValue(responde('Son $9.999.999.'));
+      expect((await cifras.servicio.responder(GAS, INQ)).respuesta).toBe(
+        `${AVISO_EMERGENCIA}\n${TEXTO_CIFRAS_NO_VERIFICADAS}`,
+      );
+      const terca = crear();
+      terca.ia.generarJson.mockResolvedValue(usa('resumen_panel'));
+      expect((await terca.servicio.responder(GAS, INQ)).respuesta).toBe(
+        `${AVISO_EMERGENCIA}\n${MENSAJE_NO_COMPLETADO}`,
+      );
+    });
+
+    it('con cualquier herramienta, también un borrador que ya trae el aviso', async () => {
+      const lectura = crear();
+      lectura.ia.generarJson
+        .mockResolvedValueOnce(usa('mis_contratos'))
+        .mockResolvedValueOnce(responde('Listo.'));
+      lectura.herramientas.ejecutar.mockResolvedValue({ ok: true, datos: {} });
+      expect((await lectura.servicio.responder(GAS, INQ)).respuesta).toBe(
+        `${AVISO_EMERGENCIA}\nListo.`,
+      );
+      const borrador = crear();
+      borrador.ia.generarJson.mockResolvedValueOnce(usa('preparar_arreglo'));
+      const texto_final = `${AVISO_EMERGENCIA}\nPreparé la solicitud.\nNo envié nada.`;
+      borrador.herramientas.ejecutar.mockResolvedValue({
+        ok: true,
+        texto_final,
+      });
+      const r = await borrador.servicio.responder(GAS, INQ);
+      expect(r.respuesta).toBe(texto_final);
+      expect(veces(r.respuesta)).toBe(1);
+    });
+
+    it('falso para el ARRENDADOR, sin peligro o si solo está en el historial', async () => {
+      const { servicio, ia } = crear();
+      ia.generarJson.mockResolvedValue(responde('Hola.'));
+      const sinAviso = { emergencia: false, respuesta: 'Hola.' };
+      expect(await servicio.responder(GAS, ARR)).toMatchObject(sinAviso);
+      expect(
+        await servicio.responder({ mensaje: 'El recibo del gas' }, INQ),
+      ).toMatchObject(sinAviso);
+      expect(
+        await servicio.responder(
+          {
+            mensaje: 'gracias',
+            historial: [{ autor: 'USUARIO', texto: GAS.mensaje }],
+          },
+          INQ,
+        ),
+      ).toMatchObject(sinAviso);
     });
   });
 

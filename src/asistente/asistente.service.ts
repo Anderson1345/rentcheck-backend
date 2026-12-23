@@ -6,9 +6,11 @@ import {
   ocultarContacto,
   ocultarDatosDelMensaje,
 } from './borradores/conversacion';
+import { AVISO_EMERGENCIA, esEmergencia } from './borradores/preparar-arreglo';
 import { describirHoy, type Reloj, RELOJ_ASISTENTE } from './fecha-de-hoy';
 import {
   filtrarRespuesta,
+  recortar,
   TEXTO_CIFRAS_NO_VERIFICADAS,
 } from './filtrar-respuesta';
 import { conEtiquetasDistintas } from './herramientas/acciones';
@@ -67,6 +69,17 @@ export interface RespuestaAsistente {
   fuentes_legales: FuenteLegal[];
   /** Una propuesta sin guardar: la persona la confirma en la app. */
   borrador: Borrador | null;
+  /** El inquilino describe un peligro en este mensaje: `respuesta` empieza con el aviso de emergencia. */
+  emergencia: boolean;
+}
+
+/** El aviso va primero y una sola vez, diga lo que diga el resto; si hay que recortar, se recorta el resto. */
+function conAvisoDeEmergencia(respuesta: string): string {
+  const resto = respuesta
+    .split(AVISO_EMERGENCIA)
+    .map((parte) => parte.trim())
+    .filter(Boolean);
+  return recortar([AVISO_EMERGENCIA, ...resto].join('\n'));
 }
 
 /** Lo que devolvió la base legal en este mensaje: primero la última consulta (la que se afinó), sin repetir. */
@@ -142,6 +155,8 @@ export class AsistenteService {
       rol === 'ARRENDADOR'
         ? { rol, arrendadorId: usuario.arrendadorId }
         : { rol, inquilinoId: usuario.inquilinoId };
+    // Lo decide el servidor con el mensaje actual, tal como llegó; nunca el modelo ni el historial.
+    const emergencia = rol === 'INQUILINO' && esEmergencia(cuerpo.mensaje);
     const usuarioId =
       (rol === 'ARRENDADOR' ? usuario.arrendadorId : usuario.inquilinoId) ?? '';
 
@@ -178,7 +193,7 @@ export class AsistenteService {
       tarjetas: TarjetaAsistente[] = [],
       borrador: Borrador | null = null,
     ): RespuestaAsistente => ({
-      respuesta,
+      respuesta: emergencia ? conAvisoDeEmergencia(respuesta) : respuesta,
       acciones: conEtiquetasDistintas(acciones.slice(0, MAXIMO_ACCIONES)).map(
         ({ tipo, etiqueta, destino }) => ({ tipo, etiqueta, destino }),
       ),
@@ -187,6 +202,7 @@ export class AsistenteService {
       tarjetas,
       fuentes_legales: leerFuentesLegales(resultados),
       borrador,
+      emergencia,
     });
     const acumular = (nuevas: readonly AccionConVariantes[] | undefined) => {
       for (const accion of nuevas ?? []) {

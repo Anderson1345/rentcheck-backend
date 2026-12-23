@@ -1,13 +1,10 @@
 import {
-  BadRequestException,
   Body,
   Controller,
   createParamDecorator,
   ExecutionContext,
   HttpCode,
   HttpStatus,
-  Injectable,
-  PipeTransform,
   Post,
   UseGuards,
 } from '@nestjs/common';
@@ -23,9 +20,8 @@ import {
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
-import { plainToInstance } from 'class-transformer';
-import { validate, type ValidationError } from 'class-validator';
 import { JwtAuthGuard } from '../auth/auth.module';
+import { CuerpoEstrictoPipe } from '../common/pipes/cuerpo-estricto.pipe';
 import { AsistenteService, type CuerpoMensaje } from './asistente.service';
 import {
   MensajeAsistenteDto,
@@ -47,43 +43,6 @@ const IdsDelTokenActual = createParamDecorator(
     };
   },
 );
-
-function aplanar(errores: ValidationError[]): string[] {
-  return errores.flatMap((e) => [
-    ...Object.values(e.constraints ?? {}),
-    ...(e.children?.length ? aplanar(e.children) : []),
-  ]);
-}
-
-/**
- * Valida el cuerpo con `whitelist` Y `forbidNonWhitelisted`: un campo de más es 400 (el ValidationPipe global
- * solo recorta sin avisar). El parámetro del controlador se declara con un tipo que no es clase para que el
- * pipe global no lo procese antes.
- */
-@Injectable()
-export class CuerpoEstrictoPipe implements PipeTransform<
-  unknown,
-  Promise<CuerpoMensaje>
-> {
-  async transform(valor: unknown): Promise<CuerpoMensaje> {
-    const invalido = (detalles: string[]) =>
-      new BadRequestException({
-        codigo: 'VALIDACION',
-        mensaje: 'Los datos enviados no son válidos.',
-        detalles,
-      });
-    if (typeof valor !== 'object' || valor === null || Array.isArray(valor)) {
-      throw invalido(['El cuerpo debe ser un objeto JSON.']);
-    }
-    const dto = plainToInstance(MensajeAsistenteDto, valor);
-    const errores = await validate(dto, {
-      whitelist: true,
-      forbidNonWhitelisted: true,
-    });
-    if (errores.length > 0) throw invalido(aplanar(errores));
-    return dto;
-  }
-}
 
 @ApiTags('Asistente')
 @Controller('asistente')
@@ -123,7 +82,7 @@ export class AsistenteController {
       'IA_NO_DISPONIBLE: la IA está apagada (IA_PROVEEDOR sin definir) o el proveedor falló.',
   })
   mensaje(
-    @Body(CuerpoEstrictoPipe) cuerpo: CuerpoMensaje,
+    @Body(new CuerpoEstrictoPipe(MensajeAsistenteDto)) cuerpo: CuerpoMensaje,
     @IdsDelTokenActual() ids: IdsDelToken,
   ): Promise<RespuestaAsistenteDto> {
     return this.asistente.responder(cuerpo, ids);

@@ -21,6 +21,7 @@ import { AlmacenamientoModule } from './almacenamiento/almacenamiento.module';
 import { IaModule } from './ia/ia.module';
 import { AsistenteModule } from './asistente/asistente.module';
 import { TopeCanonModule } from './tope-canon/tope-canon.module';
+import { PrecioSugeridoModule } from './precio-sugerido/precio-sugerido.module';
 
 @Module({
   imports: [
@@ -43,6 +44,7 @@ import { TopeCanonModule } from './tope-canon/tope-canon.module';
     IaModule,
     AsistenteModule,
     TopeCanonModule,
+    PrecioSugeridoModule,
   ],
   controllers: [AppController],
   providers: [
