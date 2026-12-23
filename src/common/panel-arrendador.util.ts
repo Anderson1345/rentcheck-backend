@@ -403,6 +403,7 @@ function ordenarPorFecha<T extends { id: string; fecha: Date }>(
 export function construirPanel(
   entradas: EntradasPanel,
   hoy: Date,
+  maximoMorosos = MAXIMO_MOROSOS,
 ): PanelArrendador {
   const mes = claveMes(hoy);
   const { contratos } = entradas;
@@ -689,7 +690,7 @@ export function construirPanel(
       unidades_detalle: unidadesDetalle,
     },
     mora,
-    morosos: morosos.slice(0, MAXIMO_MOROSOS),
+    morosos: morosos.slice(0, maximoMorosos),
     tendencia,
     anio,
     por_inmueble: porInmueble,

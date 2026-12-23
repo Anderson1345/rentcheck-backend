@@ -1,4 +1,7 @@
-import { EstadoSolicitudMantenimiento } from '@prisma/client';
+import {
+  EstadoSolicitudMantenimiento,
+  UrgenciaMantenimiento,
+} from '@prisma/client';
 import { hoyEnBogota } from '../../common/hoy-bogota.util';
 import { DefinicionHerramienta } from './herramientas.tipos';
 import { reemplazarUrls } from '../filtrar-respuesta';
@@ -106,6 +109,70 @@ export const DEFINICIONES_HERRAMIENTAS: readonly DefinicionHerramienta[] = [
       additionalProperties: false,
     },
     roles: ['ARRENDADOR'],
+  },
+  {
+    nombre: 'preparar_contrato',
+    descripcion:
+      'Prepara el borrador de un contrato nuevo para que la persona lo revise en la app.',
+    parametros: {
+      type: 'object',
+      properties: {
+        unidad: { type: 'string', description: 'Como la llamó.' },
+        inquilino: { type: 'string', description: 'Nombre.' },
+        canon_pesos: { type: 'string', description: 'Solo dígitos.' },
+        fecha_inicio: { type: 'string', description: 'AAAA-MM-DD.' },
+        fecha_fin: { type: 'string', description: 'AAAA-MM-DD.' },
+        duracion_meses: { type: 'string', description: 'Un año es 12.' },
+        dia_pago: { type: 'string', description: 'Día del mes.' },
+        forma_pago: { type: 'string', description: 'Como la dijo.' },
+      },
+      required: [],
+      additionalProperties: false,
+    },
+    roles: ['ARRENDADOR'],
+    borrador: true,
+  },
+  {
+    nombre: 'preparar_cobros',
+    descripcion:
+      'Prepara el borrador del cobro a quien está en mora para que la persona lo revise y lo envíe en la app.',
+    parametros: {
+      type: 'object',
+      properties: {
+        persona: {
+          type: 'string',
+          description: 'A quién; omítelo si es a todos.',
+        },
+      },
+      required: [],
+      additionalProperties: false,
+    },
+    roles: ['ARRENDADOR'],
+    borrador: true,
+  },
+  {
+    nombre: 'preparar_arreglo',
+    descripcion:
+      'Prepara el borrador de una solicitud de arreglo para que la persona la revise en la app.',
+    parametros: {
+      type: 'object',
+      properties: {
+        descripcion: {
+          type: 'string',
+          description: 'El daño, con las palabras de la persona.',
+        },
+        urgencia: {
+          type: 'string',
+          description: 'Qué tan urgente es.',
+          enum: Object.values(UrgenciaMantenimiento),
+        },
+        contrato_id: contratoId.properties.contrato_id,
+      },
+      required: [],
+      additionalProperties: false,
+    },
+    roles: ['INQUILINO'],
+    borrador: true,
   },
   {
     nombre: 'mis_contratos',

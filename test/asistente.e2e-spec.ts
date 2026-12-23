@@ -170,8 +170,12 @@ describe('Asistente de chat (e2e, ASIS-B1)', () => {
     const cuerpo = r.body as RespuestaAsistente;
     expect(Object.keys(cuerpo).sort()).toEqual([
       'acciones',
+      'borrador',
+      'calculado_en',
+      'fuentes_legales',
       'herramientas_usadas',
       'respuesta',
+      'tarjetas',
     ]);
     expect(cuerpo.herramientas_usadas).toContain('resumen_panel');
     expect(

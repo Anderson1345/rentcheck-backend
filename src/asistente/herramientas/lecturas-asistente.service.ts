@@ -6,6 +6,10 @@ import {
 } from '@prisma/client';
 import { contratoVinculadoDelInquilino } from '../../common/contrato-vinculado-inquilino';
 import { SELECT_PARA_CUENTA } from '../../common/deuda-contrato.util';
+import {
+  ESTADOS_QUE_OCUPAN,
+  SELECT_PARA_TRASLAPE,
+} from '../../contrato/reglas-contrato';
 import { PrismaService } from '../../prisma/prisma.service';
 
 /** De quién y de qué es un contrato, para la etiqueta de un botón. */
@@ -164,6 +168,47 @@ export class LecturasAsistenteService {
       urgentes: contar(filasAbiertas.filter((f) => f.urgencia === 'ALTO')),
       solicitudes: [...abiertas, ...resueltas].slice(0, MAXIMO_SOLICITUDES),
     };
+  }
+
+  /** Sus unidades con lo justo para un borrador de contrato y los contratos que las ocupan. */
+  unidadesParaContrato(arrendadorId: string) {
+    return this.prisma.unidad.findMany({
+      where: { inmueble: { arrendador_id: arrendadorId } },
+      select: {
+        id: true,
+        nombre: true,
+        tipo: true,
+        uso_permitido: true,
+        inmueble: { select: { id: true, direccion: true } },
+        contratos: {
+          where: { estado: { in: ESTADOS_QUE_OCUPAN } },
+          select: SELECT_PARA_TRASLAPE,
+        },
+      },
+      orderBy: [{ inmueble: { direccion: 'asc' } }, { nombre: 'asc' }],
+    });
+  }
+
+  /** Donde puede pedir un arreglo: contratos suyos, vinculados y ACTIVOS (la misma regla de crear la solicitud). */
+  contratosActivosDelInquilino(inquilinoId: string) {
+    return this.prisma.contrato.findMany({
+      where: {
+        inquilino_id: inquilinoId,
+        vinculado_en: { not: null },
+        estado: EstadoContrato.ACTIVO,
+      },
+      select: {
+        id: true,
+        unidad: {
+          select: {
+            id: true,
+            nombre: true,
+            inmueble: { select: { direccion: true } },
+          },
+        },
+      },
+      orderBy: { creado_en: 'desc' },
+    });
   }
 
   inmueblesDelArrendador(arrendadorId: string) {

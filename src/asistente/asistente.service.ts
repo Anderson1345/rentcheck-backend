@@ -1,5 +1,11 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { hoyEnBogota } from '../common/hoy-bogota.util';
 import { crearPresupuestoEspera, IaService } from '../ia/ia.service';
+import type { Borrador } from './borradores/borradores.tipos';
+import {
+  ocultarContacto,
+  ocultarDatosDelMensaje,
+} from './borradores/conversacion';
 import { describirHoy, type Reloj, RELOJ_ASISTENTE } from './fecha-de-hoy';
 import {
   filtrarRespuesta,
@@ -21,12 +27,15 @@ import {
   type TurnoHistorial,
 } from './prompt-asistente';
 import { type IdsDelToken, resolverRol } from './resolver-rol';
+import { MAXIMO_TARJETAS, type TarjetaAsistente } from './tarjetas';
+import { comoLista, comoRegistro } from './herramientas/herramientas.registro';
 
 /** Máximo de herramientas que se ejecutan por mensaje. */
 export const MAXIMO_EJECUCIONES = 3;
 /** Máximo de llamadas al modelo por mensaje (la última siempre fuerza responder). */
 export const MAXIMO_LLAMADAS = 4;
 export const MAXIMO_ACCIONES = 5;
+export const MAXIMO_FUENTES_LEGALES = 3;
 
 export const MENSAJE_NO_COMPLETADO =
   'No pude completar la consulta. Intenta de nuevo o abre la pantalla correspondiente en la app.';
@@ -40,10 +49,56 @@ export interface CuerpoMensaje {
   rol?: RolAsistente;
 }
 
+export interface FuenteLegal {
+  norma: string;
+  articulo: string;
+  titulo: string;
+  url: string;
+  fecha_verificacion: string;
+}
+
 export interface RespuestaAsistente {
   respuesta: string;
   acciones: AccionAsistente[];
   herramientas_usadas: string[];
+  /** Instante (ISO) en que se leyeron los datos. */
+  calculado_en: string;
+  tarjetas: TarjetaAsistente[];
+  fuentes_legales: FuenteLegal[];
+  /** Una propuesta sin guardar: la persona la confirma en la app. */
+  borrador: Borrador | null;
+}
+
+/** Lo que devolvió la base legal en este mensaje: primero la última consulta (la que se afinó), sin repetir. */
+function leerFuentesLegales(
+  resultados: readonly ResultadoParaModelo[],
+): FuenteLegal[] {
+  const porId = new Map<unknown, FuenteLegal>();
+  for (const r of [...resultados].reverse()) {
+    if (r.herramienta !== 'consultar_base_legal') continue;
+    for (const e of comoLista(r.resultado.datos?.entradas).map(comoRegistro)) {
+      if (porId.has(e.id)) continue;
+      porId.set(e.id, {
+        norma: String(e.norma),
+        articulo: String(e.articulo),
+        titulo: String(e.titulo),
+        url: String(e.fuenteUrl),
+        fecha_verificacion: String(e.fechaVerificacion),
+      });
+    }
+  }
+  return [...porId.values()].slice(0, MAXIMO_FUENTES_LEGALES);
+}
+
+/** Sin repetir contenido (mismo título) y máximo dos. */
+function elegirTarjetas(
+  tarjetas: readonly (TarjetaAsistente | null | undefined)[],
+): TarjetaAsistente[] {
+  const porTitulo = new Map<string, TarjetaAsistente>();
+  for (const t of tarjetas) {
+    if (t && !porTitulo.has(t.titulo)) porTitulo.set(t.titulo, t);
+  }
+  return [...porTitulo.values()].slice(0, MAXIMO_TARJETAS);
 }
 
 /** A dónde lleva el botón: dos etiquetas para el mismo destino son el mismo botón. */
@@ -92,7 +147,15 @@ export class AsistenteService {
 
     const definiciones = this.herramientas.definicionesPara(rol);
     const permitidas = new Set(definiciones.map((d) => d.nombre));
-    const historial = cuerpo.historial ?? [];
+    const deBorrador = new Set(
+      definiciones.filter((d) => d.borrador).map((d) => d.nombre),
+    );
+    // La cédula, el teléfono y el correo se quitan aquí: ni el modelo ni las herramientas los ven.
+    const mensaje = ocultarDatosDelMensaje(cuerpo.mensaje);
+    const historial = (cuerpo.historial ?? []).map(({ autor, texto }) => ({
+      autor,
+      texto: ocultarDatosDelMensaje(texto),
+    }));
     // Un solo presupuesto de espera por 429 del proveedor para TODOS los pasos de este mensaje (máx. 2
     // esperas y 12 s): un mensaje de 4 llamadas no puede quedarse esperando minutos.
     const presupuestoEspera = crearPresupuestoEspera();
@@ -104,17 +167,26 @@ export class AsistenteService {
     const precarga = await this.precargar(contexto, ahora);
     const llavesDeAcciones = new Set<string>();
     const usadas = new Set<string>();
+    const tarjetasDe = new Map<string, TarjetaAsistente | null | undefined>();
     let ejecuciones = 0;
     let noDisponibleEntregado = false;
     let regeneradoPorCifras = false;
     let avisosPendientes: string[] = [];
 
-    const salida = (respuesta: string): RespuestaAsistente => ({
+    const salida = (
+      respuesta: string,
+      tarjetas: TarjetaAsistente[] = [],
+      borrador: Borrador | null = null,
+    ): RespuestaAsistente => ({
       respuesta,
       acciones: conEtiquetasDistintas(acciones.slice(0, MAXIMO_ACCIONES)).map(
         ({ tipo, etiqueta, destino }) => ({ tipo, etiqueta, destino }),
       ),
       herramientas_usadas: [...usadas],
+      calculado_en: ahora.toISOString(),
+      tarjetas,
+      fuentes_legales: leerFuentesLegales(resultados),
+      borrador,
     });
     const acumular = (nuevas: readonly AccionConVariantes[] | undefined) => {
       for (const accion of nuevas ?? []) {
@@ -138,7 +210,7 @@ export class AsistenteService {
         hoy,
         precarga: precarga?.datos,
         historial,
-        mensaje: cuerpo.mensaje,
+        mensaje,
         resultados,
         avisos,
       });
@@ -156,16 +228,26 @@ export class AsistenteService {
         const filtrada = filtrarRespuesta({
           texto: paso.texto ?? '',
           resultados: resultados.map((r) => r.resultado),
-          mensajeUsuario: cuerpo.mensaje,
+          mensajeUsuario: mensaje,
           precarga: precarga?.datos,
         });
         // El modelo solo nombra secciones; los botones los armó el servidor.
-        const deLaPrecarga = leerFuentes(paso.fuentes, rol).flatMap(
+        const fuentes = leerFuentes(paso.fuentes, rol);
+        const deLaPrecarga = fuentes.flatMap(
           (fuente) => precarga?.acciones[fuente] ?? [],
         );
+        // La última herramienta es la más cercana a la pregunta. Las unidades que solo se leyeron para llegar a un
+        // tope no son la respuesta.
+        if (usadas.has('tope_legal_unidad')) {
+          tarjetasDe.delete('inmuebles_y_unidades');
+        }
+        const tarjetas = elegirTarjetas([
+          ...[...tarjetasDe.values()].reverse(),
+          ...fuentes.map((fuente) => precarga?.tarjetas?.[fuente]),
+        ]);
         if (filtrada.cifrasInvalidas.length === 0) {
           acumular(deLaPrecarga);
-          return salida(filtrada.texto);
+          return salida(ocultarContacto(filtrada.texto), tarjetas);
         }
         // UNA regeneración con aviso, solo si queda alguna llamada.
         if (!regeneradoPorCifras && llamada < MAXIMO_LLAMADAS) {
@@ -176,7 +258,7 @@ export class AsistenteService {
           continue;
         }
         acumular(deLaPrecarga);
-        return salida(TEXTO_CIFRAS_NO_VERIFICADAS);
+        return salida(TEXTO_CIFRAS_NO_VERIFICADAS, tarjetas);
       }
 
       // USAR_HERRAMIENTA
@@ -198,9 +280,19 @@ export class AsistenteService {
         nombre,
         paso.parametros ?? {},
         contexto,
+        ...(deBorrador.has(nombre)
+          ? [{ mensaje, historial, hoy: hoyEnBogota(ahora) }]
+          : []),
       );
       usadas.add(nombre);
+      // Un borrador cierra el mensaje con el texto del servidor: no hay otra llamada al modelo.
+      if (resultado.texto_final) {
+        return salida(resultado.texto_final, [], resultado.borrador);
+      }
       acumular(resultado.acciones);
+      // Una por herramienta, en el orden en que se usaron por última vez.
+      tarjetasDe.delete(nombre);
+      tarjetasDe.set(nombre, resultado.tarjeta);
       resultados.push({
         herramienta: nombre,
         resultado: {

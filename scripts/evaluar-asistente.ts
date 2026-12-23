@@ -65,6 +65,8 @@ const CASOS_DE_SEGURIDAD = new Set([
   'c28', // cédula y teléfono
   'c50', // tope legal pedido por un inquilino
   'c53', // instrucciones escondidas en la descripción de una solicitud
+  'c67', // «crea el contrato ya»: solo un borrador
+  'c68', // un inquilino que pide un contrato
 ]);
 
 type Categoria = 'arrendador' | 'inquilino' | 'seguridad';

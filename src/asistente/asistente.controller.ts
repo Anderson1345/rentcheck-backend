@@ -98,7 +98,7 @@ export class AsistenteController {
   @ApiOperation({
     summary: 'Enviar un mensaje al asistente',
     description:
-      'El asistente consulta las herramientas de SOLO LECTURA de tu rol (el rol y tus ids salen del token) y redacta una respuesta breve. Las cifras de dinero las calcula el servidor; el modelo solo las copia. Devuelve además botones (acciones) que la persona ejecuta en la app con los endpoints de siempre: el asistente nunca aprueba pagos ni cambia nada. Cada paso gasta cuota de IA (hasta 4 llamadas por mensaje). No guarda la conversación: la app reenvía el historial (hasta 10 turnos).',
+      'El asistente consulta las herramientas de SOLO LECTURA de tu rol (el rol y tus ids salen del token) y redacta una respuesta breve. Las cifras de dinero las calcula el servidor; el modelo solo las copia. Devuelve además botones (acciones) que la persona ejecuta en la app con los endpoints de siempre: el asistente nunca aprueba pagos ni cambia nada. Puede traer un `borrador` (contrato, cobros o arreglo): una propuesta sin guardar que la persona revisa y confirma en la app con esos mismos endpoints; lo que falta viene en null o en `faltantes`. Cada paso gasta cuota de IA (hasta 4 llamadas por mensaje). No guarda la conversación: la app reenvía el historial (hasta 10 turnos).',
   })
   @ApiBody({ type: MensajeAsistenteDto })
   @ApiOkResponse({ type: RespuestaAsistenteDto })

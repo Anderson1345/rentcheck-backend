@@ -1,3 +1,6 @@
+import type { Borrador } from '../borradores/borradores.tipos';
+import type { TarjetaAsistente } from '../tarjetas';
+
 export type RolAsistente = 'ARRENDADOR' | 'INQUILINO';
 
 export interface ContextoHerramienta {
@@ -27,6 +30,8 @@ export interface DefinicionHerramienta {
     additionalProperties: false;
   };
   roles: RolAsistente[];
+  /** Prepara un borrador: lee la conversación y sus parámetros se leen con tolerancia (lo dudoso queda por llenar). */
+  borrador?: true;
 }
 
 export interface AccionAsistente {
@@ -58,6 +63,11 @@ export interface ResultadoHerramienta {
   ok: boolean;
   datos?: Record<string, unknown>;
   acciones?: AccionConVariantes[];
+  /** La arma el servidor; el modelo no la ve. */
+  tarjeta?: TarjetaAsistente | null;
+  borrador?: Borrador;
+  /** Texto del servidor que cierra el mensaje: no se vuelve a llamar al modelo. */
+  texto_final?: string;
   error?:
     | 'NO_ENCONTRADO'
     | 'PARAMETROS_INVALIDOS'

@@ -6,7 +6,13 @@ import {
   TipoUnidad,
   UsoPermitido,
 } from '@prisma/client';
-import { buscarTraslape } from '../common/traslape.util';
+import { validateSync } from 'class-validator';
+import {
+  buscarTraslape,
+  type ContratoExistenteParaTraslape,
+  type RangoContrato,
+} from '../common/traslape.util';
+import { CrearContratoDto } from './dto/crear-contrato.dto';
 import {
   plantillaEsperadaParaUnidad,
   plantillaValidaParaUnidad,
@@ -133,6 +139,51 @@ export async function bloquearContrato(
   await tx.$queryRaw`SELECT id FROM "Contrato" WHERE id = ${contratoId}::uuid FOR UPDATE`;
 }
 
+/** Los contratos que ocupan las fechas de una unidad. */
+export const ESTADOS_QUE_OCUPAN: EstadoContrato[] = [
+  EstadoContrato.ACTIVO,
+  EstadoContrato.PROGRAMADO,
+];
+
+/** Lo que hay que leer de cada uno para saber si choca (`choqueEnUnidad`). */
+export const SELECT_PARA_TRASLAPE = {
+  estado: true,
+  fecha_inicio: true,
+  fecha_fin: true,
+  terminacion_fecha_efectiva: true,
+  terminacionAnticipadaConfirmadaEn: true,
+} as const satisfies Prisma.ContratoSelect;
+
+export type ContratoQueOcupa = Prisma.ContratoGetPayload<{
+  select: typeof SELECT_PARA_TRASLAPE;
+}>;
+
+/** Parte pura del traslape: el contrato ya leído con el que choca el rango, o null. */
+export function choqueEnUnidad(
+  rango: RangoContrato,
+  existentes: readonly ContratoQueOcupa[],
+): (ContratoExistenteParaTraslape & { estado: EstadoContrato }) | null {
+  return buscarTraslape(
+    rango,
+    existentes.map((existente) => ({
+      estado: existente.estado,
+      inicio: existente.fecha_inicio,
+      fin: existente.fecha_fin,
+      terminacion_fecha_efectiva: existente.terminacion_fecha_efectiva,
+      confirmada: existente.terminacionAnticipadaConfirmadaEn !== null,
+    })),
+  );
+}
+
+/** Campos de un contrato a medio llenar que no cumplen el DTO de `crear()`. Lo que falta no se mira. */
+export function camposInvalidosDeContrato(
+  datos: Partial<CrearContratoDto>,
+): string[] {
+  return validateSync(Object.assign(new CrearContratoDto(), datos), {
+    skipMissingProperties: true,
+  }).map((error) => error.property);
+}
+
 /**
  * Valida que el rango no se traslape con los contratos ACTIVO y PROGRAMADO de
  * la unidad (`buscarTraslape`). Debe llamarse con la unidad ya bloqueada.
@@ -153,28 +204,16 @@ export async function verificarTraslapeEnUnidad(
   const existentes = await tx.contrato.findMany({
     where: {
       unidad_id: datos.unidadId,
-      estado: { in: [EstadoContrato.ACTIVO, EstadoContrato.PROGRAMADO] },
+      estado: { in: ESTADOS_QUE_OCUPAN },
       ...(datos.excluirContratoId
         ? { id: { not: datos.excluirContratoId } }
         : {}),
     },
-    select: {
-      estado: true,
-      fecha_inicio: true,
-      fecha_fin: true,
-      terminacion_fecha_efectiva: true,
-      terminacionAnticipadaConfirmadaEn: true,
-    },
+    select: SELECT_PARA_TRASLAPE,
   });
-  const choque = buscarTraslape(
+  const choque = choqueEnUnidad(
     { inicio: datos.inicio, fin: datos.fin },
-    existentes.map((existente) => ({
-      estado: existente.estado,
-      inicio: existente.fecha_inicio,
-      fin: existente.fecha_fin,
-      terminacion_fecha_efectiva: existente.terminacion_fecha_efectiva,
-      confirmada: existente.terminacionAnticipadaConfirmadaEn !== null,
-    })),
+    existentes,
   );
   if (!choque) {
     return;

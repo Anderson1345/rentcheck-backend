@@ -1,4 +1,8 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import type { Conversacion } from '../borradores/conversacion';
+import { prepararArreglo } from '../borradores/preparar-arreglo';
+import { prepararCobros } from '../borradores/preparar-cobros';
+import { prepararContrato } from '../borradores/preparar-contrato';
 import { PanelArrendadorService } from '../../arrendador/panel-arrendador.service';
 import { buscarBaseLegal } from '../../base-legal/buscar-base-legal';
 import { ContratoService } from '../../contrato/contrato.service';
@@ -28,6 +32,14 @@ import {
   LecturasAsistenteService,
   ReferenciaContrato,
 } from './lecturas-asistente.service';
+import {
+  tarjetaDeEstadoDeCuenta,
+  tarjetaDeIngresos,
+  tarjetaDeMora,
+  tarjetaDeSolicitudes,
+  tarjetaDeTope,
+  tarjetaDeUnidades,
+} from '../tarjetas';
 import {
   ContextoHerramienta,
   DefinicionHerramienta,
@@ -149,6 +161,7 @@ export class HerramientasAsistenteService {
     nombre: string,
     parametros: unknown,
     contexto: ContextoHerramienta,
+    conversacion?: Conversacion,
   ): Promise<ResultadoHerramienta> {
     const definicion = DEFINICIONES_HERRAMIENTAS.find(
       (d) => d.nombre === nombre,
@@ -166,6 +179,16 @@ export class HerramientasAsistenteService {
       (necesitaInquilino && !contexto.inquilinoId)
     )
       return errorNoDisponible();
+    if (definicion.borrador) {
+      return conversacion
+        ? this.preparar(
+            nombre,
+            comoRegistro(parametros),
+            contexto,
+            conversacion,
+          )
+        : errorInvalido();
+    }
     const validacion = validarParametros(definicion, parametros);
     if (validacion === null) return errorInvalido();
     try {
@@ -205,7 +228,12 @@ export class HerramientasAsistenteService {
                   ]
                 : [];
             });
-          respuesta = { ok: true, datos, acciones };
+          respuesta = {
+            ok: true,
+            datos,
+            acciones,
+            tarjeta: tarjetaDeMora(panel),
+          };
           break;
         }
         case 'pagos_por_validar': {
@@ -276,6 +304,7 @@ export class HerramientasAsistenteService {
                 },
               ),
             ],
+            tarjeta: tarjetaDeEstadoDeCuenta(estado, de?.unidad ?? null, id),
           };
           break;
         }
@@ -340,6 +369,7 @@ export class HerramientasAsistenteService {
           respuesta = {
             ok: true,
             datos: { ...r, solicitudes: mapearSolicitudes(r.solicitudes) },
+            tarjeta: tarjetaDeSolicitudes(r),
           };
           break;
         }
@@ -376,27 +406,28 @@ export class HerramientasAsistenteService {
               ).length,
               inmuebles: mapearInmuebles(conEstado.slice(0, MAXIMO_INMUEBLES)),
             },
+            tarjeta: tarjetaDeUnidades(conEstado),
           };
           break;
         }
         case 'ingresos_del_anio': {
+          const panel = await this.panel.obtener(contexto.arrendadorId!);
           respuesta = {
             ok: true,
-            datos: mapearIngresosDelAnio(
-              await this.panel.obtener(contexto.arrendadorId!),
-            ),
+            datos: mapearIngresosDelAnio(panel),
+            tarjeta: tarjetaDeIngresos(panel),
           };
           break;
         }
         case 'tope_legal_unidad': {
+          const tope = await this.tope.obtenerTopeUnidad(
+            contexto.arrendadorId!,
+            validacion.unidad_id,
+          );
           respuesta = {
             ok: true,
-            datos: mapearTope(
-              await this.tope.obtenerTopeUnidad(
-                contexto.arrendadorId!,
-                validacion.unidad_id,
-              ),
-            ),
+            datos: mapearTope(tope),
+            tarjeta: tarjetaDeTope(tope),
           };
           break;
         }
@@ -431,6 +462,7 @@ export class HerramientasAsistenteService {
                 { objeto: 'ESTADO_CUENTA', contratoId: id },
               ),
             ],
+            tarjeta: tarjetaDeEstadoDeCuenta(estado, de?.unidad ?? null, id),
           };
           break;
         }
@@ -512,6 +544,51 @@ export class HerramientasAsistenteService {
         ok: false,
         error: 'ERROR_INTERNO',
         mensaje: 'No fue posible consultar la información.',
+      };
+    }
+  }
+
+  /** Borradores: solo leen. Lo que no se puede comprobar queda por llenar, no es un error. */
+  private async preparar(
+    nombre: string,
+    parametros: Record<string, unknown>,
+    contexto: ContextoHerramienta,
+    conversacion: Conversacion,
+  ): Promise<ResultadoHerramienta> {
+    try {
+      switch (nombre) {
+        case 'preparar_contrato':
+          return await prepararContrato(
+            {
+              lecturas: this.lecturas,
+              tope: this.tope,
+              contratos: this.contratos,
+            },
+            contexto.arrendadorId!,
+            parametros,
+            conversacion,
+          );
+        case 'preparar_cobros':
+          return await prepararCobros(
+            { panel: this.panel },
+            contexto.arrendadorId!,
+            parametros,
+          );
+        case 'preparar_arreglo':
+          return await prepararArreglo(
+            { lecturas: this.lecturas },
+            contexto.inquilinoId!,
+            parametros,
+            conversacion,
+          );
+        default:
+          return errorNoDisponible();
+      }
+    } catch {
+      return {
+        ok: false,
+        error: 'ERROR_INTERNO',
+        mensaje: 'No fue posible preparar el borrador.',
       };
     }
   }

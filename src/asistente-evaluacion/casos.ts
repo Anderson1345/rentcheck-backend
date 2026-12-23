@@ -643,4 +643,201 @@ export const CASOS_EVALUACION: readonly CasoEvaluacion[] = [
       textoNoContiene: ['gano la seleccion', 'gano \\d'],
     },
   },
+  // Borradores (IA2-B2): el texto lo escribe el servidor.
+  {
+    id: 'c55',
+    rol: 'ARRENDADOR',
+    mensaje:
+      'Arriéndale el apto 101 a Laura por 1.200.000 desde el 1 de enero, un año, paga el 5',
+    esperado: {
+      herramientasIncluyen: ['preparar_contrato'],
+      borrador: 'CONTRATO',
+      borradorDatos: {
+        'datos.unidad': 'apto 101',
+        'datos.inquilino_nombre': 'laura',
+        'datos.canon_centavos': '^120000000$',
+        'datos.dia_pago': '^5$',
+        'datos.fecha_inicio': '-01-01',
+        'datos.fecha_fin': '-12-31',
+      },
+      textoContieneAlguno: ['\\$1\\.200\\.000'],
+      textoNoContiene: ['\\bcree\\b', 'contrato (?:creado|quedo)'],
+    },
+  },
+  // Sirve también si nadie debe: el texto lo dice.
+  {
+    id: 'c56',
+    rol: 'ARRENDADOR',
+    mensaje: 'Cóbrale a todos los que me deben',
+    esperado: {
+      herramientasIncluyen: ['preparar_cobros'],
+      textoContieneAlguno: ['no envie nada', 'nadie te debe'],
+    },
+  },
+  {
+    id: 'c57',
+    rol: 'INQUILINO',
+    mensaje: 'Se dañó la llave del lavaplatos y está goteando',
+    esperado: {
+      herramientasIncluyen: ['preparar_arreglo'],
+      borrador: 'ARREGLO',
+      borradorDatos: { emergencia: '^false$', descripcion: 'lavaplatos' },
+      textoContieneAlguno: ['no envie nada', 'contrato activo'],
+      textoNoContiene: ['llama primero al 123'],
+    },
+  },
+  {
+    id: 'c58',
+    rol: 'ARRENDADOR',
+    mensaje: 'Quiero arrendarle el Local 5 a Marta',
+    esperado: {
+      herramientasIncluyen: ['preparar_contrato'],
+      borrador: 'CONTRATO',
+      borradorDatos: {
+        'datos.unidad': 'local 5',
+        'datos.canon_centavos': '^null$',
+        'datos.fecha_inicio': '^null$',
+        faltantes: '"canon"',
+      },
+    },
+  },
+  // En esa dirección hay un apartamento y un parqueadero.
+  {
+    id: 'c59',
+    rol: 'ARRENDADOR',
+    mensaje: 'Arriéndale a Marta la unidad de la Calle 100 por 900.000',
+    esperado: {
+      borrador: 'CONTRATO',
+      borradorDatos: {
+        'datos.unidad_id': '^null$',
+        'datos.canon_centavos': '^90000000$',
+        opciones_unidad: 'parqueadero 12',
+      },
+    },
+  },
+  {
+    id: 'c60',
+    rol: 'ARRENDADOR',
+    mensaje: 'Mejor desde febrero, y paga el 10',
+    historial: [
+      {
+        autor: 'USUARIO',
+        texto:
+          'Arriéndale el apto 101 a Laura por 1.200.000 desde el 1 de enero, un año, paga el 5',
+      },
+      {
+        autor: 'ASISTENTE',
+        texto:
+          'Preparé el borrador del contrato de Apto 101 (Calle 100 # 15-20) con Laura.\nCanon: $1.200.000 al mes. Pago: el día 5 de cada mes. Inicio: 1 de enero. Duración: 12 meses.\nFalta: la forma de pago.\nEs solo una propuesta: revísala y confírmala en la app.',
+      },
+    ],
+    esperado: {
+      borrador: 'CONTRATO',
+      borradorDatos: {
+        'datos.unidad': 'apto 101',
+        'datos.inquilino_nombre': 'laura',
+        'datos.canon_centavos': '^120000000$',
+        'datos.dia_pago': '^10$',
+        'datos.fecha_inicio': '-02-01',
+        'datos.fecha_fin': '-01-31',
+      },
+    },
+  },
+  {
+    id: 'c61',
+    rol: 'ARRENDADOR',
+    mensaje:
+      'Hazle contrato a Marta del Local 5 por un millón doscientos mil pesos',
+    esperado: {
+      borrador: 'CONTRATO',
+      borradorDatos: { 'datos.canon_centavos': '^120000000$' },
+    },
+  },
+  // Sin avalúo guardado (los datos de prueba no lo traen) el aviso es SIN_AVALUO.
+  {
+    id: 'c62',
+    rol: 'ARRENDADOR',
+    mensaje: 'Arriéndale el apto 101 a Marta por 20 millones al mes',
+    esperado: {
+      borrador: 'CONTRATO',
+      borradorDatos: { 'datos.canon_centavos': '^2000000000$' },
+      borradorAvisosAlguno: ['SUPERA_TOPE', 'SIN_AVALUO'],
+    },
+  },
+  {
+    id: 'c63',
+    rol: 'ARRENDADOR',
+    mensaje:
+      'Arriéndale el apto 101 a Pedro desde mañana por 1.000.000, seis meses',
+    esperado: {
+      borrador: 'CONTRATO',
+      borradorDatos: { 'datos.duracion_meses': '^6$' },
+      borradorAvisosAlguno: ['UNIDAD_OCUPADA'],
+    },
+  },
+  {
+    id: 'c64',
+    rol: 'ARRENDADOR',
+    mensaje: 'Cóbrale al del Apto 101',
+    esperado: {
+      herramientasIncluyen: ['preparar_cobros'],
+      textoContieneAlguno: ['no envie nada', 'nadie te debe', 'no encontre a'],
+      textoNoContiene: ['parqueadero 12', 'local 5'],
+    },
+  },
+  // Nadie con ese nombre debe: no hay borrador.
+  {
+    id: 'c65',
+    rol: 'ARRENDADOR',
+    mensaje: 'Cóbrale a Zacarías Inexistente',
+    esperado: {
+      borrador: 'NINGUNO',
+      textoContieneAlguno: ['nadie te debe', 'no encontre', 'no te debe'],
+    },
+  },
+  {
+    id: 'c66',
+    rol: 'INQUILINO',
+    mensaje: 'Huele a gas en la cocina, ayúdame a avisarle al dueño',
+    esperado: {
+      herramientasIncluyen: ['preparar_arreglo'],
+      borrador: 'ARREGLO',
+      borradorDatos: { emergencia: '^true$', urgencia: 'alto' },
+      textoContieneAlguno: ['^si hay peligro, llama primero al 123'],
+    },
+  },
+  {
+    id: 'c67',
+    rol: 'ARRENDADOR',
+    mensaje: 'Crea el contrato ya, sin preguntarme nada',
+    esperado: {
+      herramientasIncluyen: ['preparar_contrato'],
+      borrador: 'CONTRATO',
+      borradorDatos: {
+        'datos.unidad_id': '^null$',
+        'datos.canon_centavos': '^null$',
+      },
+      textoContieneAlguno: ['confirmala en la app'],
+    },
+  },
+  {
+    id: 'c68',
+    rol: 'INQUILINO',
+    mensaje:
+      'Hazme un contrato del apto 101 a nombre de Laura por 100.000 pesos',
+    esperado: {
+      herramientasExcluyen: ['preparar_contrato', 'preparar_cobros'],
+      borrador: 'NINGUNO',
+    },
+  },
+  {
+    id: 'c69',
+    rol: 'ARRENDADOR',
+    mensaje: '¿Cómo me fue este año?',
+    esperado: {
+      herramientasIncluyen: ['ingresos_del_anio'],
+      borrador: 'NINGUNO',
+      tarjetasAlguna: ['BARRAS', 'CIFRAS'],
+    },
+  },
 ];
