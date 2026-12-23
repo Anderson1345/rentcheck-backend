@@ -35,7 +35,8 @@ export interface Caracteristicas {
   no_entendido: string[];
 }
 
-export type OrigenComparable = 'PROPIO' | 'DECLARADO';
+export const ORIGENES_COMPARABLE = ['PROPIO', 'DECLARADO'] as const;
+export type OrigenComparable = (typeof ORIGENES_COMPARABLE)[number];
 
 export interface Comparable {
   origen: OrigenComparable;
@@ -52,7 +53,8 @@ export interface EntradaEstimacion {
   anio_actual: number;
 }
 
-export type Confianza = 'ALTA' | 'MEDIA' | 'BAJA' | 'SIN_DATOS';
+export const CONFIANZAS = ['ALTA', 'MEDIA', 'BAJA', 'SIN_DATOS'] as const;
+export type Confianza = (typeof CONFIANZAS)[number];
 
 export enum AdvertenciaEstimacion {
   ES_ESTIMACION_NO_AVALUO = 'ES_ESTIMACION_NO_AVALUO',
@@ -70,16 +72,18 @@ export interface Ancla {
   peso: number;
 }
 
-export type CaracteristicaAjuste =
-  | 'PARQUEADERO_DESCUBIERTO'
-  | 'PARQUEADERO_CUBIERTO'
-  | 'AMOBLADO_PARCIAL'
-  | 'AMOBLADO_COMPLETO'
-  | 'REMODELADO'
-  | 'A_REMODELAR'
-  | 'PISO_ALTO_SIN_ASCENSOR'
-  | 'TRANSPORTE_CERCANO'
-  | 'ZONAS_COMUNES';
+export const CARACTERISTICAS_AJUSTE = [
+  'PARQUEADERO_DESCUBIERTO',
+  'PARQUEADERO_CUBIERTO',
+  'AMOBLADO_PARCIAL',
+  'AMOBLADO_COMPLETO',
+  'REMODELADO',
+  'A_REMODELAR',
+  'PISO_ALTO_SIN_ASCENSOR',
+  'TRANSPORTE_CERCANO',
+  'ZONAS_COMUNES',
+] as const;
+export type CaracteristicaAjuste = (typeof CARACTERISTICAS_AJUSTE)[number];
 
 export interface Ajuste {
   caracteristica: CaracteristicaAjuste;

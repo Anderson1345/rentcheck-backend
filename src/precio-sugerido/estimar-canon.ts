@@ -4,11 +4,12 @@ import {
   type Comparable,
   type Confianza,
   type EntradaEstimacion,
-  type OrigenComparable,
+  ORIGENES_COMPARABLE,
   type ResultadoEstimacion,
 } from './tipos';
 
-const ORIGENES: readonly OrigenComparable[] = ['PROPIO', 'DECLARADO'];
+/** Los datos son válidos uno por uno, pero juntos no dan un monto usable (p. ej. un área de 0,0000001 m²). */
+export class ErrorMontoEstimado extends Error {}
 
 function validarArea(area: number | null, nombre: string): void {
   if (area !== null && (!Number.isFinite(area) || area <= 0)) {
@@ -23,7 +24,7 @@ function validarComparable(c: Comparable, indice: number): void {
     );
   }
   validarArea(c.area_m2, `comparables[${indice}].area_m2`);
-  if (!ORIGENES.includes(c.origen))
+  if (!ORIGENES_COMPARABLE.includes(c.origen))
     throw new Error(`comparables[${indice}].origen inválido.`);
 }
 
@@ -74,7 +75,7 @@ function redondearMonto(centavos: number, tope: number | null) {
   const maximo = tope === null ? Infinity : Math.floor(tope / paso) * paso;
   const monto = Math.min(redondeado, maximo);
   if (!Number.isSafeInteger(monto) || monto <= 0) {
-    throw new Error(
+    throw new ErrorMontoEstimado(
       'El monto estimado debe ser un entero positivo y seguro en centavos.',
     );
   }
@@ -111,7 +112,7 @@ export function estimarCanon(entrada: EntradaEstimacion): ResultadoEstimacion {
     };
   }
 
-  const grupos = ORIGENES.map((origen) => ({
+  const grupos = ORIGENES_COMPARABLE.map((origen) => ({
     origen,
     comparables: comparables.filter((c) => c.origen === origen),
   })).filter((g) => g.comparables.length > 0);
@@ -147,7 +148,9 @@ export function estimarCanon(entrada: EntradaEstimacion): ResultadoEstimacion {
 
   const sugerido = ancla * (1 + porcentajeTotal(ajustes) / 100);
   if (!Number.isFinite(sugerido) || sugerido <= 0)
-    throw new Error('No se pudo calcular un monto estimado positivo y finito.');
+    throw new ErrorMontoEstimado(
+      'No se pudo calcular un monto estimado positivo y finito.',
+    );
   const amplitud = REGLAS.rango[confianza] / 100;
   const minimo = redondearMonto(sugerido * (1 - amplitud), topeCentavos);
   const valor = redondearMonto(sugerido, topeCentavos);
