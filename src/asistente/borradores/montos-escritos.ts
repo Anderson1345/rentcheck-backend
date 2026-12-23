@@ -3,61 +3,67 @@ import { palabras } from './conversacion';
 // Montos que escribió la persona, para comprobar el canon de un borrador (IA2-B2). Entiende más formas que el filtro
 // de la respuesta («un millón doscientos mil», «1 millón 200»), que sigue igual de estricto.
 
-const SIMPLES: Record<string, number> = {
-  un: 1,
-  uno: 1,
-  una: 1,
-  dos: 2,
-  tres: 3,
-  cuatro: 4,
-  cinco: 5,
-  seis: 6,
-  siete: 7,
-  ocho: 8,
-  nueve: 9,
-  diez: 10,
-  once: 11,
-  doce: 12,
-  trece: 13,
-  catorce: 14,
-  quince: 15,
-  dieciseis: 16,
-  diecisiete: 17,
-  dieciocho: 18,
-  diecinueve: 19,
-  veinte: 20,
-  veintiun: 21,
-  veintiuno: 21,
-  veintidos: 22,
-  veintitres: 23,
-  veinticuatro: 24,
-  veinticinco: 25,
-  veintiseis: 26,
-  veintisiete: 27,
-  veintiocho: 28,
-  veintinueve: 29,
-};
-const DECENAS: Record<string, number> = {
-  treinta: 30,
-  cuarenta: 40,
-  cincuenta: 50,
-  sesenta: 60,
-  setenta: 70,
-  ochenta: 80,
-  noventa: 90,
-};
-const CENTENAS: Record<string, number> = {
-  cien: 100,
-  ciento: 100,
-  doscientos: 200,
-  trescientos: 300,
-  cuatrocientos: 400,
-  quinientos: 500,
-  seiscientos: 600,
-  setecientos: 700,
-  ochocientos: 800,
-  novecientos: 900,
-};
+const SIMPLES = new Map(
+  Object.entries({
+    un: 1,
+    uno: 1,
+    una: 1,
+    dos: 2,
+    tres: 3,
+    cuatro: 4,
+    cinco: 5,
+    seis: 6,
+    siete: 7,
+    ocho: 8,
+    nueve: 9,
+    diez: 10,
+    once: 11,
+    doce: 12,
+    trece: 13,
+    catorce: 14,
+    quince: 15,
+    dieciseis: 16,
+    diecisiete: 17,
+    dieciocho: 18,
+    diecinueve: 19,
+    veinte: 20,
+    veintiun: 21,
+    veintiuno: 21,
+    veintidos: 22,
+    veintitres: 23,
+    veinticuatro: 24,
+    veinticinco: 25,
+    veintiseis: 26,
+    veintisiete: 27,
+    veintiocho: 28,
+    veintinueve: 29,
+  }),
+);
+const DECENAS = new Map(
+  Object.entries({
+    treinta: 30,
+    cuarenta: 40,
+    cincuenta: 50,
+    sesenta: 60,
+    setenta: 70,
+    ochenta: 80,
+    noventa: 90,
+  }),
+);
+const CENTENAS = new Map(
+  Object.entries({
+    cien: 100,
+    ciento: 100,
+    doscientos: 200,
+    trescientos: 300,
+    cuatrocientos: 400,
+    quinientos: 500,
+    seiscientos: 600,
+    setecientos: 700,
+    ochocientos: 800,
+    novecientos: 900,
+  }),
+);
 
 /** Un número suelto menor que esto es una unidad, un día o un año, no un canon. */
 const MINIMO_SUELTO = 10_000;
@@ -93,16 +99,22 @@ function leerNumero(fichas: readonly string[], i: number): Leido | null {
   }
   let valor = 0;
   let sigue = i;
-  if (CENTENAS[fichas[sigue]]) valor += CENTENAS[fichas[sigue++]];
-  if (DECENAS[fichas[sigue]]) {
-    valor += DECENAS[fichas[sigue++]];
-    const unidad = SIMPLES[fichas[sigue + 1]];
-    if (fichas[sigue] === 'y' && unidad < 10) {
+  const sumar = (tabla: ReadonlyMap<string, number>): boolean => {
+    const n = tabla.get(fichas[sigue]);
+    if (n === undefined) return false;
+    valor += n;
+    sigue += 1;
+    return true;
+  };
+  sumar(CENTENAS);
+  if (sumar(DECENAS)) {
+    const unidad = SIMPLES.get(fichas[sigue + 1]);
+    if (fichas[sigue] === 'y' && unidad !== undefined && unidad < 10) {
       valor += unidad;
       sigue += 2;
     }
-  } else if (SIMPLES[fichas[sigue]]) {
-    valor += SIMPLES[fichas[sigue++]];
+  } else {
+    sumar(SIMPLES);
   }
   return sigue === i ? null : { valor, sigue };
 }

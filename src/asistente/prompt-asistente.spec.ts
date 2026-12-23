@@ -25,6 +25,15 @@ const NOMBRES_INQUILINO_SOLO = [
 ];
 
 describe('construirInstruccionSistema', () => {
+  it.each([
+    ['ARRENDADOR', 6500],
+    ['INQUILINO', 5500],
+  ] as const)('%s: la instrucción no pasa de %i caracteres', (rol, maximo) => {
+    expect(
+      construirInstruccionSistema(rol, herramientasDe(rol)).length,
+    ).toBeLessThanOrEqual(maximo);
+  });
+
   it('ARRENDADOR: lista sus herramientas con descripción y parámetros, y ninguna del inquilino', () => {
     const texto = construirInstruccionSistema(
       'ARRENDADOR',

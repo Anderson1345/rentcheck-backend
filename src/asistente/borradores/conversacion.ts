@@ -38,9 +38,12 @@ const CORREO = /[^\s@]+@[^\s@]+/g;
 /** Un número de 10 dígitos de celular (3xx) o fijo (60x), junto o por partes. */
 const TELEFONO =
   /(?<![\w$-]|\$ )(?:\+?57[ -]?)?\(?(?:3\d{2}|60\d)\)?[ .-]?\d{3}[ .-]?\d{2}[ .-]?\d{2}(?![\w-]|[.,]\d)/g;
-/** "cédula de Laura es 52.123.456": la palabra, hasta cinco más sin puntuación, y el número. */
+/**
+ * "cédula de Laura es 52.123.456": la palabra, hasta cinco más sin puntuación, y el número. Cada palabra exige su
+ * separador: sin él, un texto largo se puede partir de miles de formas y bloquea el servidor.
+ */
 const ROTULADO =
-  /((?<!\p{L})(?:c[eé]dula|c\.?\s?c\.?|documento|nit|tel[eé]fono|tel|celular|cel|whatsapp|m[oó]vil)(?!\p{L})[\s:.#°]*(?:(?!canon|por|paga|valor|arriendo|desde|hasta)\p{L}+[\s:.#°]*){0,5})(\+?(?:\d{1,4}(?:[ .-]\d{2,4}(?!\d))+|\d{5,}))/giu;
+  /((?<!\p{L})(?:c[eé]dula|c\.?\s?c\.?|documento|nit|tel[eé]fono|tel|celular|cel|whatsapp|m[oó]vil)(?!\p{L})[\s:.#°]*(?:(?!canon|por|paga|valor|arriendo|desde|hasta)\p{L}{1,20}[\s:.#°]+){0,5})(\+?(?:\d{1,4}(?:[ .-]\d{2,4}(?!\d))+|\d{5,}))/giu;
 const NUMERO_LARGO =
   /(?<![\w$-]|[.'’]|\$ )\d+(?:[.'’]\d{3})*(?![\w-]|[.'’]\d)/g;
 /** El canon más alto que admite un contrato (`MAX_CENTAVOS_INT`), en pesos: por encima, sin signo, es un documento. */

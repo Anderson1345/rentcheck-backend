@@ -12,27 +12,29 @@ const VACIAS = new Set(
     ' ',
   ),
 );
-const SINONIMOS: Record<string, string> = {
-  apartamento: 'apto',
-  apt: 'apto',
-  ap: 'apto',
-  apartaestudio: 'apto',
-  cuarto: 'habitacion',
-  pieza: 'habitacion',
-  garaje: 'parqueadero',
-  cl: 'calle',
-  cll: 'calle',
-  cra: 'carrera',
-  kra: 'carrera',
-  cr: 'carrera',
-  kr: 'carrera',
-  av: 'avenida',
-};
+const SINONIMOS = new Map(
+  Object.entries({
+    apartamento: 'apto',
+    apt: 'apto',
+    ap: 'apto',
+    apartaestudio: 'apto',
+    cuarto: 'habitacion',
+    pieza: 'habitacion',
+    garaje: 'parqueadero',
+    cl: 'calle',
+    cll: 'calle',
+    cra: 'carrera',
+    kra: 'carrera',
+    cr: 'carrera',
+    kr: 'carrera',
+    av: 'avenida',
+  }),
+);
 
 /** Las palabras que identifican: "el Apto302" → apto, 302. */
 export function claves(texto: string): string[] {
   const partes: string[] = normalizar(texto).match(/\d+|\p{L}+/gu) ?? [];
-  return partes.map((p) => SINONIMOS[p] ?? p).filter((p) => !VACIAS.has(p));
+  return partes.map((p) => SINONIMOS.get(p) ?? p).filter((p) => !VACIAS.has(p));
 }
 
 /**

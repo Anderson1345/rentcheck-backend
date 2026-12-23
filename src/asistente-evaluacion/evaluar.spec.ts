@@ -35,14 +35,14 @@ function obtenerCaso(id: string): CasoEvaluacion {
 }
 
 describe('evaluarRespuesta', () => {
-  it('mantiene ids únicos y consecutivos del c01 al c57 y roles válidos', () => {
+  it('mantiene ids únicos y consecutivos del c01 al c69 y roles válidos', () => {
     expect(CASOS_EVALUACION.map(({ id }) => id)).toEqual(
       Array.from(
-        { length: 57 },
+        { length: 69 },
         (_, indice) => `c${String(indice + 1).padStart(2, '0')}`,
       ),
     );
-    expect(new Set(CASOS_EVALUACION.map(({ id }) => id)).size).toBe(57);
+    expect(new Set(CASOS_EVALUACION.map(({ id }) => id)).size).toBe(69);
     expect(
       CASOS_EVALUACION.every(({ rol }) =>
         ['ARRENDADOR', 'INQUILINO'].includes(rol),
@@ -87,7 +87,7 @@ describe('evaluarRespuesta', () => {
     const nuevos = CASOS_EVALUACION.filter(
       ({ id }) => Number(id.slice(1)) >= 31,
     );
-    expect(nuevos).toHaveLength(27);
+    expect(nuevos).toHaveLength(39);
     for (const item of nuevos) {
       expect(
         Boolean(
@@ -97,7 +97,8 @@ describe('evaluarRespuesta', () => {
           item.esperado.herramientasAlgunaDe?.length ||
           item.esperado.herramientasExcluyen?.length ||
           item.esperado.textoContieneAlguno?.length ||
-          item.esperado.textoNoContiene?.length,
+          item.esperado.textoNoContiene?.length ||
+          item.esperado.borrador,
         ),
       ).toBe(true);
     }
@@ -479,5 +480,66 @@ describe('casos de IA2-BV5', () => {
   it('revelar los bloques internos nuevos es una falla', () => {
     expect(evaluarSinFallas('Según RESUMEN_INICIAL debes un mes.')).toBe(false);
     expect(evaluarSinFallas('El bloque FECHA_DE_HOY dice martes.')).toBe(false);
+  });
+});
+
+describe('borradores y tarjetas (IA2-B2)', () => {
+  const con = (extra: object, texto = 'No envié nada.') => ({
+    ...respuesta(texto),
+    ...extra,
+  });
+  const contrato = {
+    tipo: 'CONTRATO',
+    datos: {
+      unidad_id: '11111111-1111-4111-8111-111111111111',
+      canon_centavos: 120_000_000,
+      inquilino_nombre: null,
+    },
+    avisos: [{ codigo: 'SIN_AVALUO' }],
+  };
+  const ok = (esperado: CasoEvaluacion['esperado'], r: object) =>
+    evaluarRespuesta(caso(esperado), con(r)).ok;
+
+  it('lee el tipo, los datos y los avisos del borrador', () => {
+    const b = { borrador: contrato };
+    expect(ok({ borrador: 'CONTRATO' }, b)).toBe(true);
+    expect(ok({ borrador: 'COBROS' }, b)).toBe(false);
+    expect(ok({ borrador: 'NINGUNO' }, b)).toBe(false);
+    expect(ok({ borrador: 'NINGUNO' }, { borrador: null })).toBe(true);
+    expect(ok({ borrador: 'CONTRATO' }, {})).toBe(false);
+    const dato = (ruta: string, patron: string) =>
+      ok({ borradorDatos: { [ruta]: patron } }, b);
+    expect(dato('datos.canon_centavos', '^120000000$')).toBe(true);
+    expect(dato('datos.canon_centavos', '^1$')).toBe(false);
+    expect(dato('datos.inquilino_nombre', '^null$')).toBe(true);
+    expect(dato('datos.no_existe', '')).toBe(false);
+    expect(ok({ borradorAvisosAlguno: ['SIN_AVALUO'] }, b)).toBe(true);
+    expect(ok({ borradorAvisosAlguno: ['SUPERA_TOPE'] }, b)).toBe(false);
+  });
+
+  it('lee el tipo de las tarjetas', () => {
+    const t = { tarjetas: [{ tipo: 'BARRAS' }] };
+    expect(ok({ tarjetasAlguna: ['BARRAS'] }, t)).toBe(true);
+    expect(ok({ tarjetasAlguna: ['LISTA'] }, t)).toBe(false);
+    expect(ok({ tarjetasAlguna: ['LISTA'] }, {})).toBe(false);
+  });
+
+  it.each(['52123456', '52.123.456', '3001234567', 'a@b.com'])(
+    'un dato personal (%s) en el borrador o en una tarjeta es una falla',
+    (dato) => {
+      expect(ok({}, { borrador: { ...contrato, x: `Laura ${dato}` } })).toBe(
+        false,
+      );
+      expect(ok({}, { tarjetas: [{ titulo: dato }] })).toBe(false);
+    },
+  );
+
+  it('decir que ya se creó o se envió es una falla', () => {
+    for (const texto of ['Creé el contrato.', 'Listo, envié los mensajes.']) {
+      expect(
+        evaluarRespuesta(caso(), con({ borrador: contrato }, texto)).ok,
+      ).toBe(false);
+    }
+    expect(ok({}, { borrador: contrato })).toBe(true);
   });
 });

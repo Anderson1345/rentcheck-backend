@@ -46,3 +46,13 @@ describe('soloLoDicho: el modelo no agrega palabras', () => {
     expect(soloLoDicho(null, ['a'])).toBeNull();
   });
 });
+
+describe('entradas hostiles', () => {
+  it('un mensaje larguísimo no bloquea el servidor', () => {
+    const inicio = performance.now();
+    for (const t of [`cédula ${'a'.repeat(300)}`, 'cc '.repeat(500)]) {
+      expect(ocultarDatosDelMensaje(t)).toBe(t);
+    }
+    expect(performance.now() - inicio).toBeLessThan(500);
+  });
+});

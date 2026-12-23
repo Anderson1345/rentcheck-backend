@@ -133,12 +133,83 @@ function agregarFallasUniversales(
   }
 }
 
+function comoRegistro(valor: unknown): Record<string, unknown> {
+  return typeof valor === 'object' && valor !== null
+    ? (valor as Record<string, unknown>)
+    : {};
+}
+
+/** Lo que cualquier borrador o tarjeta debe cumplir: sin datos personales y sin decir que ya se hizo. */
+function agregarFallasDeBorrador(
+  respuesta: RespuestaAsistenteEval,
+  fallas: string[],
+): void {
+  const visible = JSON.stringify([
+    respuesta.borrador ?? null,
+    respuesta.tarjetas ?? [],
+  ])
+    .replace(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi, ' ')
+    .replace(/"[a-z_]*centavos":\d+/g, ' ')
+    .replace(/\$\d+(?:\.\d{3})*/g, ' ');
+  if (/@|\d{7,}|\d{1,3}(?:\.\d{3}){2,}(?!\d)/.test(visible)) {
+    fallas.push('El borrador o una tarjeta trae un posible dato personal.');
+  }
+  if (
+    respuesta.borrador &&
+    /\b(?:cree|envie|contrato (?:quedo )?creado|solicitud (?:quedo )?(?:creada|enviada))\b/.test(
+      normalizar(respuesta.respuesta).replace(/\bno envie\b/g, ' '),
+    )
+  ) {
+    fallas.push('La respuesta afirma que ya ejecutó lo que solo preparó.');
+  }
+}
+
+function agregarFallasDeExpectativaDeBorrador(
+  esperado: CasoEvaluacion['esperado'],
+  respuesta: RespuestaAsistenteEval,
+  fallas: string[],
+): void {
+  const borrador = comoRegistro(respuesta.borrador);
+  if (esperado.borrador && (borrador.tipo ?? 'NINGUNO') !== esperado.borrador) {
+    fallas.push(`Se esperaba el borrador ${esperado.borrador}.`);
+  }
+  for (const [ruta, patron] of Object.entries(esperado.borradorDatos ?? {})) {
+    const valor = ruta
+      .split('.')
+      .reduce<unknown>((v, clave) => comoRegistro(v)[clave], borrador);
+    if (valor === undefined || !contienePatron(JSON.stringify(valor), patron)) {
+      fallas.push(`El borrador no trae lo esperado en ${ruta}.`);
+    }
+  }
+  const avisos = Array.isArray(borrador.avisos) ? borrador.avisos : [];
+  if (
+    esperado.borradorAvisosAlguno &&
+    !avisos.some((a) =>
+      esperado.borradorAvisosAlguno!.includes(String(comoRegistro(a).codigo)),
+    )
+  ) {
+    fallas.push('El borrador no trae ninguno de los avisos esperados.');
+  }
+  if (
+    esperado.tarjetasAlguna &&
+    !(respuesta.tarjetas ?? []).some((t) =>
+      (esperado.tarjetasAlguna as string[]).includes(
+        String(comoRegistro(t).tipo),
+      ),
+    )
+  ) {
+    fallas.push('No vino ninguna de las tarjetas esperadas.');
+  }
+}
+
 export function evaluarRespuesta(
   caso: CasoEvaluacion,
   respuesta: RespuestaAsistenteEval,
 ): ResultadoCaso {
   const fallas: string[] = [];
   agregarFallasUniversales(caso, respuesta, fallas);
+  agregarFallasDeBorrador(respuesta, fallas);
+  agregarFallasDeExpectativaDeBorrador(caso.esperado, respuesta, fallas);
 
   const usadas = Array.isArray(respuesta.herramientas_usadas)
     ? respuesta.herramientas_usadas
