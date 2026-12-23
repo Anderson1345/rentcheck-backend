@@ -18,8 +18,8 @@ import {
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
+import { interceptorArchivo } from '../common/interceptor-archivo';
 import { interceptorContenidoArchivo } from '../common/validar-contenido-archivo';
-import { FileInterceptor } from '@nestjs/platform-express';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
@@ -231,7 +231,7 @@ export class InmuebleController {
   @Post(':inmuebleId/documentos')
   @HttpCode(HttpStatus.CREATED)
   @UseInterceptors(
-    FileInterceptor('archivo', {
+    interceptorArchivo('archivo', {
       storage: memoryStorage(),
       fileFilter: (_req, file, callback) => {
         if (!TIPOS_ARCHIVO_DOCUMENTO.includes(file.mimetype)) {
@@ -308,7 +308,7 @@ export class InmuebleController {
   @Post(':id/foto-portada')
   @HttpCode(HttpStatus.OK)
   @UseInterceptors(
-    FileInterceptor('foto', {
+    interceptorArchivo('foto', {
       storage: memoryStorage(),
       fileFilter: (_req, file, callback) => {
         if (!TIPOS_ARCHIVO_FOTO_INVENTARIO.includes(file.mimetype)) {

@@ -18,12 +18,12 @@ import {
   crearInquilino,
   registrarArrendador,
 } from './helpers/crear-datos.helper';
-import { enDias } from './helpers/fechas.helper';
+import { enDias, hoyDePrueba } from './helpers/fechas.helper';
 import { limpiarBd } from './helpers/limpiar-bd';
 
 const FRASE =
   'Arriéndale el 302 a Laura por 1.200.000 desde el 1 de enero, un año, paga el 5';
-const anio = new Date().getUTCFullYear() + 1;
+const anio = hoyDePrueba().getUTCFullYear() + 1;
 
 describe('Borradores del asistente (e2e, IA2-B2)', () => {
   let app: INestApplication<App>;
@@ -106,7 +106,8 @@ describe('Borradores del asistente (e2e, IA2-B2)', () => {
       token,
       unidadOcupadaId,
       ficha.id,
-      { fecha_inicio: enDias(-90) },
+      // Más de un año: cubre el próximo 1 de enero sea cual sea el día en que corra la prueba.
+      { fecha_inicio: enDias(-90), fecha_fin: enDias(400) },
     );
     contratoId = contrato.id;
     tokenInquilino = await autenticarInquilino(

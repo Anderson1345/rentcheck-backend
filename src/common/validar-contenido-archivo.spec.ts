@@ -121,21 +121,27 @@ describe('todo endpoint de subida pasa por el validador de contenido', () => {
   };
   recorrer(raiz);
 
-  it('cada FileInterceptor / interceptorFotoPerfil tiene su interceptorContenidoArchivo', () => {
+  it('cada interceptorArchivo / interceptorFotoPerfil tiene su interceptorContenidoArchivo', () => {
     let subidas = 0;
     for (const ruta of controladores) {
       const fuente = readFileSync(ruta, 'utf8');
       const enSubidas = (
-        fuente.match(/FileInterceptor\(|\.\.\.interceptorFotoPerfil\(/g) ?? []
+        fuente.match(/interceptorArchivo\(|\.\.\.interceptorFotoPerfil\(/g) ??
+        []
       ).length;
       const usoDirecto = (fuente.match(/[^.]interceptorFotoPerfil\(\)/g) ?? [])
         .length;
       const validadores = (fuente.match(/interceptorContenidoArchivo\(/g) ?? [])
         .length;
       subidas += enSubidas;
+      // El de Nest responde el 413 en inglés y sin el límite (B-70).
+      expect([ruta, /\bFile\w*Interceptor\b/.test(fuente)]).toEqual([
+        ruta,
+        false,
+      ]);
       // Un endpoint de subida = un validador (los de foto de perfil lo traen incluido).
       expect([ruta, usoDirecto]).toEqual([ruta, 0]);
-      const soloMulter = (fuente.match(/FileInterceptor\(/g) ?? []).length;
+      const soloMulter = (fuente.match(/interceptorArchivo\(/g) ?? []).length;
       expect([ruta, validadores]).toEqual([ruta, soloMulter]);
     }
     // arrendador(1) + inmueble(3: documentos, portada, foto-principal) + pago + pago leer-comprobante + solicitud + inventario + inquilino perfil

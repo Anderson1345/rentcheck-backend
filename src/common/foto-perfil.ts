@@ -1,6 +1,6 @@
 import { Logger, UnsupportedMediaTypeException } from '@nestjs/common';
 import { firmarTolerante } from './firma-tolerante';
-import { FileInterceptor } from '@nestjs/platform-express';
+import { interceptorArchivo } from './interceptor-archivo';
 import { randomUUID } from 'crypto';
 import { memoryStorage } from 'multer';
 import { AlmacenamientoService } from '../almacenamiento/almacenamiento.service';
@@ -18,7 +18,7 @@ type Firmador = Pick<AlmacenamientoService, 'generarUrlFirmada'>;
  * validación del contenido real (se usa con `...interceptorFotoPerfil()`).
  */
 export const interceptorFotoPerfil = () => [
-  FileInterceptor('foto', {
+  interceptorArchivo('foto', {
     storage: memoryStorage(),
     fileFilter: (_req, file, callback) => {
       if (!TIPOS_ARCHIVO_FOTO_INVENTARIO.includes(file.mimetype)) {

@@ -257,9 +257,11 @@ describe('Módulo de IA (e2e)', () => {
 
     it('cuota global: cuenta lo gastado hoy por todos (consulta real a la base)', async () => {
       const desde = inicioDelDiaBogota(hoyEnBogota());
+      const hasta = new Date(desde.getTime() + 24 * 60 * 60 * 1000);
       const gastadosHoy = await prisma.usoIa.count({
         where: {
-          creado_en: { gte: desde },
+          // Solo el día de hoy, como el servicio: una fila con fecha posterior no cuenta.
+          creado_en: { gte: desde, lt: hasta },
           // El mismo criterio que usa la cuota (RP10-A): intentos que el proveedor respondió.
           OR: FILTRO_INTENTOS_QUE_CUENTAN.map((condicion) => ({
             ...condicion,

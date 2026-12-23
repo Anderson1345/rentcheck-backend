@@ -11,8 +11,8 @@ import {
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
+import { interceptorArchivo } from '../common/interceptor-archivo';
 import { interceptorContenidoArchivo } from '../common/validar-contenido-archivo';
-import { FileInterceptor } from '@nestjs/platform-express';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
@@ -64,7 +64,7 @@ export class SolicitudMantenimientoController {
   @Post()
   @HttpCode(HttpStatus.CREATED)
   @UseInterceptors(
-    FileInterceptor('adjunto', {
+    interceptorArchivo('adjunto', {
       storage: memoryStorage(),
       fileFilter: (_req, file, callback) => {
         if (!TIPOS_ARCHIVO_ADJUNTO.includes(file.mimetype)) {
