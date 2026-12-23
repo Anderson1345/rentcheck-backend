@@ -54,6 +54,7 @@ describe('tarjetas y fuentes en la respuesta (IA2-B2 F1)', () => {
       calculado_en: '2026-12-23T01:00:00.000Z',
       tarjetas: [],
       fuentes_legales: [],
+      emergencia: false,
       borrador: null,
     });
   });

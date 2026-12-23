@@ -567,6 +567,50 @@ describe('Recibos (e2e)', () => {
       expect(await filasDe(a.arrendadorId)).toHaveLength(1);
     });
 
+    it('PS-B2: las dos listas traen el recibo igual al individual (huella y enlace), sin emitir y con una sola consulta', async () => {
+      const a = await prepararArrendador();
+      const pago = await crearPago(a, EstadoPago.APROBADO, 0);
+      const otro = await crearPago(a, EstadoPago.APROBADO, 1);
+      const sinRecibo = await crearPago(a, EstadoPago.APROBADO, 2);
+      const sinUrl = (r: unknown) => ({
+        ...(r as ReciboRespuesta),
+        url_firmada: null,
+      });
+      const individuales = new Map<string, unknown>();
+      for (const { id } of [pago, otro]) {
+        const r = await pedirRecibo(a.token, id).expect(HttpStatus.OK);
+        individuales.set(id, sinUrl(r.body));
+      }
+
+      // Cada módulo tiene su PrismaService: se espía el de los recibos.
+      const { prisma: servicioPrisma } = recibos as unknown as {
+        prisma: PrismaService;
+      };
+      const consultas = [
+        jest.spyOn(servicioPrisma.pago, 'findMany'),
+        jest.spyOn(servicioPrisma.documentoEmitido, 'findUnique'),
+        jest.spyOn(servicioPrisma.documentoEmitido, 'findFirst'),
+      ];
+      const delArrendador = await request(app.getHttpServer())
+        .get(`/contratos/${a.contratoId}/recibos`)
+        .set('Authorization', `Bearer ${a.token}`)
+        .expect(HttpStatus.OK);
+      expect(consultas.map((c) => c.mock.calls.length)).toEqual([1, 0, 0]);
+      const delInquilino = await listar(a.inquilinoToken, a.contratoId).expect(
+        HttpStatus.OK,
+      );
+      for (const { body } of [delArrendador, delInquilino]) {
+        const filas = body as FilaListaInquilino[];
+        expect(filas).toHaveLength(3);
+        for (const fila of filas) {
+          if (fila.pago_id === sinRecibo.id) expect(fila.recibo).toBeNull();
+          else
+            expect(sinUrl(fila.recibo)).toEqual(individuales.get(fila.pago_id));
+        }
+      }
+      expect(await filasDe(a.arrendadorId)).toHaveLength(2);
+    });
+
     it('un contrato ajeno o inexistente responde 404; un pago de otro contrato también', async () => {
       const a = await prepararArrendador();
       const b = await prepararArrendador();

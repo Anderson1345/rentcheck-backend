@@ -236,4 +236,10 @@ export class RespuestaAsistenteDto {
   })
   borrador!:
     BorradorContratoDto | BorradorCobrosDto | BorradorArregloDto | null;
+
+  @ApiProperty({
+    description:
+      'True si el mensaje actual del INQUILINO describe un peligro (gas, fuego, inundación, chispas): `respuesta` empieza con el aviso de llamar al 123 o al 164, traiga o no `borrador`. Siempre false para el ARRENDADOR.',
+  })
+  emergencia!: boolean;
 }

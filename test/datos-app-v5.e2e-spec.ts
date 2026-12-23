@@ -130,9 +130,11 @@ describe('Datos para la app v5 (e2e, IA2-BV5 F4)', () => {
         ).body as { unidad: Record<string, unknown> }
       ).unidad;
 
-    it('null sin foto; firmada con foto; nunca la ruta ni otro dato', async () => {
+    it('id, nombre, tipo y foto (null sin foto, firmada con foto); nunca la ruta ni otro dato', async () => {
       expect(await unidad(a)).toEqual({
         id: a.unidadId,
+        nombre: expect.any(String) as string,
+        tipo: 'APARTAMENTO',
         foto_principal_url: null,
       });
       await subir(
@@ -141,6 +143,8 @@ describe('Datos para la app v5 (e2e, IA2-BV5 F4)', () => {
       );
       expect(await unidad(a)).toEqual({
         id: a.unidadId,
+        nombre: expect.any(String) as string,
+        tipo: 'APARTAMENTO',
         foto_principal_url: expect.stringMatching(/^https?:.*token=/) as string,
       });
     });

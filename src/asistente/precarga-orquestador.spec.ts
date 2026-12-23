@@ -78,6 +78,7 @@ describe('precarga en el orquestador (IA2-BV5 F3)', () => {
       calculado_en: '2026-12-22T15:00:00.000Z',
       tarjetas: [],
       fuentes_legales: [],
+      emergencia: false,
       borrador: null,
     });
     expect(canal.llamadas).toHaveLength(1);
@@ -184,6 +185,7 @@ describe('precarga en el orquestador (IA2-BV5 F3)', () => {
       calculado_en: '2026-12-22T15:00:00.000Z',
       tarjetas: [],
       fuentes_legales: [],
+      emergencia: false,
       borrador: null,
     });
     expect(canal.llamadas[0].texto).not.toContain('RESUMEN_INICIAL');

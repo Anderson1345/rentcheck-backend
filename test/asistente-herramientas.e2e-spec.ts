@@ -354,6 +354,7 @@ describe('Herramientas nuevas del asistente (e2e, IA2-BV5)', () => {
           }),
         ],
         fuentes_legales: [],
+        emergencia: false,
         borrador: null,
       });
       expect(canal.llamadas).toHaveLength(1);

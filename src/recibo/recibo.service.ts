@@ -236,35 +236,26 @@ export class ReciboService {
         periodo: true,
         monto_centavos: true,
         documento_emitido: {
-          select: { tipo: true, numero: true, emitido_en: true, ruta: true },
+          select: {
+            tipo: true,
+            numero: true,
+            emitido_en: true,
+            ruta: true,
+            hash_sha256: true,
+            codigo_verificacion: true,
+          },
         },
       },
     });
     return Promise.all(
-      pagos.map(async (pago) => {
-        const documento = pago.documento_emitido;
-        const etiqueta = documento
-          ? etiquetaDocumento(documento.tipo, documento.numero)
-          : '';
-        return {
-          pago_id: pago.id,
-          periodo: pago.periodo,
-          monto_centavos: pago.monto_centavos,
-          recibo: documento
-            ? {
-                numero: documento.numero,
-                etiqueta,
-                emitido_en: documento.emitido_en,
-                url_firmada: await firmarTolerante(
-                  this.almacenamiento,
-                  documento.ruta,
-                  this.logger,
-                  `recibo ${etiqueta}`,
-                ),
-              }
-            : null,
-        };
-      }),
+      pagos.map(async (pago) => ({
+        pago_id: pago.id,
+        periodo: pago.periodo,
+        monto_centavos: pago.monto_centavos,
+        recibo: pago.documento_emitido
+          ? await this.aRespuesta(pago.documento_emitido)
+          : null,
+      })),
     );
   }
 

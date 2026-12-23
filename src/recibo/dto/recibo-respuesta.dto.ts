@@ -41,25 +41,8 @@ export class ReciboRespuestaDto {
   url_verificacion!: string;
 }
 
-/** Recibo dentro de una lista (sin huella ni enlace de verificación). */
-export class ReciboEnListaDto {
-  @ApiProperty({ example: 123 })
-  numero!: number;
-
-  @ApiProperty({ example: 'R-000123' })
-  etiqueta!: string;
-
-  @ApiProperty({ type: String, format: 'date-time' })
-  emitido_en!: Date;
-
-  @ApiProperty({
-    type: String,
-    nullable: true,
-    description:
-      'URL firmada y temporal del PDF; null si el archivo no está disponible.',
-  })
-  url_firmada!: string | null;
-}
+/** Recibo dentro de una lista: los mismos datos que el recibo individual. */
+export class ReciboEnListaDto extends ReciboRespuestaDto {}
 
 /** Un pago aprobado del contrato y, si ya se emitió, su recibo. */
 export class PagoConReciboDto {

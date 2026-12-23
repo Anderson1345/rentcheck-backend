@@ -172,6 +172,7 @@ describe('Asistente de chat (e2e, ASIS-B1)', () => {
       'acciones',
       'borrador',
       'calculado_en',
+      'emergencia',
       'fuentes_legales',
       'herramientas_usadas',
       'respuesta',

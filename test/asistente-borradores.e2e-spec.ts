@@ -168,6 +168,7 @@ describe('Borradores del asistente (e2e, IA2-B2)', () => {
       herramientas_usadas: ['preparar_contrato'],
       tarjetas: [],
       fuentes_legales: [],
+      emergencia: false,
     });
   });
 
@@ -255,6 +256,21 @@ describe('Borradores del asistente (e2e, IA2-B2)', () => {
     });
     expect(arreglo.respuesta).toMatch(/^Si hay peligro, llama primero al 123/);
     expect(await contarFilas()).toEqual(antes);
+  });
+
+  it('PS-B2: «huele a gas» muestra primero el aviso aunque el modelo solo converse', async () => {
+    const responder = { tipo: 'RESPONDER', texto: 'Revisa la estufa.' };
+    canal.configurar('asistente-paso', responder);
+    const r = await enviar('Huele a gas en la sala', tokenInquilino);
+    expect(r).toMatchObject({ emergencia: true, borrador: null });
+    expect(r.respuesta).toMatch(
+      /^Si hay peligro, llama primero al 123, o al 164 si es gas\.\nRevisa la estufa\.$/,
+    );
+    const arrendador = await enviar('Huele a gas en la sala');
+    expect(arrendador).toMatchObject({
+      emergencia: false,
+      respuesta: 'Revisa la estufa.',
+    });
   });
 
   it('un INQUILINO no puede preparar cobros', async () => {

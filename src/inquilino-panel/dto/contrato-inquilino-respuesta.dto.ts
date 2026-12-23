@@ -4,6 +4,7 @@ import {
   Momento,
   RolSolicitante,
   TipoDocumentoContrato,
+  TipoUnidad,
 } from '@prisma/client';
 
 // Respuesta de `GET /inquilino/contratos/:id` (y del alias obsoleto `GET /inquilino/mi-contrato`). Las
@@ -29,6 +30,12 @@ export class ArrendadorDeContratoDto {
 export class UnidadDeContratoDto {
   @ApiProperty()
   id!: string;
+
+  @ApiProperty({ example: 'Apto 402' })
+  nombre!: string;
+
+  @ApiProperty({ enum: TipoUnidad, enumName: 'TipoUnidad' })
+  tipo!: TipoUnidad;
 
   /** URL firmada y temporal de la foto; null si la unidad no tiene o el archivo no está disponible. */
   @ApiProperty({ type: String, nullable: true })
@@ -182,7 +189,7 @@ export class ContratoInquilinoRespuestaDto {
   @ApiProperty()
   contratoId!: string;
 
-  /** El id de la unidad (para crear solicitudes de mantenimiento) y su foto. */
+  /** El id de la unidad (para crear solicitudes de mantenimiento), su nombre, su tipo y su foto. */
   @ApiProperty({ type: () => UnidadDeContratoDto })
   unidad!: UnidadDeContratoDto;
 
