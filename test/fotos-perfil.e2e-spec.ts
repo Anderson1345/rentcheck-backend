@@ -19,6 +19,7 @@ import {
   crearInquilino,
   registrarArrendador,
 } from './helpers/crear-datos.helper';
+import { enDias } from './helpers/fechas.helper';
 import { limpiarBd } from './helpers/limpiar-bd';
 
 const URL_FIRMADA = /^https:\/\/.*\.supabase\.co\/storage\/v1\/object\/sign\//;
@@ -489,8 +490,8 @@ describe('Fotos de cédula y de unidad (e2e)', () => {
       .set('Authorization', `Bearer ${c.inq}`)
       .field('contratoId', c.contratoId)
       .field('monto_centavos', '1000000')
-      .field('fecha_reportada', new Date().toISOString().slice(0, 10))
-      .field('periodo', `${new Date().toISOString().slice(0, 7)}-01`)
+      .field('fecha_reportada', enDias(0))
+      .field('periodo', `${enDias(0).slice(0, 7)}-01`)
       .attach('comprobante', archivoDePrueba('png', 'c'), {
         filename: 'c.png',
         contentType: 'image/png',
