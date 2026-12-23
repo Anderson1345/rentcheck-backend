@@ -1,4 +1,9 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import {
+  ApiExtraModels,
+  ApiProperty,
+  ApiPropertyOptional,
+  getSchemaPath,
+} from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -9,6 +14,7 @@ import {
   Length,
   ValidateNested,
 } from 'class-validator';
+import { BorradorContratoDto } from './borradores/borrador.dto';
 import type {
   AccionAsistente,
   RolAsistente,
@@ -170,6 +176,7 @@ export class FuenteLegalDto {
   fecha_verificacion!: string;
 }
 
+@ApiExtraModels(BorradorContratoDto)
 export class RespuestaAsistenteDto {
   @ApiProperty({ description: 'Texto para la persona (sin enlaces).' })
   respuesta!: string;
@@ -204,4 +211,16 @@ export class RespuestaAsistenteDto {
     description: 'Normas verificadas que se consultaron para este mensaje.',
   })
   fuentes_legales!: FuenteLegalDto[];
+
+  @ApiProperty({
+    nullable: true,
+    oneOf: [{ $ref: getSchemaPath(BorradorContratoDto) }],
+    discriminator: {
+      propertyName: 'tipo',
+      mapping: { CONTRATO: getSchemaPath(BorradorContratoDto) },
+    },
+    description:
+      'Una propuesta para que la persona la revise y la confirme en la app. El servidor no guardó, creó ni envió nada.',
+  })
+  borrador!: BorradorContratoDto | null;
 }

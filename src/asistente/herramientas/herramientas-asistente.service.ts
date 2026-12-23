@@ -1,4 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import type { Conversacion } from '../borradores/conversacion';
+import { prepararContrato } from '../borradores/preparar-contrato';
 import { PanelArrendadorService } from '../../arrendador/panel-arrendador.service';
 import { buscarBaseLegal } from '../../base-legal/buscar-base-legal';
 import { ContratoService } from '../../contrato/contrato.service';
@@ -157,6 +159,7 @@ export class HerramientasAsistenteService {
     nombre: string,
     parametros: unknown,
     contexto: ContextoHerramienta,
+    conversacion?: Conversacion,
   ): Promise<ResultadoHerramienta> {
     const definicion = DEFINICIONES_HERRAMIENTAS.find(
       (d) => d.nombre === nombre,
@@ -174,6 +177,16 @@ export class HerramientasAsistenteService {
       (necesitaInquilino && !contexto.inquilinoId)
     )
       return errorNoDisponible();
+    if (definicion.borrador) {
+      return conversacion
+        ? this.preparar(
+            nombre,
+            comoRegistro(parametros),
+            contexto,
+            conversacion,
+          )
+        : errorInvalido();
+    }
     const validacion = validarParametros(definicion, parametros);
     if (validacion === null) return errorInvalido();
     try {
@@ -529,6 +542,38 @@ export class HerramientasAsistenteService {
         ok: false,
         error: 'ERROR_INTERNO',
         mensaje: 'No fue posible consultar la información.',
+      };
+    }
+  }
+
+  /** Borradores: solo leen. Lo que no se puede comprobar queda por llenar, no es un error. */
+  private async preparar(
+    nombre: string,
+    parametros: Record<string, unknown>,
+    contexto: ContextoHerramienta,
+    conversacion: Conversacion,
+  ): Promise<ResultadoHerramienta> {
+    try {
+      switch (nombre) {
+        case 'preparar_contrato':
+          return await prepararContrato(
+            {
+              lecturas: this.lecturas,
+              tope: this.tope,
+              contratos: this.contratos,
+            },
+            contexto.arrendadorId!,
+            parametros,
+            conversacion,
+          );
+        default:
+          return errorNoDisponible();
+      }
+    } catch {
+      return {
+        ok: false,
+        error: 'ERROR_INTERNO',
+        mensaje: 'No fue posible preparar el borrador.',
       };
     }
   }

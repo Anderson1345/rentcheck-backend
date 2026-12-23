@@ -108,6 +108,28 @@ export const DEFINICIONES_HERRAMIENTAS: readonly DefinicionHerramienta[] = [
     roles: ['ARRENDADOR'],
   },
   {
+    nombre: 'preparar_contrato',
+    descripcion:
+      'Prepara el borrador de un contrato nuevo para que la persona lo revise en la app.',
+    parametros: {
+      type: 'object',
+      properties: {
+        unidad: { type: 'string', description: 'Como la llamó.' },
+        inquilino: { type: 'string', description: 'Nombre.' },
+        canon_pesos: { type: 'string', description: 'Solo dígitos.' },
+        fecha_inicio: { type: 'string', description: 'AAAA-MM-DD.' },
+        fecha_fin: { type: 'string', description: 'AAAA-MM-DD.' },
+        duracion_meses: { type: 'string', description: 'Un año es 12.' },
+        dia_pago: { type: 'string', description: 'Día del mes.' },
+        forma_pago: { type: 'string', description: 'Como la dijo.' },
+      },
+      required: [],
+      additionalProperties: false,
+    },
+    roles: ['ARRENDADOR'],
+    borrador: true,
+  },
+  {
     nombre: 'mis_contratos',
     descripcion: 'Lista los contratos vinculados del inquilino.',
     parametros: sinParametros,

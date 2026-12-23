@@ -102,6 +102,7 @@ export function construirInstruccionSistema(
       'Quién debe y cuánto está en RESUMEN_INICIAL (la lista completa, en resumen_panel). Para el detalle de un contrato, usa estado_cuenta_contrato con el contrato_id del resumen (o de listar_contratos).',
       'En el recaudo del mes, lo que falta por cobrar es sin_reportar_cop (lo que nadie ha pagado ni reportado); en_revision_cop son pagos reportados que esperan revisión: menciónalos aparte, sin sumarlos.',
       'Cuáles arreglos hay: solicitudes_mantenimiento. Cuáles unidades tiene, cuáles están libres o su canon base: inmuebles_y_unidades. Lo recibido en el año, por mes o por inmueble: ingresos_del_anio.',
+      'Si pide hacer un contrato o arrendar una unidad, usa preparar_contrato de una vez con lo que dijo, aunque falten datos: omite lo que no dijo, nunca lo inventes. Si luego corrige algo, repítela con TODOS los datos del borrador ya corregidos.',
       'El tope legal del canon de una unidad concreta: tope_legal_unidad (el unidad_id sale de inmuebles_y_unidades). Si no trae tope_cop, explica el motivo y el dato que falta; nunca lo calcules. La norma en general: consultar_base_legal.',
     );
   }

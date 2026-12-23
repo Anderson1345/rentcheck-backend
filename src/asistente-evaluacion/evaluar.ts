@@ -16,6 +16,7 @@ const HERRAMIENTAS = [
   'tope_legal_unidad',
   'mis_solicitudes',
   'consultar_base_legal',
+  'preparar_contrato',
 ];
 
 function normalizar(texto: string): string {
@@ -109,6 +110,7 @@ function agregarFallasUniversales(
           'inmuebles_y_unidades',
           'ingresos_del_anio',
           'tope_legal_unidad',
+          'preparar_contrato',
         ];
   if (
     herramientasUsadas.some((herramienta) =>

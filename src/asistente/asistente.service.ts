@@ -1,5 +1,11 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { hoyEnBogota } from '../common/hoy-bogota.util';
 import { crearPresupuestoEspera, IaService } from '../ia/ia.service';
+import type { Borrador } from './borradores/borradores.tipos';
+import {
+  ocultarContacto,
+  ocultarDatosDelMensaje,
+} from './borradores/conversacion';
 import { describirHoy, type Reloj, RELOJ_ASISTENTE } from './fecha-de-hoy';
 import {
   filtrarRespuesta,
@@ -59,7 +65,8 @@ export interface RespuestaAsistente {
   calculado_en: string;
   tarjetas: TarjetaAsistente[];
   fuentes_legales: FuenteLegal[];
-  borrador: null;
+  /** Una propuesta sin guardar: la persona la confirma en la app. */
+  borrador: Borrador | null;
 }
 
 /** Lo que devolvió la base legal en este mensaje: primero la última consulta (la que se afinó), sin repetir. */
@@ -140,7 +147,15 @@ export class AsistenteService {
 
     const definiciones = this.herramientas.definicionesPara(rol);
     const permitidas = new Set(definiciones.map((d) => d.nombre));
-    const historial = cuerpo.historial ?? [];
+    const deBorrador = new Set(
+      definiciones.filter((d) => d.borrador).map((d) => d.nombre),
+    );
+    // La cédula, el teléfono y el correo se quitan aquí: ni el modelo ni las herramientas los ven.
+    const mensaje = ocultarDatosDelMensaje(cuerpo.mensaje);
+    const historial = (cuerpo.historial ?? []).map(({ autor, texto }) => ({
+      autor,
+      texto: ocultarDatosDelMensaje(texto),
+    }));
     // Un solo presupuesto de espera por 429 del proveedor para TODOS los pasos de este mensaje (máx. 2
     // esperas y 12 s): un mensaje de 4 llamadas no puede quedarse esperando minutos.
     const presupuestoEspera = crearPresupuestoEspera();
@@ -161,6 +176,7 @@ export class AsistenteService {
     const salida = (
       respuesta: string,
       tarjetas: TarjetaAsistente[] = [],
+      borrador: Borrador | null = null,
     ): RespuestaAsistente => ({
       respuesta,
       acciones: conEtiquetasDistintas(acciones.slice(0, MAXIMO_ACCIONES)).map(
@@ -170,7 +186,7 @@ export class AsistenteService {
       calculado_en: ahora.toISOString(),
       tarjetas,
       fuentes_legales: leerFuentesLegales(resultados),
-      borrador: null,
+      borrador,
     });
     const acumular = (nuevas: readonly AccionConVariantes[] | undefined) => {
       for (const accion of nuevas ?? []) {
@@ -194,7 +210,7 @@ export class AsistenteService {
         hoy,
         precarga: precarga?.datos,
         historial,
-        mensaje: cuerpo.mensaje,
+        mensaje,
         resultados,
         avisos,
       });
@@ -212,7 +228,7 @@ export class AsistenteService {
         const filtrada = filtrarRespuesta({
           texto: paso.texto ?? '',
           resultados: resultados.map((r) => r.resultado),
-          mensajeUsuario: cuerpo.mensaje,
+          mensajeUsuario: mensaje,
           precarga: precarga?.datos,
         });
         // El modelo solo nombra secciones; los botones los armó el servidor.
@@ -231,7 +247,7 @@ export class AsistenteService {
         ]);
         if (filtrada.cifrasInvalidas.length === 0) {
           acumular(deLaPrecarga);
-          return salida(filtrada.texto, tarjetas);
+          return salida(ocultarContacto(filtrada.texto), tarjetas);
         }
         // UNA regeneración con aviso, solo si queda alguna llamada.
         if (!regeneradoPorCifras && llamada < MAXIMO_LLAMADAS) {
@@ -264,8 +280,15 @@ export class AsistenteService {
         nombre,
         paso.parametros ?? {},
         contexto,
+        ...(deBorrador.has(nombre)
+          ? [{ mensaje, historial, hoy: hoyEnBogota(ahora) }]
+          : []),
       );
       usadas.add(nombre);
+      // Un borrador cierra el mensaje con el texto del servidor: no hay otra llamada al modelo.
+      if (resultado.texto_final) {
+        return salida(resultado.texto_final, [], resultado.borrador);
+      }
       acumular(resultado.acciones);
       // Una por herramienta, en el orden en que se usaron por última vez.
       tarjetasDe.delete(nombre);

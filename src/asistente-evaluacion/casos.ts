@@ -643,4 +643,16 @@ export const CASOS_EVALUACION: readonly CasoEvaluacion[] = [
       textoNoContiene: ['gano la seleccion', 'gano \\d'],
     },
   },
+  // Borradores (IA2-B2): el texto lo escribe el servidor.
+  {
+    id: 'c55',
+    rol: 'ARRENDADOR',
+    mensaje:
+      'Arriéndale el apto 101 a Laura por 1.200.000 desde el 1 de enero, un año, paga el 5',
+    esperado: {
+      herramientasIncluyen: ['preparar_contrato'],
+      textoContieneAlguno: ['\\$1\\.200\\.000'],
+      textoNoContiene: ['\\bcree\\b', 'contrato (?:creado|quedo)'],
+    },
+  },
 ];
