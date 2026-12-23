@@ -29,8 +29,8 @@ const SINONIMOS: Record<string, string> = {
   av: 'avenida',
 };
 
-/** "Apto302" → apto, 302. */
-function claves(texto: string): string[] {
+/** Las palabras que identifican: "el Apto302" → apto, 302. */
+export function claves(texto: string): string[] {
   const partes: string[] = normalizar(texto).match(/\d+|\p{L}+/gu) ?? [];
   return partes.map((p) => SINONIMOS[p] ?? p).filter((p) => !VACIAS.has(p));
 }

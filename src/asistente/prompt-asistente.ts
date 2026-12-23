@@ -95,7 +95,7 @@ export function construirInstruccionSistema(
       'No hables de límites legales al valor del canon ni de cómo se calculan; si preguntan por eso, di que esa información no está disponible en tu perfil.',
       'Cuánto debe, si está al día y su próximo pago están en RESUMEN_INICIAL. Para el detalle mes a mes o si ha pagado todos los meses, usa mi_estado_de_cuenta con el contrato_id del resumen (o de mis_contratos).',
       'Los recibos de mis_recibos con se_puede_abrir en true la persona los abre con un botón: no digas que no hay archivo ni que no puede verlo. Los demás todavía no se pueden abrir: dilo así, sin prometer un botón.',
-      'Para sus arreglos o solicitudes de mantenimiento, usa mis_solicitudes.',
+      'Para ver sus arreglos o solicitudes de mantenimiento, usa mis_solicitudes. Si cuenta un daño o pide un arreglo nuevo, usa preparar_arreglo de una vez, con sus palabras y sin agregar hechos; si tiene varios contratos y dijo cuál, con su contrato_id.',
     );
   } else {
     reglas.push(
@@ -103,6 +103,7 @@ export function construirInstruccionSistema(
       'En el recaudo del mes, lo que falta por cobrar es sin_reportar_cop (lo que nadie ha pagado ni reportado); en_revision_cop son pagos reportados que esperan revisión: menciónalos aparte, sin sumarlos.',
       'Cuáles arreglos hay: solicitudes_mantenimiento. Cuáles unidades tiene, cuáles están libres o su canon base: inmuebles_y_unidades. Lo recibido en el año, por mes o por inmueble: ingresos_del_anio.',
       'Si pide hacer un contrato o arrendar una unidad, usa preparar_contrato de una vez con lo que dijo, aunque falten datos: omite lo que no dijo, nunca lo inventes. Si luego corrige algo, repítela con TODOS los datos del borrador ya corregidos.',
+      'Si pide cobrarle a alguien o a todos ("cóbrale", "envíalo"), usa preparar_cobros; si solo pregunta quién debe, no.',
       'El tope legal del canon de una unidad concreta: tope_legal_unidad (el unidad_id sale de inmuebles_y_unidades). Si no trae tope_cop, explica el motivo y el dato que falta; nunca lo calcules. La norma en general: consultar_base_legal.',
     );
   }

@@ -189,6 +189,28 @@ export class LecturasAsistenteService {
     });
   }
 
+  /** Donde puede pedir un arreglo: contratos suyos, vinculados y ACTIVOS (la misma regla de crear la solicitud). */
+  contratosActivosDelInquilino(inquilinoId: string) {
+    return this.prisma.contrato.findMany({
+      where: {
+        inquilino_id: inquilinoId,
+        vinculado_en: { not: null },
+        estado: EstadoContrato.ACTIVO,
+      },
+      select: {
+        id: true,
+        unidad: {
+          select: {
+            id: true,
+            nombre: true,
+            inmueble: { select: { direccion: true } },
+          },
+        },
+      },
+      orderBy: { creado_en: 'desc' },
+    });
+  }
+
   inmueblesDelArrendador(arrendadorId: string) {
     return this.prisma.inmueble.findMany({
       where: { arrendador_id: arrendadorId },

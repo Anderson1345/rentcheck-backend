@@ -14,7 +14,11 @@ import {
   Length,
   ValidateNested,
 } from 'class-validator';
-import { BorradorContratoDto } from './borradores/borrador.dto';
+import {
+  BorradorArregloDto,
+  BorradorCobrosDto,
+  BorradorContratoDto,
+} from './borradores/borrador.dto';
 import type {
   AccionAsistente,
   RolAsistente,
@@ -176,7 +180,7 @@ export class FuenteLegalDto {
   fecha_verificacion!: string;
 }
 
-@ApiExtraModels(BorradorContratoDto)
+@ApiExtraModels(BorradorContratoDto, BorradorCobrosDto, BorradorArregloDto)
 export class RespuestaAsistenteDto {
   @ApiProperty({ description: 'Texto para la persona (sin enlaces).' })
   respuesta!: string;
@@ -214,13 +218,22 @@ export class RespuestaAsistenteDto {
 
   @ApiProperty({
     nullable: true,
-    oneOf: [{ $ref: getSchemaPath(BorradorContratoDto) }],
+    oneOf: [
+      { $ref: getSchemaPath(BorradorContratoDto) },
+      { $ref: getSchemaPath(BorradorCobrosDto) },
+      { $ref: getSchemaPath(BorradorArregloDto) },
+    ],
     discriminator: {
       propertyName: 'tipo',
-      mapping: { CONTRATO: getSchemaPath(BorradorContratoDto) },
+      mapping: {
+        CONTRATO: getSchemaPath(BorradorContratoDto),
+        COBROS: getSchemaPath(BorradorCobrosDto),
+        ARREGLO: getSchemaPath(BorradorArregloDto),
+      },
     },
     description:
       'Una propuesta para que la persona la revise y la confirme en la app. El servidor no guardó, creó ni envió nada.',
   })
-  borrador!: BorradorContratoDto | null;
+  borrador!:
+    BorradorContratoDto | BorradorCobrosDto | BorradorArregloDto | null;
 }

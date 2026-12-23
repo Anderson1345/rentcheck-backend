@@ -33,6 +33,7 @@ describe('Borradores del asistente (e2e, IA2-B2)', () => {
   let tokenAjeno: string;
   let tokenInquilino: string;
   let unidadId: string;
+  let contratoId: string;
   let unidadOcupadaId: string;
   const proveedor = process.env.IA_PROVEEDOR;
 
@@ -107,6 +108,7 @@ describe('Borradores del asistente (e2e, IA2-B2)', () => {
       ficha.id,
       { fecha_inicio: enDias(-90) },
     );
+    contratoId = contrato.id;
     tokenInquilino = await autenticarInquilino(
       app,
       contrato.codigo_acceso!.codigo,
@@ -222,6 +224,42 @@ describe('Borradores del asistente (e2e, IA2-B2)', () => {
   it('un INQUILINO no puede preparar un contrato', async () => {
     usa('preparar_contrato', PARAMETROS);
     const r = await enviar(FRASE, tokenInquilino);
+    expect(r).toMatchObject({ borrador: null, herramientas_usadas: [] });
+  });
+
+  it('cobros y arreglo: una llamada, datos propios y ninguna escritura', async () => {
+    const antes = await contarFilas();
+    usa('preparar_cobros', {});
+    const cobro = await enviar('cóbrale a todos');
+    expect(canal.llamadas).toHaveLength(1);
+    expect(cobro.borrador).toMatchObject({
+      tipo: 'COBROS',
+      contratos: [{ contrato_id: contratoId, unidad: 'Apto 402' }],
+      omitidos: 0,
+    });
+    expect(JSON.stringify(cobro)).not.toContain('3009876543');
+    const ajeno = await enviar('cóbrale a todos', tokenAjeno);
+    expect(ajeno.borrador).toBeNull();
+    expect(ajeno.respuesta).toMatch(/nadie te debe/);
+
+    canal.reiniciar();
+    usa('preparar_arreglo', { descripcion: 'huele a gas', urgencia: 'BAJO' });
+    const arreglo = await enviar('huele a gas en la cocina', tokenInquilino);
+    expect(canal.llamadas).toHaveLength(1);
+    expect(arreglo.borrador).toMatchObject({
+      tipo: 'ARREGLO',
+      contrato_id: contratoId,
+      unidad_id: unidadOcupadaId,
+      urgencia: 'ALTO',
+      emergencia: true,
+    });
+    expect(arreglo.respuesta).toMatch(/^Si hay peligro, llama primero al 123/);
+    expect(await contarFilas()).toEqual(antes);
+  });
+
+  it('un INQUILINO no puede preparar cobros', async () => {
+    usa('preparar_cobros', {});
+    const r = await enviar('cóbrale a todos mis vecinos', tokenInquilino);
     expect(r).toMatchObject({ borrador: null, herramientas_usadas: [] });
   });
 

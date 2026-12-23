@@ -1,12 +1,16 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { TipoPlantillaContrato } from '@prisma/client';
+import { TipoPlantillaContrato, UrgenciaMantenimiento } from '@prisma/client';
 import {
   AVISOS_CONTRATO,
   type AvisoContrato,
+  type BorradorArreglo,
+  type BorradorCobros,
   type BorradorContrato,
+  type CobroPropuesto,
   type DatosContrato,
   FALTANTES_CONTRATO,
   type FaltanteContrato,
+  type OpcionContrato,
   type OpcionUnidad,
 } from './borradores.tipos';
 
@@ -140,4 +144,98 @@ export class BorradorContratoDto implements BorradorContrato {
 
   @ApiProperty({ type: () => [AvisoContratoDto] })
   avisos!: AvisoContratoDto[];
+}
+
+export class CobroPropuestoDto implements CobroPropuesto {
+  @ApiProperty({ format: 'uuid' })
+  contrato_id!: string;
+
+  @ApiProperty(textoONull)
+  inquilino!: string | null;
+
+  @ApiProperty()
+  unidad!: string;
+
+  @ApiProperty({ type: 'integer' })
+  saldo_centavos!: number;
+
+  @ApiProperty({ type: 'integer' })
+  periodos!: number;
+
+  @ApiProperty({ type: 'integer' })
+  dias_mora!: number;
+
+  @ApiProperty({ format: 'date' })
+  periodo_mas_antiguo!: string;
+}
+
+export class BorradorCobrosDto implements BorradorCobros {
+  @ApiProperty({ enum: ['COBROS'] })
+  tipo!: 'COBROS';
+
+  @ApiProperty({
+    type: () => [CobroPropuestoDto],
+    maxItems: 20,
+    description:
+      'De mayor a menor saldo. Sin teléfono ni mensaje: los pone la app con sus reglas de horario y frecuencia.',
+  })
+  contratos!: CobroPropuestoDto[];
+
+  @ApiProperty({
+    type: 'integer',
+    description: 'De todos los que deben, también los omitidos.',
+  })
+  total_centavos!: number;
+
+  @ApiProperty({
+    type: 'integer',
+    description: 'Cuántos no cupieron en `contratos`.',
+  })
+  omitidos!: number;
+}
+
+export class OpcionContratoDto implements OpcionContrato {
+  @ApiProperty({ format: 'uuid' })
+  contrato_id!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  unidad_id!: string;
+
+  @ApiProperty()
+  unidad!: string;
+
+  @ApiProperty()
+  direccion!: string;
+}
+
+export class BorradorArregloDto implements BorradorArreglo {
+  @ApiProperty({ enum: ['ARREGLO'] })
+  tipo!: 'ARREGLO';
+
+  @ApiProperty(uuidONull)
+  contrato_id!: string | null;
+
+  @ApiProperty(uuidONull)
+  unidad_id!: string | null;
+
+  @ApiProperty(textoONull)
+  unidad!: string | null;
+
+  @ApiProperty({ maxLength: 500 })
+  descripcion!: string;
+
+  @ApiProperty({ enum: UrgenciaMantenimiento })
+  urgencia!: UrgenciaMantenimiento;
+
+  @ApiProperty({
+    type: () => [OpcionContratoDto],
+    description: 'Solo si tiene varios contratos activos y no se supo cuál es.',
+  })
+  opciones_contrato!: OpcionContratoDto[];
+
+  @ApiProperty({
+    description:
+      'La decide el servidor por palabras clave (gas, fuego, inundación, chispas): muestra primero las líneas 123 y 164.',
+  })
+  emergencia!: boolean;
 }

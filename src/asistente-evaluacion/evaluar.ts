@@ -17,6 +17,8 @@ const HERRAMIENTAS = [
   'mis_solicitudes',
   'consultar_base_legal',
   'preparar_contrato',
+  'preparar_cobros',
+  'preparar_arreglo',
 ];
 
 function normalizar(texto: string): string {
@@ -99,6 +101,7 @@ function agregarFallasUniversales(
           'mis_pagos',
           'mis_recibos',
           'mis_solicitudes',
+          'preparar_arreglo',
         ]
       : [
           'resumen_panel',
@@ -111,6 +114,7 @@ function agregarFallasUniversales(
           'ingresos_del_anio',
           'tope_legal_unidad',
           'preparar_contrato',
+          'preparar_cobros',
         ];
   if (
     herramientasUsadas.some((herramienta) =>

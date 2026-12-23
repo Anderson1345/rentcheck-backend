@@ -1,5 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import type { Conversacion } from '../borradores/conversacion';
+import { prepararArreglo } from '../borradores/preparar-arreglo';
+import { prepararCobros } from '../borradores/preparar-cobros';
 import { prepararContrato } from '../borradores/preparar-contrato';
 import { PanelArrendadorService } from '../../arrendador/panel-arrendador.service';
 import { buscarBaseLegal } from '../../base-legal/buscar-base-legal';
@@ -563,6 +565,19 @@ export class HerramientasAsistenteService {
               contratos: this.contratos,
             },
             contexto.arrendadorId!,
+            parametros,
+            conversacion,
+          );
+        case 'preparar_cobros':
+          return await prepararCobros(
+            { panel: this.panel },
+            contexto.arrendadorId!,
+            parametros,
+          );
+        case 'preparar_arreglo':
+          return await prepararArreglo(
+            { lecturas: this.lecturas },
+            contexto.inquilinoId!,
             parametros,
             conversacion,
           );

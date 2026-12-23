@@ -19,7 +19,11 @@ import { PrismaService } from '../prisma/prisma.service';
 export class PanelArrendadorService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async obtener(arrendadorId: string): Promise<PanelArrendador> {
+  /** `maximoMorosos`: cuántos morosos se listan (por defecto, los del panel). */
+  async obtener(
+    arrendadorId: string,
+    maximoMorosos?: number,
+  ): Promise<PanelArrendador> {
     const hoy = hoyEnBogota();
 
     const [
@@ -156,6 +160,7 @@ export class PanelArrendadorService {
         ipc_configurado: ipc !== null,
       },
       hoy,
+      maximoMorosos,
     );
   }
 }

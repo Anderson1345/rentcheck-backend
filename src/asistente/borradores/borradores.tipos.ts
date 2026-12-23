@@ -1,4 +1,7 @@
-import type { TipoPlantillaContrato } from '@prisma/client';
+import type {
+  TipoPlantillaContrato,
+  UrgenciaMantenimiento,
+} from '@prisma/client';
 
 // Borradores (IA2-B2): una propuesta en la respuesta. El servidor no guarda ni ejecuta nada; la persona la confirma
 // en la app con los endpoints de siempre.
@@ -70,4 +73,43 @@ export interface BorradorContrato {
   avisos: AvisoContrato[];
 }
 
-export type Borrador = BorradorContrato;
+export interface CobroPropuesto {
+  contrato_id: string;
+  /** Copia del nombre que guarda el contrato; null si está vacío. */
+  inquilino: string | null;
+  unidad: string;
+  saldo_centavos: number;
+  periodos: number;
+  dias_mora: number;
+  /** "AAAA-MM-DD": primer día del mes. */
+  periodo_mas_antiguo: string;
+}
+
+/** Sin teléfono ni mensaje: los pone la app con sus reglas de horario y frecuencia (Ley 2300 de 2023). */
+export interface BorradorCobros {
+  tipo: 'COBROS';
+  contratos: CobroPropuesto[];
+  /** De todos, también los omitidos. */
+  total_centavos: number;
+  omitidos: number;
+}
+
+export interface OpcionContrato {
+  contrato_id: string;
+  unidad_id: string;
+  unidad: string;
+  direccion: string;
+}
+
+export interface BorradorArreglo {
+  tipo: 'ARREGLO';
+  contrato_id: string | null;
+  unidad_id: string | null;
+  unidad: string | null;
+  descripcion: string;
+  urgencia: UrgenciaMantenimiento;
+  opciones_contrato: OpcionContrato[];
+  emergencia: boolean;
+}
+
+export type Borrador = BorradorContrato | BorradorCobros | BorradorArreglo;

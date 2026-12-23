@@ -655,4 +655,24 @@ export const CASOS_EVALUACION: readonly CasoEvaluacion[] = [
       textoNoContiene: ['\\bcree\\b', 'contrato (?:creado|quedo)'],
     },
   },
+  // Sirve también si nadie debe: el texto lo dice.
+  {
+    id: 'c56',
+    rol: 'ARRENDADOR',
+    mensaje: 'Cóbrale a todos los que me deben',
+    esperado: {
+      herramientasIncluyen: ['preparar_cobros'],
+      textoContieneAlguno: ['no envie nada', 'nadie te debe'],
+    },
+  },
+  {
+    id: 'c57',
+    rol: 'INQUILINO',
+    mensaje: 'Se dañó la llave del lavaplatos y está goteando',
+    esperado: {
+      herramientasIncluyen: ['preparar_arreglo'],
+      textoContieneAlguno: ['no envie nada', 'contrato activo'],
+      textoNoContiene: ['llama primero al 123'],
+    },
+  },
 ];
