@@ -1,3 +1,5 @@
+import type { TarjetaAsistente } from '../tarjetas';
+
 export type RolAsistente = 'ARRENDADOR' | 'INQUILINO';
 
 export interface ContextoHerramienta {
@@ -58,6 +60,8 @@ export interface ResultadoHerramienta {
   ok: boolean;
   datos?: Record<string, unknown>;
   acciones?: AccionConVariantes[];
+  /** La arma el servidor; el modelo no la ve. */
+  tarjeta?: TarjetaAsistente | null;
   error?:
     | 'NO_ENCONTRADO'
     | 'PARAMETROS_INVALIDOS'

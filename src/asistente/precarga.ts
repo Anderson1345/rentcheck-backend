@@ -12,6 +12,13 @@ import {
   variantesDeMiCuenta,
 } from './herramientas/acciones';
 import {
+  type CuentaParaTarjeta,
+  type TarjetaAsistente,
+  tarjetaDeContratos,
+  tarjetaDeMora,
+  tarjetaDeRecaudo,
+} from './tarjetas';
+import {
   ocultarDatosPersonales,
   recortarEtiqueta,
   unirPartes,
@@ -56,6 +63,8 @@ export interface Precarga {
   datos: Record<string, unknown>;
   /** Botones de cada sección: los arma el servidor y el modelo no los ve. */
   acciones: Partial<Record<string, AccionConVariantes[]>>;
+  /** La tarjeta de cada sección, si tiene: también la arma el servidor. */
+  tarjetas: Partial<Record<string, TarjetaAsistente | null>>;
 }
 
 /** Las secciones válidas que declaró el modelo. Lo desconocido o mal formado se ignora. */
@@ -160,6 +169,7 @@ export function armarPrecargaArrendador(
   // Botones solo de lo que quedó a la vista del modelo.
   return {
     datos,
+    tarjetas: { recaudo: tarjetaDeRecaudo(r), mora: tarjetaDeMora(r) },
     acciones: {
       mora: origenMorosos
         .slice(0, Math.min(MAXIMO_BOTONES, morosos.length))
@@ -225,12 +235,25 @@ export function armarPrecargaInquilino(
   const elegidos = [...contratos]
     .sort(compararContratosDelInquilino)
     .slice(0, MAXIMO_CONTRATOS_PRECARGA);
+  const cuentas: CuentaParaTarjeta[] = [];
   const lista = elegidos.map((c) => {
     const deuda =
       c.estado === EstadoContrato.PROGRAMADO
         ? { cantidad: 0, total_pendiente_centavos: 0 }
         : resumirDeuda(periodosDeContrato(c, hoy));
     const proximo = proximoPeriodoPorPagar(c, hoy);
+    // Lo que falta: con un abono aprobado es menos que el canon.
+    const montoProximo = proximo
+      ? proximo.canon_vigente_centavos - proximo.monto_aprobado_centavos
+      : 0;
+    cuentas.push({
+      contratoId: c.id,
+      unidad: c.unidad.nombre,
+      saldo_centavos: deuda.total_pendiente_centavos,
+      proximo: proximo
+        ? { monto_centavos: montoProximo, fecha_limite: proximo.fecha_limite }
+        : null,
+    });
     // Uno REEMPLAZADO ya no cuenta: lo sustituyó otro del mismo período.
     const ultimo = c.pagos
       .filter((p) => p.estado !== 'REEMPLAZADO')
@@ -249,11 +272,7 @@ export function armarPrecargaInquilino(
       proximo_periodo: proximo
         ? {
             periodo: fechaDeDia(proximo.periodo),
-            // Lo que falta: con un abono aprobado es menos que el canon.
-            ...pesos(
-              'monto',
-              proximo.canon_vigente_centavos - proximo.monto_aprobado_centavos,
-            ),
+            ...pesos('monto', montoProximo),
             fecha_limite: fechaDeDia(proximo.fecha_limite),
             estado: proximo.estado,
           }
@@ -275,6 +294,7 @@ export function armarPrecargaInquilino(
   ajustar(datos, [lista], maximo);
   return {
     datos,
+    tarjetas: { contratos: tarjetaDeContratos(cuentas) },
     acciones: {
       contratos: elegidos
         .slice(0, lista.length)

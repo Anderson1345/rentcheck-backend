@@ -914,7 +914,8 @@ describe('Alertas: modelo con destinatario y feed por cursor (e2e)', () => {
       // N1-B2 agrega 10 esquemas de paz y salvo.
       // RP19-A agrega los esquemas de lectura del comprobante.
       // IA2-BV5 agrega 3 esquemas (primer cobro, período del moroso y mes del inmueble).
-      expect(Object.keys(documento.components.schemas)).toHaveLength(118);
+      // IA2-B2 F1 agrega 3 (tarjeta, fila y fuente legal del asistente).
+      expect(Object.keys(documento.components.schemas)).toHaveLength(121);
     });
   });
 });

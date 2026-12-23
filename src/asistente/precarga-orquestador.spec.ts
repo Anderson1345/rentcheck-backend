@@ -75,6 +75,10 @@ describe('precarga en el orquestador (IA2-BV5 F3)', () => {
       respuesta: 'Te faltan $2.500.000 por cobrar este mes.',
       acciones: [],
       herramientas_usadas: [],
+      calculado_en: '2026-12-22T15:00:00.000Z',
+      tarjetas: [],
+      fuentes_legales: [],
+      borrador: null,
     });
     expect(canal.llamadas).toHaveLength(1);
     expect(herramientas.ejecutar).not.toHaveBeenCalled();
@@ -177,6 +181,10 @@ describe('precarga en el orquestador (IA2-BV5 F3)', () => {
       respuesta: 'ok',
       acciones: [],
       herramientas_usadas: [],
+      calculado_en: '2026-12-22T15:00:00.000Z',
+      tarjetas: [],
+      fuentes_legales: [],
+      borrador: null,
     });
     expect(canal.llamadas[0].texto).not.toContain('RESUMEN_INICIAL');
     expect(warn).toHaveBeenCalledTimes(1);

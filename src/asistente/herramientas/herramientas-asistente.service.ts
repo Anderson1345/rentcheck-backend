@@ -29,6 +29,14 @@ import {
   ReferenciaContrato,
 } from './lecturas-asistente.service';
 import {
+  tarjetaDeEstadoDeCuenta,
+  tarjetaDeIngresos,
+  tarjetaDeMora,
+  tarjetaDeSolicitudes,
+  tarjetaDeTope,
+  tarjetaDeUnidades,
+} from '../tarjetas';
+import {
   ContextoHerramienta,
   DefinicionHerramienta,
   ResultadoHerramienta,
@@ -205,7 +213,12 @@ export class HerramientasAsistenteService {
                   ]
                 : [];
             });
-          respuesta = { ok: true, datos, acciones };
+          respuesta = {
+            ok: true,
+            datos,
+            acciones,
+            tarjeta: tarjetaDeMora(panel),
+          };
           break;
         }
         case 'pagos_por_validar': {
@@ -276,6 +289,7 @@ export class HerramientasAsistenteService {
                 },
               ),
             ],
+            tarjeta: tarjetaDeEstadoDeCuenta(estado, de?.unidad ?? null, id),
           };
           break;
         }
@@ -340,6 +354,7 @@ export class HerramientasAsistenteService {
           respuesta = {
             ok: true,
             datos: { ...r, solicitudes: mapearSolicitudes(r.solicitudes) },
+            tarjeta: tarjetaDeSolicitudes(r),
           };
           break;
         }
@@ -376,27 +391,28 @@ export class HerramientasAsistenteService {
               ).length,
               inmuebles: mapearInmuebles(conEstado.slice(0, MAXIMO_INMUEBLES)),
             },
+            tarjeta: tarjetaDeUnidades(conEstado),
           };
           break;
         }
         case 'ingresos_del_anio': {
+          const panel = await this.panel.obtener(contexto.arrendadorId!);
           respuesta = {
             ok: true,
-            datos: mapearIngresosDelAnio(
-              await this.panel.obtener(contexto.arrendadorId!),
-            ),
+            datos: mapearIngresosDelAnio(panel),
+            tarjeta: tarjetaDeIngresos(panel),
           };
           break;
         }
         case 'tope_legal_unidad': {
+          const tope = await this.tope.obtenerTopeUnidad(
+            contexto.arrendadorId!,
+            validacion.unidad_id,
+          );
           respuesta = {
             ok: true,
-            datos: mapearTope(
-              await this.tope.obtenerTopeUnidad(
-                contexto.arrendadorId!,
-                validacion.unidad_id,
-              ),
-            ),
+            datos: mapearTope(tope),
+            tarjeta: tarjetaDeTope(tope),
           };
           break;
         }
@@ -431,6 +447,7 @@ export class HerramientasAsistenteService {
                 { objeto: 'ESTADO_CUENTA', contratoId: id },
               ),
             ],
+            tarjeta: tarjetaDeEstadoDeCuenta(estado, de?.unidad ?? null, id),
           };
           break;
         }

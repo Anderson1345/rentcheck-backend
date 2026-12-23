@@ -81,6 +81,10 @@ describe('AsistenteService', () => {
         respuesta: 'Hola, ¿en qué te ayudo?',
         acciones: [],
         herramientas_usadas: [],
+        calculado_en: expect.any(String) as string,
+        tarjetas: [],
+        fuentes_legales: [],
+        borrador: null,
       });
       expect(ia.generarJson).toHaveBeenCalledTimes(1);
       const peticion = ia.generarJson.mock.calls[0][0];
@@ -145,6 +149,10 @@ describe('AsistenteService', () => {
         respuesta: 'Te deben $1.500.000.',
         acciones: [ver],
         herramientas_usadas: ['resumen_panel'],
+        calculado_en: expect.any(String) as string,
+        tarjetas: [],
+        fuentes_legales: [],
+        borrador: null,
       });
       expect(herramientas.ejecutar).toHaveBeenCalledTimes(1);
       expect(herramientas.ejecutar).toHaveBeenCalledWith(

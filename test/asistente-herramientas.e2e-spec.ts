@@ -341,6 +341,20 @@ describe('Herramientas nuevas del asistente (e2e, IA2-BV5)', () => {
         respuesta: `Son ${formatearCop(recaudo.sin_reportar_centavos)}.`,
         acciones: [],
         herramientas_usadas: [],
+        calculado_en: expect.any(String) as string,
+        tarjetas: [
+          expect.objectContaining({
+            tipo: 'CIFRAS',
+            filas: expect.arrayContaining([
+              expect.objectContaining({
+                etiqueta: 'Sin reportar',
+                valor_centavos: recaudo.sin_reportar_centavos,
+              }),
+            ]) as unknown[],
+          }),
+        ],
+        fuentes_legales: [],
+        borrador: null,
       });
       expect(canal.llamadas).toHaveLength(1);
     });
