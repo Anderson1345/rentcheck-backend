@@ -14,6 +14,7 @@ import { AlmacenamientoService } from '../almacenamiento/almacenamiento.service'
 import { exigirContratoDelArrendador } from '../common/contrato-del-arrendador';
 import { contratoVinculadoDelInquilino } from '../common/contrato-vinculado-inquilino';
 import { firmarTolerante } from '../common/firma-tolerante';
+import { registrarHecho, SISTEMA } from '../hecho/registrar-hecho';
 import { PrismaService } from '../prisma/prisma.service';
 import { ColaPorClave } from './cola-por-clave';
 import {
@@ -76,11 +77,28 @@ export class ReciboService {
     private readonly almacenamiento: AlmacenamientoService,
   ) {}
 
-  /** Punto único de escritura de la fila; separado para poder probar el fallo y la carrera. */
+  /**
+   * Punto único de escritura de la fila (y de su hecho, en la misma transacción y solo si la fila es nueva);
+   * separado para poder probar el fallo y la carrera.
+   */
   insertarFila(datos: Prisma.DocumentoEmitidoUncheckedCreateInput) {
-    return this.prisma.documentoEmitido.createMany({
-      data: [datos],
-      skipDuplicates: true,
+    return this.prisma.$transaction(async (tx) => {
+      const creadas = await tx.documentoEmitido.createMany({
+        data: [datos],
+        skipDuplicates: true,
+      });
+      if (creadas.count === 1) {
+        await registrarHecho(tx, {
+          tipo: 'RECIBO_EMITIDO',
+          contrato_id: datos.contrato_id,
+          documento_emitido_id: datos.id,
+          pago_id: datos.pago_id ?? undefined,
+          quien: SISTEMA,
+          antes: null,
+          despues: { numero: datos.numero },
+        });
+      }
+      return creadas;
     });
   }
 

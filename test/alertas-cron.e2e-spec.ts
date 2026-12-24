@@ -24,7 +24,7 @@ import { hoyEnBogota } from '../src/common/hoy-bogota.util';
 import { configurarApp } from '../src/configurar-app';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { registrarArrendador } from './helpers/crear-datos.helper';
-import { limpiarBd } from './helpers/limpiar-bd';
+import { limpiarBd, limpiarHechos } from './helpers/limpiar-bd';
 
 jest.setTimeout(120_000);
 
@@ -87,6 +87,7 @@ describe('Alertas del cron (e2e)', () => {
   // Cada prueba parte sin alertas ni contratos (el arrendador se conserva).
   beforeEach(async () => {
     await prisma.alerta.deleteMany();
+    await prisma.$transaction(limpiarHechos);
     await prisma.pago.deleteMany();
     await prisma.incrementoIPC.deleteMany();
     await prisma.contrato.deleteMany();

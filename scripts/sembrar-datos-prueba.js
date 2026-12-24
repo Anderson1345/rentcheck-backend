@@ -87,9 +87,15 @@ const prisma = new PrismaClient({ adapter });
 
 async function limpiarDatosDeNegocio() {
   // Orden de borrado respetando llaves foráneas: hijos antes que padres.
+  // El registro de hechos solo se puede limpiar con esta variable, local a la transacción.
+  await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT set_config('rentcheck.permitir_limpiar_hechos', 'si', true)`;
+    await tx.hecho.deleteMany();
+  });
   await prisma.alerta.deleteMany();
   await prisma.fotoInventario.deleteMany();
   await prisma.solicitudMantenimiento.deleteMany();
+  await prisma.documentoEmitido.deleteMany();
   await prisma.pago.deleteMany();
   await prisma.intentoCodigo.deleteMany();
   await prisma.avisoNoRenovacion.deleteMany();

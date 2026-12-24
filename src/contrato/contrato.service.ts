@@ -18,6 +18,8 @@ import {
 import { alertarAlInquilinoDelContrato } from '../alerta/crear-alerta';
 import { fechaDeAlerta } from '../alerta/textos-alerta';
 import { AlmacenamientoService } from '../almacenamiento/almacenamiento.service';
+import { diaDeHecho } from '../hecho/hecho.tipos';
+import { elArrendador, registrarHecho } from '../hecho/registrar-hecho';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   exigirConfirmacionSiSuperaTope,
@@ -353,6 +355,19 @@ export class ContratoService {
         },
       });
 
+      await registrarHecho(tx, {
+        tipo: 'INCREMENTO_APLICADO',
+        contrato_id: id,
+        incremento_id: incremento.id,
+        quien: elArrendador(arrendadorId),
+        antes: { canon_centavos: contrato.canon_centavos },
+        despues: {
+          canon_centavos: canonNuevo,
+          porcentaje,
+          desde: diaDeHecho(hoy),
+        },
+      });
+
       // B-50: el estado de pago se recalcula con el canon nuevo, en la misma
       // transacción y antes de leer el contrato para la respuesta.
       await recalcularEstadoPagoContrato(tx, id, hoy);
@@ -471,6 +486,7 @@ export class ContratoService {
         tipo: TipoProrroga.MANUAL,
         fechaAplicacion: hoy,
         hoy,
+        quien: elArrendador(arrendadorId),
       });
       if (!prorroga) {
         throw new ConflictException({
@@ -531,6 +547,14 @@ export class ContratoService {
         });
       }
 
+      await registrarHecho(tx, {
+        tipo: 'CONTRATO_CANCELADO',
+        contrato_id: id,
+        quien: elArrendador(arrendadorId),
+        antes: { estado: EstadoContrato.PROGRAMADO },
+        despues: { estado: EstadoContrato.CANCELADO },
+      });
+
       return tx.contrato.findUniqueOrThrow({
         where: { id },
         omit: { pdf_contrato_ruta: true, ...OMITIR_COPIA_INQUILINO },
@@ -552,7 +576,8 @@ export class ContratoService {
     if (!contrato) {
       throw new NotFoundException('Contrato no encontrado.');
     }
-    if (!contrato.codigo_acceso) {
+    const actual = contrato.codigo_acceso;
+    if (!actual) {
       throw new NotFoundException(
         'El contrato no tiene un código de acceso asociado.',
       );
@@ -560,13 +585,23 @@ export class ContratoService {
 
     for (let intento = 1; intento <= 5; intento += 1) {
       try {
-        const codigoAcceso = await this.prisma.codigoAcceso.update({
-          where: { id: contrato.codigo_acceso.id },
-          // El código nuevo invalida el anterior y vive 7 días desde ahora.
-          data: {
-            codigo: this.generarCodigoAcceso(),
-            expira_en: fechaExpiracionCodigo(),
-          },
+        const codigoAcceso = await this.prisma.$transaction(async (tx) => {
+          const nuevo = await tx.codigoAcceso.update({
+            where: { id: actual.id },
+            // El código nuevo invalida el anterior y vive 7 días desde ahora.
+            data: {
+              codigo: this.generarCodigoAcceso(),
+              expira_en: fechaExpiracionCodigo(),
+            },
+          });
+          await registrarHecho(tx, {
+            tipo: 'CODIGO_ACCESO_REGENERADO',
+            contrato_id: id,
+            quien: elArrendador(arrendadorId),
+            antes: null,
+            despues: null,
+          });
+          return nuevo;
         });
         return {
           codigo: codigoAcceso.codigo,
@@ -779,6 +814,21 @@ export class ContratoService {
                 contrato_id: contrato.id,
                 unidad_id: dto.unidad_id,
                 inquilino_id: inquilinoId,
+              },
+            });
+
+            await registrarHecho(tx, {
+              tipo: 'CONTRATO_CREADO',
+              contrato_id: contrato.id,
+              quien: elArrendador(arrendadorId),
+              antes: null,
+              despues: {
+                estado: contrato.estado,
+                canon_centavos: contrato.canon_centavos,
+                dia_pago: contrato.dia_pago,
+                deposito_centavos: contrato.deposito_centavos,
+                fecha_inicio: diaDeHecho(contrato.fecha_inicio),
+                fecha_fin: diaDeHecho(contrato.fecha_fin),
               },
             });
 

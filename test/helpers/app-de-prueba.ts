@@ -1,0 +1,78 @@
+import { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import { ThrottlerGuard } from '@nestjs/throttler';
+import { App } from 'supertest/types';
+import { AlmacenamientoService } from '../../src/almacenamiento/almacenamiento.service';
+import { AppModule } from '../../src/app.module';
+import { configurarApp } from '../../src/configurar-app';
+import { PrismaService } from '../../src/prisma/prisma.service';
+import { limpiarBd } from './limpiar-bd';
+
+/** Bucket en memoria: guarda lo subido para poder comprobar huérfanos y descargar, sin salir a la red. */
+export class BucketEnMemoria {
+  readonly archivos = new Map<string, Buffer>();
+
+  subirArchivo(buffer: Buffer, ruta: string): Promise<string> {
+    this.archivos.set(ruta, buffer);
+    return Promise.resolve(ruta);
+  }
+
+  eliminarArchivo(ruta: string): Promise<void> {
+    this.archivos.delete(ruta);
+    return Promise.resolve();
+  }
+
+  descargarArchivo(ruta: string): Promise<Buffer> {
+    const archivo = this.archivos.get(ruta);
+    return archivo
+      ? Promise.resolve(archivo)
+      : Promise.reject(new Error('El archivo no existe.'));
+  }
+
+  generarUrlFirmada(ruta: string): Promise<string> {
+    return Promise.resolve(
+      `https://bucket.invalid/${Buffer.from(ruta).toString('hex').slice(0, 24)}`,
+    );
+  }
+}
+
+export interface AppDePrueba {
+  app: INestApplication<App>;
+  prisma: PrismaService;
+  bucket: BucketEnMemoria;
+  cerrar: () => Promise<void>;
+}
+
+/**
+ * La aplicación completa con la configuración real, la base de pruebas limpia y el bucket en memoria. Sin límite
+ * de peticiones por minuto, salvo `conLimite` (para probar el límite mismo).
+ */
+export async function levantarApp(
+  opciones: { conLimite?: boolean } = {},
+): Promise<AppDePrueba> {
+  if (!opciones.conLimite) {
+    jest.spyOn(ThrottlerGuard.prototype, 'canActivate').mockResolvedValue(true);
+  }
+  const bucket = new BucketEnMemoria();
+  const modulo = await Test.createTestingModule({ imports: [AppModule] })
+    .overrideProvider(AlmacenamientoService)
+    .useValue(bucket)
+    .compile();
+  const app = modulo.createNestApplication<INestApplication<App>>();
+  configurarApp(app);
+  await app.init();
+  const prisma = app.get(PrismaService);
+  await limpiarBd(prisma);
+  return {
+    app,
+    prisma,
+    bucket,
+    cerrar: async () => {
+      try {
+        await limpiarBd(prisma);
+      } finally {
+        await app.close();
+      }
+    },
+  };
+}

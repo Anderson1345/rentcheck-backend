@@ -368,6 +368,7 @@ export class ContratoController {
       id,
       { unidad: { inmueble: { arrendador_id: arrendadorId } } },
       RolSolicitante.ARRENDADOR,
+      arrendadorId,
       dto.motivo,
     );
   }
@@ -395,6 +396,7 @@ export class ContratoController {
       id,
       { unidad: { inmueble: { arrendador_id: arrendadorId } } },
       RolSolicitante.ARRENDADOR,
+      arrendadorId,
     );
   }
 
@@ -481,6 +483,7 @@ export class ContratoController {
       id,
       { unidad: { inmueble: { arrendador_id: arrendadorId } } },
       RolSolicitante.ARRENDADOR,
+      arrendadorId,
       dto.motivo,
       dto.fecha_efectiva,
     );
@@ -510,6 +513,7 @@ export class ContratoController {
       id,
       { unidad: { inmueble: { arrendador_id: arrendadorId } } },
       RolSolicitante.ARRENDADOR,
+      arrendadorId,
     );
   }
 
@@ -537,6 +541,7 @@ export class ContratoController {
       id,
       { unidad: { inmueble: { arrendador_id: arrendadorId } } },
       RolSolicitante.ARRENDADOR,
+      arrendadorId,
     );
   }
 }

@@ -13,6 +13,8 @@ import {
 } from '../common/deuda-contrato.util';
 import { firmarTolerante } from '../common/firma-tolerante';
 import { hoyEnBogota } from '../common/hoy-bogota.util';
+import { diaDeHecho } from '../hecho/hecho.tipos';
+import { elArrendador, registrarHecho } from '../hecho/registrar-hecho';
 import { PrismaService } from '../prisma/prisma.service';
 import { ColaPorClave } from './cola-por-clave';
 import { PazYSalvoRespuestaDto } from './dto/paz-y-salvo-respuesta.dto';
@@ -53,11 +55,33 @@ export class PazYSalvoService {
     private readonly almacenamiento: AlmacenamientoService,
   ) {}
 
-  /** Punto único de escritura de la fila; separado para poder probar el fallo y la carrera. */
+  /**
+   * Punto único de escritura de la fila (y de su hecho, en la misma transacción y solo si la fila es nueva);
+   * separado para poder probar el fallo y la carrera.
+   */
   insertarFila(datos: Prisma.DocumentoEmitidoUncheckedCreateInput) {
-    return this.prisma.documentoEmitido.createMany({
-      data: [datos],
-      skipDuplicates: true,
+    return this.prisma.$transaction(async (tx) => {
+      const creadas = await tx.documentoEmitido.createMany({
+        data: [datos],
+        skipDuplicates: true,
+      });
+      if (creadas.count === 1) {
+        await registrarHecho(tx, {
+          tipo: 'PAZ_Y_SALVO_EMITIDO',
+          contrato_id: datos.contrato_id,
+          documento_emitido_id: datos.id,
+          quien: elArrendador(datos.arrendador_id),
+          antes: null,
+          despues: {
+            numero: datos.numero,
+            fecha_corte:
+              datos.fecha_corte instanceof Date
+                ? diaDeHecho(datos.fecha_corte)
+                : null,
+          },
+        });
+      }
+      return creadas;
     });
   }
 

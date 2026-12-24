@@ -78,6 +78,7 @@ Los archivos de docs/ son copias de solo lectura: no los modifiques; si encuentr
 - `emergencia` del asistente la decide el servidor con el mensaje del INQUILINO (`esEmergencia`), nunca el modelo; si es true, la respuesta empieza con `AVISO_EMERGENCIA`.
 - Un cuerpo que debe rechazar campos de más usa `CuerpoEstrictoPipe` (`src/common/pipes/cuerpo-estricto.pipe.ts`), con el parámetro tipado como interfaz.
 - Cuotas de IA por defecto: 120 por usuario y 800 globales por día de Bogotá (configurables por variable de entorno); el global se mantiene por debajo de 1.000, el límite gratuito diario del proveedor.
+- Hechos (BK1 F1): todo cambio nuevo registra su hecho con `registrarHecho(tx, ...)` (`src/hecho/`), en la MISMA transacción y solo si su escritura condicionada aplicó. La base rechaza cambiarlos o borrarlos. Un tipo nuevo se agrega en `TipoHecho`, `DatosDeHecho` (forma de `antes` y `despues`) y `VISIBLE_PARA_INQUILINO`. Nunca llevan datos personales, textos escritos por personas, códigos, rutas ni URL.
 
 ## Verificación antes de reportar
 npx prisma generate && npx tsc --noEmit && npm run lint && npm run test:e2e

@@ -1,6 +1,6 @@
 import { Logger } from '@nestjs/common';
 import { DocumentoEmitido, Prisma, TipoDocumentoEmitido } from '@prisma/client';
-import { createHash } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
 import { AlmacenamientoService } from '../almacenamiento/almacenamiento.service';
 import { PrismaService } from '../prisma/prisma.service';
 import {
@@ -92,6 +92,7 @@ export async function emitirNumerado(
     let creadas: number;
     try {
       ({ count: creadas } = await op.insertarFila({
+        id: randomUUID(),
         arrendador_id: op.arrendadorId,
         contrato_id: op.contratoId,
         tipo: op.tipo,

@@ -1,0 +1,157 @@
+import {
+  EstadoContrato,
+  EstadoPago,
+  EstadoSolicitudMantenimiento,
+  Momento,
+  MotivoRechazoPago,
+  TipoHecho,
+  TipoProrroga,
+  UrgenciaMantenimiento,
+} from '@prisma/client';
+
+/** Día calendario `AAAA-MM-DD` (nunca un instante). */
+export type Dia = string;
+
+/** `AAAA-MM-DD` de una fecha de día de la base (`@db.Date`, medianoche UTC). */
+export function diaDeHecho(fecha: Date): Dia {
+  return fecha.toISOString().slice(0, 10);
+}
+
+/** Lo que se registra de un pago: valores y fechas, nunca quién ni el archivo. */
+export interface PagoEnHecho {
+  estado: EstadoPago;
+  monto_centavos: number;
+  periodo: Dia;
+  fecha_reportada: Dia;
+}
+
+/** Términos del contrato que se pueden registrar con su valor (los textos libres solo se nombran en `campos`). */
+export interface TerminosEnHecho {
+  estado?: EstadoContrato;
+  canon_centavos?: number;
+  dia_pago?: number;
+  deposito_centavos?: number | null;
+  fecha_inicio?: Dia;
+  fecha_fin?: Dia;
+}
+
+interface CambioDeEstadoContrato {
+  antes: { estado: EstadoContrato };
+  despues: { estado: EstadoContrato };
+}
+
+/**
+ * Forma de `antes` y `despues` de cada tipo de hecho. Solo estados, valores en centavos, fechas de día y
+ * motivos de catálogo: NUNCA nombres, cédulas, teléfonos, correos, direcciones, textos escritos por personas,
+ * códigos, rutas ni URL. Un tipo nuevo no compila hasta que se describe aquí.
+ */
+export interface DatosDeHecho {
+  PAGO_REPORTADO: { antes: null; despues: PagoEnHecho };
+  PAGO_REEMPLAZADO: {
+    antes: { estado: EstadoPago };
+    despues: { estado: EstadoPago };
+  };
+  PAGO_APROBADO: {
+    antes: { estado: EstadoPago };
+    despues: PagoEnHecho;
+  };
+  PAGO_NO_APROBADO: {
+    antes: { estado: EstadoPago };
+    despues: PagoEnHecho & { motivo: MotivoRechazoPago | null };
+  };
+  CONTRATO_CREADO: {
+    antes: null;
+    despues: Required<TerminosEnHecho>;
+  };
+  CONTRATO_VINCULADO: { antes: null; despues: null };
+  /** `campos` nombra lo que cambió; los valores solo van para montos, días y estado. */
+  CONTRATO_CORREGIDO: {
+    antes: TerminosEnHecho;
+    despues: TerminosEnHecho & { campos: string[] };
+  };
+  CONTRATO_ACTIVADO: CambioDeEstadoContrato;
+  CONTRATO_VENCIDO: CambioDeEstadoContrato;
+  CONTRATO_CANCELADO: CambioDeEstadoContrato;
+  CONTRATO_TERMINADO: CambioDeEstadoContrato;
+  INCREMENTO_APLICADO: {
+    antes: { canon_centavos: number };
+    despues: { canon_centavos: number; porcentaje: number; desde: Dia };
+  };
+  PRORROGA_APLICADA: {
+    antes: { fecha_fin: Dia };
+    despues: { fecha_fin: Dia; meses: number; tipo: TipoProrroga };
+  };
+  AVISO_NO_RENOVACION_DADO: { antes: null; despues: { fecha_fin: Dia } };
+  AVISO_NO_RENOVACION_CANCELADO: { antes: null; despues: { fecha_fin: Dia } };
+  TERMINACION_SOLICITADA: { antes: null; despues: { fecha_efectiva: Dia } };
+  TERMINACION_CONFIRMADA: {
+    antes: null;
+    despues: { fecha_efectiva: Dia | null };
+  };
+  TERMINACION_CANCELADA: {
+    antes: { fecha_efectiva: Dia | null };
+    despues: null;
+  };
+  ARREGLO_PEDIDO: {
+    antes: null;
+    despues: {
+      estado: EstadoSolicitudMantenimiento;
+      urgencia: UrgenciaMantenimiento;
+    };
+  };
+  ARREGLO_CAMBIO_ESTADO: {
+    antes: { estado: EstadoSolicitudMantenimiento };
+    despues: { estado: EstadoSolicitudMantenimiento };
+  };
+  FOTO_INVENTARIO_AGREGADA: { antes: null; despues: { momento: Momento } };
+  RECIBO_EMITIDO: { antes: null; despues: { numero: number } };
+  PAZ_Y_SALVO_EMITIDO: {
+    antes: null;
+    despues: { numero: number; fecha_corte: Dia | null };
+  };
+  CODIGO_ACCESO_REGENERADO: { antes: null; despues: null };
+}
+
+// Falla al compilar si el enum de la base tiene un tipo sin describir, o al revés.
+type SinDescribir = Exclude<TipoHecho, keyof DatosDeHecho>;
+type SinEnum = Exclude<keyof DatosDeHecho, TipoHecho>;
+const TODOS_DESCRITOS: [SinDescribir, SinEnum] extends [never, never]
+  ? true
+  : never = true;
+void TODOS_DESCRITOS;
+
+/**
+ * ¿Lo ve también el inquilino en la historia de su contrato? `false` es lo que solo le importa al arrendador.
+ * Obliga a decidirlo para cada tipo nuevo.
+ */
+export const VISIBLE_PARA_INQUILINO: Record<TipoHecho, boolean> = {
+  PAGO_REPORTADO: true,
+  PAGO_REEMPLAZADO: true,
+  PAGO_APROBADO: true,
+  PAGO_NO_APROBADO: true,
+  CONTRATO_CREADO: true,
+  CONTRATO_VINCULADO: true,
+  // Las correcciones son del borrador: solo se pueden hacer antes de que el inquilino vincule el contrato.
+  CONTRATO_CORREGIDO: false,
+  CONTRATO_ACTIVADO: true,
+  CONTRATO_VENCIDO: true,
+  CONTRATO_CANCELADO: true,
+  CONTRATO_TERMINADO: true,
+  INCREMENTO_APLICADO: true,
+  PRORROGA_APLICADA: true,
+  AVISO_NO_RENOVACION_DADO: true,
+  AVISO_NO_RENOVACION_CANCELADO: true,
+  TERMINACION_SOLICITADA: true,
+  TERMINACION_CONFIRMADA: true,
+  TERMINACION_CANCELADA: true,
+  ARREGLO_PEDIDO: true,
+  ARREGLO_CAMBIO_ESTADO: true,
+  FOTO_INVENTARIO_AGREGADA: true,
+  RECIBO_EMITIDO: true,
+  PAZ_Y_SALVO_EMITIDO: true,
+  CODIGO_ACCESO_REGENERADO: false,
+};
+
+export const TIPOS_VISIBLES_PARA_INQUILINO: TipoHecho[] = Object.values(
+  TipoHecho,
+).filter((tipo) => VISIBLE_PARA_INQUILINO[tipo]);

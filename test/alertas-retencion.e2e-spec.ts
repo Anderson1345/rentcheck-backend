@@ -21,7 +21,7 @@ import { configurarApp } from '../src/configurar-app';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { fechasMalFormadas } from './helpers/fechas.helper';
 import { registrarArrendador } from './helpers/crear-datos.helper';
-import { limpiarBd } from './helpers/limpiar-bd';
+import { limpiarBd, limpiarHechos } from './helpers/limpiar-bd';
 
 jest.setTimeout(120_000);
 
@@ -219,6 +219,7 @@ describe('Alertas: retención, mora semanal, vencimiento único y fechas (e2e)',
   beforeEach(async () => {
     jest.restoreAllMocks();
     await prisma.alerta.deleteMany();
+    await prisma.$transaction(limpiarHechos);
     await prisma.pago.deleteMany();
     await prisma.incrementoIPC.deleteMany();
     await prisma.prorroga.deleteMany();

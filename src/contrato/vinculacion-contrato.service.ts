@@ -8,6 +8,7 @@ import {
   SELECT_PARA_CUENTA,
 } from '../common/deuda-contrato.util';
 import { hoyEnBogota } from '../common/hoy-bogota.util';
+import { elInquilino, registrarHecho } from '../hecho/registrar-hecho';
 import { PrismaService } from '../prisma/prisma.service';
 import { errorCodigoNoValido } from './codigo-no-valido.exception';
 import { IntentosCodigoService } from './intentos-codigo.service';
@@ -55,6 +56,13 @@ export class VinculacionContratoService {
       return false;
     }
 
+    await registrarHecho(tx, {
+      tipo: 'CONTRATO_VINCULADO',
+      contrato_id: contratoId,
+      quien: elInquilino(inquilinoId),
+      antes: null,
+      despues: null,
+    });
     await alertarAlArrendadorDelContrato(
       tx,
       contratoId,

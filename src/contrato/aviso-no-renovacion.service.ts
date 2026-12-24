@@ -14,6 +14,8 @@ import { resumenAvisoNoRenovacion } from '../common/aviso-no-renovacion.util';
 import { hoyEnBogota } from '../common/hoy-bogota.util';
 import { OMITIR_COPIA_INQUILINO } from '../common/inquilino-copia';
 import { alertarALaContraparte } from '../alerta/crear-alerta';
+import { diaDeHecho } from '../hecho/hecho.tipos';
+import { quienEs, registrarHecho } from '../hecho/registrar-hecho';
 import { PrismaService } from '../prisma/prisma.service';
 
 /** Cómo se localiza el contrato de quien actúa (pertenencia, nunca por rol). */
@@ -43,7 +45,7 @@ export class AvisoNoRenovacionService {
     contratoId: string,
     alcance: Alcance,
     hoy: Date,
-  ): Promise<void> {
+  ): Promise<{ fecha_fin: Date }> {
     const contrato = await tx.contrato.findFirst({
       where: { id: contratoId, ...alcance },
       select: { estado: true, fecha_fin: true },
@@ -65,6 +67,7 @@ export class AvisoNoRenovacionService {
         detalles: { fecha_fin: contrato.fecha_fin.toISOString().slice(0, 10) },
       });
     }
+    return { fecha_fin: contrato.fecha_fin };
   }
 
   private async respuesta(
@@ -90,12 +93,18 @@ export class AvisoNoRenovacionService {
     contratoId: string,
     alcance: Alcance,
     rol: RolSolicitante,
+    actorId: string,
     motivo?: string,
   ) {
     const hoy = hoyEnBogota();
 
     return this.prisma.$transaction(async (tx) => {
-      await this.contratoEnPlazo(tx, contratoId, alcance, hoy);
+      const { fecha_fin } = await this.contratoEnPlazo(
+        tx,
+        contratoId,
+        alcance,
+        hoy,
+      );
 
       const creado = await tx.avisoNoRenovacion.createMany({
         data: [
@@ -123,6 +132,13 @@ export class AvisoNoRenovacionService {
         }
       }
 
+      await registrarHecho(tx, {
+        tipo: 'AVISO_NO_RENOVACION_DADO',
+        contrato_id: contratoId,
+        quien: quienEs(rol, actorId),
+        antes: null,
+        despues: { fecha_fin: diaDeHecho(fecha_fin) },
+      });
       await alertarALaContraparte(
         tx,
         contratoId,
@@ -139,11 +155,21 @@ export class AvisoNoRenovacionService {
     });
   }
 
-  async cancelar(contratoId: string, alcance: Alcance, rol: RolSolicitante) {
+  async cancelar(
+    contratoId: string,
+    alcance: Alcance,
+    rol: RolSolicitante,
+    actorId: string,
+  ) {
     const hoy = hoyEnBogota();
 
     return this.prisma.$transaction(async (tx) => {
-      await this.contratoEnPlazo(tx, contratoId, alcance, hoy);
+      const { fecha_fin } = await this.contratoEnPlazo(
+        tx,
+        contratoId,
+        alcance,
+        hoy,
+      );
 
       const resultado = await tx.avisoNoRenovacion.updateMany({
         where: { contrato_id: contratoId, cancelado_en: null, dado_por: rol },
@@ -162,6 +188,13 @@ export class AvisoNoRenovacionService {
         });
       }
 
+      await registrarHecho(tx, {
+        tipo: 'AVISO_NO_RENOVACION_CANCELADO',
+        contrato_id: contratoId,
+        quien: quienEs(rol, actorId),
+        antes: null,
+        despues: { fecha_fin: diaDeHecho(fecha_fin) },
+      });
       await alertarALaContraparte(
         tx,
         contratoId,

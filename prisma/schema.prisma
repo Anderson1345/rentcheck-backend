@@ -31,6 +31,7 @@ model Arrendador {
   solicitudes_mantenimiento SolicitudMantenimiento[] 
   alertas             Alerta[]
   documentos_emitidos DocumentoEmitido[]
+  hechos              Hecho[]
 }
 
 
@@ -88,6 +89,7 @@ model Unidad {
   codigos_acceso         CodigoAcceso[]
   solicitudes_mantenimiento SolicitudMantenimiento[]
   fotos_inventario       FotoInventario[]
+  hechos                 Hecho[]
 }
 
 
@@ -183,6 +185,7 @@ model Contrato {
   fotos_inventario      FotoInventario[]
   alertas               Alerta[]
   documentos_emitidos   DocumentoEmitido[]
+  hechos                Hecho[]
 }
 
 
@@ -198,6 +201,7 @@ model IncrementoIPC {
   ipc_referencia_porcentaje  Decimal?
   creado_en                DateTime  @default(now())
   documento                DocumentoContrato?
+  hechos                   Hecho[]
 }
 
 enum TipoProrroga {
@@ -216,6 +220,7 @@ model Prorroga {
   tipo               TipoProrroga
   creado_en          DateTime     @default(now())
   documento          DocumentoContrato?
+  hechos             Hecho[]
 
   @@index([contrato_id])
 }
@@ -324,10 +329,13 @@ model Pago {
   motivo_rechazo  MotivoRechazoPago?
   /// Mensaje opcional del rechazo (hasta 200 caracteres; el tope se valida en el DTO).
   mensaje_rechazo String?
+  /// Cuándo el arrendador lo aprobó o no lo aprobó (B-76). Nulo en los pendientes, los reemplazados y los resueltos antes de BK1.
+  resuelto_en     DateTime?   @db.Timestamptz(3)
   creado_en       DateTime    @default(now())
   actualizado_en  DateTime    @updatedAt
   alertas         Alerta[]
   documento_emitido DocumentoEmitido?
+  hechos          Hecho[]
 }
 
 
@@ -357,6 +365,7 @@ model DocumentoEmitido {
   pago                Pago?                @relation(fields: [pago_id], references: [id], onDelete: Restrict)
   fecha_corte         DateTime?            @db.Date
   anulado_en          DateTime?
+  hechos              Hecho[]
 
   @@unique([arrendador_id, tipo, numero])
   @@unique([codigo_verificacion])
@@ -388,7 +397,10 @@ model SolicitudMantenimiento {
   estado         EstadoSolicitudMantenimiento @default(PENDIENTE)
   creado_en      DateTime                     @default(now())
   actualizado_en DateTime                     @updatedAt
+  /// Cuándo quedó RESUELTO. Nulo si no lo está o si se resolvió antes de BK1.
+  resuelta_en    DateTime?                    @db.Timestamptz(3)
   alertas        Alerta[]
+  hechos         Hecho[]
 }
 
 
@@ -538,4 +550,83 @@ model UsoIa {
 
   @@index([creado_en])
   @@index([usuario_id, creado_en])
+}
+
+/// Qué pasó (BK1 F1, B-99). Cada valor tiene su forma de `antes` y `despues` en `src/hecho/hecho.tipos.ts`.
+enum TipoHecho {
+  PAGO_REPORTADO
+  PAGO_REEMPLAZADO
+  PAGO_APROBADO
+  PAGO_NO_APROBADO
+  CONTRATO_CREADO
+  CONTRATO_VINCULADO
+  CONTRATO_CORREGIDO
+  CONTRATO_ACTIVADO
+  CONTRATO_VENCIDO
+  CONTRATO_CANCELADO
+  CONTRATO_TERMINADO
+  INCREMENTO_APLICADO
+  PRORROGA_APLICADA
+  AVISO_NO_RENOVACION_DADO
+  AVISO_NO_RENOVACION_CANCELADO
+  TERMINACION_SOLICITADA
+  TERMINACION_CONFIRMADA
+  TERMINACION_CANCELADA
+  ARREGLO_PEDIDO
+  ARREGLO_CAMBIO_ESTADO
+  FOTO_INVENTARIO_AGREGADA
+  RECIBO_EMITIDO
+  PAZ_Y_SALVO_EMITIDO
+  CODIGO_ACCESO_REGENERADO
+}
+
+enum ActorHecho {
+  ARRENDADOR
+  INQUILINO
+  SISTEMA
+}
+
+enum MedioHecho {
+  APP
+  ENLACE
+  SISTEMA
+}
+
+/// Registro de hechos (BK1 F1): quién cambió qué, cuándo y cómo estaba antes. Solo se agrega: los disparadores
+/// `hecho_no_se_cambia` y `hecho_no_se_vacia` (en la migración; Prisma no los modela) rechazan UPDATE, DELETE y
+/// TRUNCATE. Se escribe solo con `registrarHecho` (src/hecho). Sin datos personales.
+model Hecho {
+  id                   String                  @id @default(uuid()) @db.Uuid
+  /// Desempata los hechos del mismo instante en el orden en que se escribieron.
+  secuencia            BigInt                  @unique @default(autoincrement())
+  arrendador_id        String                  @db.Uuid
+  arrendador           Arrendador              @relation(fields: [arrendador_id], references: [id], onDelete: Restrict)
+  contrato_id          String?                 @db.Uuid
+  contrato             Contrato?               @relation(fields: [contrato_id], references: [id], onDelete: Restrict)
+  unidad_id            String?                 @db.Uuid
+  unidad               Unidad?                 @relation(fields: [unidad_id], references: [id], onDelete: Restrict)
+  tipo                 TipoHecho
+  actor                ActorHecho
+  /// Id del arrendador o del inquilino que lo hizo; nulo si fue el sistema. Sin clave foránea: puede ser de cualquiera de las dos tablas.
+  actor_id             String?                 @db.Uuid
+  medio                MedioHecho
+  pago_id              String?                 @db.Uuid
+  pago                 Pago?                   @relation(fields: [pago_id], references: [id], onDelete: Restrict)
+  solicitud_id         String?                 @db.Uuid
+  solicitud            SolicitudMantenimiento? @relation(fields: [solicitud_id], references: [id], onDelete: Restrict)
+  documento_emitido_id String?                 @db.Uuid
+  documento_emitido    DocumentoEmitido?       @relation(fields: [documento_emitido_id], references: [id], onDelete: Restrict)
+  incremento_id        String?                 @db.Uuid
+  incremento           IncrementoIPC?          @relation(fields: [incremento_id], references: [id], onDelete: Restrict)
+  prorroga_id          String?                 @db.Uuid
+  prorroga             Prorroga?               @relation(fields: [prorroga_id], references: [id], onDelete: Restrict)
+  antes                Json?
+  despues              Json?
+  ocurrido_en          DateTime                @db.Timestamptz(3)
+
+  @@index([contrato_id, ocurrido_en(sort: Desc), secuencia(sort: Desc)])
+  @@index([arrendador_id, ocurrido_en(sort: Desc)])
+  @@index([unidad_id, ocurrido_en(sort: Desc)])
+  @@index([solicitud_id])
+  @@index([pago_id])
 }

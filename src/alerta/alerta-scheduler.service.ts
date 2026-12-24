@@ -19,6 +19,7 @@ import {
   mesesDelTerminoInicial,
 } from '../contrato/aplicar-prorroga';
 import { DocumentoContratoService } from '../contrato/documento-contrato.service';
+import { registrarHecho, SISTEMA } from '../hecho/registrar-hecho';
 import { alertarAlInquilinoDelContrato, crearAlerta } from './crear-alerta';
 import { LimpiezaTecnicaService } from './limpieza-tecnica.service';
 import { fechaDeAlerta } from './textos-alerta';
@@ -380,18 +381,16 @@ export class AlertaSchedulerService {
           })) !== null;
 
         if (conAviso || haySucesor) {
-          const resultado = await this.prisma.contrato.updateMany({
-            where: {
-              id: candidato.id,
-              estado: EstadoContrato.ACTIVO,
+          vencidos += await this.vencerContrato(
+            candidato.id,
+            EstadoContrato.ACTIVO,
+            {
               fecha_fin: { lt: hoy },
               ...(conAviso
                 ? { aviso_no_renovacion: { is: { cancelado_en: null } } }
                 : {}),
             },
-            data: { estado: EstadoContrato.VENCIDO },
-          });
-          vencidos += resultado.count;
+          );
         } else if (await this.prorrogarAutomaticamente(candidato.id, hoy)) {
           prorrogados += 1;
         }
@@ -408,6 +407,33 @@ export class AlertaSchedulerService {
       `Cron de vencimientos: ${vencidos} contrato(s) vencido(s), ${prorrogados} prorrogado(s) automáticamente, ${errores} error(es).`,
     );
     return { vencidos, prorrogados, errores };
+  }
+
+  /**
+   * Pasa un contrato a VENCIDO si sigue en `origen` y cumple `condicion`, y registra el hecho en la misma
+   * transacción. Devuelve 1 si lo cambió y 0 si otra corrida ya lo había hecho (entonces no registra nada).
+   */
+  private vencerContrato(
+    id: string,
+    origen: EstadoContrato,
+    condicion: Prisma.ContratoWhereInput,
+  ): Promise<number> {
+    return this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.contrato.updateMany({
+        where: { ...condicion, id, estado: origen },
+        data: { estado: EstadoContrato.VENCIDO },
+      });
+      if (count === 1) {
+        await registrarHecho(tx, {
+          tipo: 'CONTRATO_VENCIDO',
+          contrato_id: id,
+          quien: SISTEMA,
+          antes: { estado: origen },
+          despues: { estado: EstadoContrato.VENCIDO },
+        });
+      }
+      return count;
+    });
   }
 
   /**
@@ -463,6 +489,7 @@ export class AlertaSchedulerService {
           tipo: TipoProrroga.AUTOMATICA,
           fechaAplicacion: sumarDiasUTC(fechaFin, 1),
           hoy,
+          quien: SISTEMA,
         });
         if (!prorroga) {
           if (aplicadas === 0) {
@@ -535,6 +562,13 @@ export class AlertaSchedulerService {
         if (resultado.count === 0) {
           return false;
         }
+        await registrarHecho(tx, {
+          tipo: 'CONTRATO_TERMINADO',
+          contrato_id: id,
+          quien: SISTEMA,
+          antes: { estado: EstadoContrato.ACTIVO },
+          despues: { estado: EstadoContrato.TERMINADO_ANTICIPADAMENTE },
+        });
         await recalcularEstadoPagoContrato(tx, id, hoy);
         return true;
       });
@@ -573,15 +607,9 @@ export class AlertaSchedulerService {
     let pendientes = 0;
     for (const { id, fecha_fin } of candidatos) {
       if (fecha_fin.getTime() < hoy.getTime()) {
-        const vencido = await this.prisma.contrato.updateMany({
-          where: {
-            id,
-            estado: EstadoContrato.PROGRAMADO,
-            fecha_fin: { lt: hoy },
-          },
-          data: { estado: EstadoContrato.VENCIDO },
+        vencidos += await this.vencerContrato(id, EstadoContrato.PROGRAMADO, {
+          fecha_fin: { lt: hoy },
         });
-        vencidos += vencido.count;
         continue;
       }
 
@@ -599,6 +627,13 @@ export class AlertaSchedulerService {
           if (resultado.count === 0) {
             return false;
           }
+          await registrarHecho(tx, {
+            tipo: 'CONTRATO_ACTIVADO',
+            contrato_id: id,
+            quien: SISTEMA,
+            antes: { estado: EstadoContrato.PROGRAMADO },
+            despues: { estado: EstadoContrato.ACTIVO },
+          });
           await recalcularEstadoPagoContrato(tx, id, hoy);
           return true;
         });

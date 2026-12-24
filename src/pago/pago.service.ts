@@ -48,6 +48,12 @@ import {
 } from '../idempotencia/idempotencia.service';
 import { CrearPagoDto } from './dto/crear-pago.dto';
 import { ReciboService } from '../recibo/recibo.service';
+import { diaDeHecho, PagoEnHecho } from '../hecho/hecho.tipos';
+import {
+  elArrendador,
+  elInquilino,
+  registrarHecho,
+} from '../hecho/registrar-hecho';
 import { PeriodoCuentaPago, periodoCuentaDelPago } from './periodo-cuenta.util';
 import {
   exigirContratoAdmitePagos,
@@ -57,6 +63,20 @@ import {
   RechazarPagoDto,
   validarReglasMotivoRechazo,
 } from './dto/rechazar-pago.dto';
+
+function pagoEnHecho(pago: {
+  estado: EstadoPago;
+  monto_centavos: number;
+  periodo: Date;
+  fecha_reportada: Date;
+}): PagoEnHecho {
+  return {
+    estado: pago.estado,
+    monto_centavos: pago.monto_centavos,
+    periodo: diaDeHecho(pago.periodo),
+    fecha_reportada: diaDeHecho(pago.fecha_reportada),
+  };
+}
 
 @Injectable()
 export class PagoService {
@@ -264,21 +284,23 @@ export class PagoService {
           estado: EstadoPago.PENDIENTE,
         };
 
-        const pendientes = contrato.pagos.filter(
-          (pago) =>
-            pago.estado === EstadoPago.PENDIENTE &&
-            pago.periodo.getTime() === periodo.getTime(),
-        ).length;
-        if (pendientes > 0) {
+        const pendientes = await tx.pago.findMany({
+          where: {
+            contrato_id: contrato.id,
+            periodo,
+            estado: EstadoPago.PENDIENTE,
+          },
+          select: { id: true },
+        });
+        if (pendientes.length > 0) {
           const reemplazados = await tx.pago.updateMany({
             where: {
-              contrato_id: contrato.id,
-              periodo,
+              id: { in: pendientes.map((p) => p.id) },
               estado: EstadoPago.PENDIENTE,
             },
             data: { estado: EstadoPago.REEMPLAZADO },
           });
-          if (reemplazados.count !== pendientes) {
+          if (reemplazados.count !== pendientes.length) {
             throw new ConflictException({
               codigo: 'PAGO_YA_PROCESADO',
               mensaje:
@@ -287,7 +309,27 @@ export class PagoService {
           }
         }
 
+        const quien = elInquilino(datos.inquilinoId);
+        for (const { id } of pendientes) {
+          await registrarHecho(tx, {
+            tipo: 'PAGO_REEMPLAZADO',
+            contrato_id: contrato.id,
+            pago_id: id,
+            quien,
+            antes: { estado: EstadoPago.PENDIENTE },
+            despues: { estado: EstadoPago.REEMPLAZADO },
+          });
+        }
+
         const creado = await tx.pago.create({ data: datosNuevoPago });
+        await registrarHecho(tx, {
+          tipo: 'PAGO_REPORTADO',
+          contrato_id: contrato.id,
+          pago_id: creado.id,
+          quien,
+          antes: null,
+          despues: pagoEnHecho(creado),
+        });
 
         if (datos.reclamoId) {
           await this.idempotencia.asociarRecurso(
@@ -434,6 +476,7 @@ export class PagoService {
           },
           data: {
             estado: nuevoEstado,
+            resuelto_en: new Date(),
             // Solo el rechazo escribe el motivo; aprobar nunca toca estos campos.
             ...(rechazo
               ? {
@@ -477,6 +520,18 @@ export class PagoService {
         const pago = await tx.pago.findUniqueOrThrow({
           where: { id },
           include: this.INCLUDE_PAGO,
+        });
+        await registrarHecho(tx, {
+          contrato_id: pago.contrato_id,
+          pago_id: id,
+          quien: elArrendador(arrendadorId),
+          antes: { estado: EstadoPago.PENDIENTE },
+          ...(rechazo
+            ? {
+                tipo: 'PAGO_NO_APROBADO',
+                despues: { ...pagoEnHecho(pago), motivo: rechazo.motivo },
+              }
+            : { tipo: 'PAGO_APROBADO', despues: pagoEnHecho(pago) }),
         });
         return { pago, periodos };
       },

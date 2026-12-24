@@ -1,0 +1,652 @@
+import { HttpStatus, INestApplication } from '@nestjs/common';
+import { Prisma, TipoHecho } from '@prisma/client';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import request from 'supertest';
+import { App } from 'supertest/types';
+import { AlertaSchedulerService } from '../src/alerta/alerta-scheduler.service';
+import { hoyEnBogota } from '../src/common/hoy-bogota.util';
+import { PaginaHechosDto } from '../src/hecho/dto/hechos.dto';
+import { elArrendador, registrarHecho } from '../src/hecho/registrar-hecho';
+import { IdempotenciaService } from '../src/idempotencia/idempotencia.service';
+import { PrismaService } from '../src/prisma/prisma.service';
+import { levantarApp } from './helpers/app-de-prueba';
+import { archivoDePrueba } from './helpers/archivos.helper';
+import {
+  autenticarInquilino,
+  crearContrato,
+  crearInmueble,
+  registrarArrendador,
+  RespuestaCrearContrato,
+} from './helpers/crear-datos.helper';
+import { enDias } from './helpers/fechas.helper';
+
+const NOMBRE_ARRENDADOR = 'Rosalba Quintanilla';
+const NOMBRE_INQUILINO = 'Fermin Zubizarreta';
+const TELEFONO = '3114567890';
+const DIRECCION = 'Calle 123 # 45-67';
+const MOTIVO_LIBRE = 'Me voy para Villa de Leyva con mi hermana';
+
+describe('Registro de hechos (e2e, BK1 F1)', () => {
+  let app: INestApplication<App>;
+  let prisma: PrismaService;
+  let cerrar: () => Promise<void>;
+  let cron: AlertaSchedulerService;
+  let token: string;
+  let arrendadorId: string;
+  let otroToken: string;
+  let matricula = 0;
+  let cedula = 70_000_000;
+
+  beforeAll(async () => {
+    ({ app, prisma, cerrar } = await levantarApp());
+    cron = app.get(AlertaSchedulerService);
+    const sesion = await registrarArrendador(
+      app,
+      NOMBRE_ARRENDADOR,
+      'rosalba-hechos@correo.com',
+    );
+    token = sesion.access_token;
+    arrendadorId = sesion.arrendador.id;
+    otroToken = (
+      await registrarArrendador(app, 'Otra Persona', 'otra-hechos@correo.com')
+    ).access_token;
+    await prisma.configuracionIpc.create({
+      data: { anio: hoyEnBogota().getUTCFullYear() - 1, porcentaje: 5.2 },
+    });
+  });
+
+  afterAll(() => cerrar());
+
+  const servidor = () => app.getHttpServer();
+  const como = (t: string) => ({ Authorization: `Bearer ${t}` });
+  const post = (ruta: string, t = token, cuerpo: object = {}) =>
+    request(servidor()).post(ruta).set(como(t)).send(cuerpo);
+  const patch = (ruta: string, t = token, cuerpo: object = {}) =>
+    request(servidor()).patch(ruta).set(como(t)).send(cuerpo);
+
+  async function nuevoContrato(
+    datos: Record<string, unknown> = {},
+  ): Promise<RespuestaCrearContrato> {
+    matricula += 1;
+    cedula += 1;
+    const inmueble = await crearInmueble(app, token, `HE-${matricula}`);
+    return crearContrato(app, token, inmueble.unidades[0].id, '', {
+      inquilino_id: undefined,
+      inquilino_nuevo: {
+        nombre: NOMBRE_INQUILINO,
+        cedula: String(cedula),
+        telefono: TELEFONO,
+      },
+      ...datos,
+    });
+  }
+
+  async function vinculado(datos: Record<string, unknown> = {}) {
+    const contrato = await nuevoContrato(datos);
+    const inquilino = await autenticarInquilino(
+      app,
+      contrato.codigo_acceso?.codigo ?? '',
+      `inq-${cedula}@correo.com`,
+    );
+    return { contrato, inquilino, id: contrato.id };
+  }
+
+  function reportar(inquilino: string, id: string, clave?: string) {
+    const peticion = request(servidor()).post('/pagos').set(como(inquilino));
+    if (clave) {
+      void peticion.set('Idempotency-Key', clave);
+    }
+    return peticion
+      .field('contratoId', id)
+      .field('monto_centavos', '1000000')
+      .field('fecha_reportada', enDias(0))
+      .attach('comprobante', archivoDePrueba('png', 'hechos'), {
+        filename: 'recibo de Fermin.png',
+        contentType: 'image/png',
+      });
+  }
+
+  function pedirArreglo(inquilino: string, unidadId: string, clave?: string) {
+    const peticion = request(servidor())
+      .post('/solicitudes-mantenimiento')
+      .set(como(inquilino));
+    if (clave) {
+      void peticion.set('Idempotency-Key', clave);
+    }
+    return peticion
+      .field('unidadId', unidadId)
+      .field('descripcion', `Gotera en ${DIRECCION}, llamar al ${TELEFONO}`)
+      .field('urgencia', 'ALTO');
+  }
+
+  /** Los tipos de hecho de un contrato, del más viejo al más nuevo. */
+  async function tiposDe(contratoId: string): Promise<TipoHecho[]> {
+    const hechos = await prisma.hecho.findMany({
+      where: { contrato_id: contratoId },
+      orderBy: { secuencia: 'asc' },
+      select: { tipo: true },
+    });
+    return hechos.map((h) => h.tipo);
+  }
+
+  const cuantos = (tipo: TipoHecho, contratoId: string) =>
+    prisma.hecho.count({ where: { tipo, contrato_id: contratoId } });
+
+  const id = (respuesta: { body: unknown }) =>
+    (respuesta.body as { id: string }).id;
+
+  it('pagos: cada cambio deja un hecho, con quién lo hizo y cómo estaba antes', async () => {
+    const { inquilino, id: contratoId } = await vinculado();
+    const primero = id(
+      await reportar(inquilino, contratoId).expect(HttpStatus.CREATED),
+    );
+    const segundo = id(
+      await reportar(inquilino, contratoId).expect(HttpStatus.CREATED),
+    );
+    const noAprobado = await patch(`/pagos/${segundo}/rechazar`, token, {
+      motivo: 'OTRO',
+      mensaje: `Hola ${NOMBRE_INQUILINO}, no lo veo`,
+    }).expect(HttpStatus.OK);
+    expect(
+      (noAprobado.body as { resuelto_en: string | null }).resuelto_en,
+    ).not.toBeNull();
+    const tercero = await reportar(inquilino, contratoId).expect(
+      HttpStatus.CREATED,
+    );
+    expect(tercero.body).toMatchObject({ resuelto_en: null });
+    const aprobado = await patch(`/pagos/${id(tercero)}/aprobar`).expect(
+      HttpStatus.OK,
+    );
+    expect(
+      (aprobado.body as { resuelto_en: string | null }).resuelto_en,
+    ).not.toBeNull();
+
+    expect(await tiposDe(contratoId)).toEqual([
+      'CONTRATO_CREADO',
+      'CONTRATO_VINCULADO',
+      'PAGO_REPORTADO',
+      'PAGO_REEMPLAZADO',
+      'PAGO_REPORTADO',
+      'PAGO_NO_APROBADO',
+      'PAGO_REPORTADO',
+      'PAGO_APROBADO',
+      'RECIBO_EMITIDO',
+    ]);
+    const reemplazado = await prisma.hecho.findFirstOrThrow({
+      where: { tipo: 'PAGO_REEMPLAZADO', contrato_id: contratoId },
+    });
+    expect(reemplazado).toMatchObject({
+      pago_id: primero,
+      actor: 'INQUILINO',
+      medio: 'APP',
+      antes: { estado: 'PENDIENTE' },
+      despues: { estado: 'REEMPLAZADO' },
+    });
+    const rechazo = await prisma.hecho.findFirstOrThrow({
+      where: { tipo: 'PAGO_NO_APROBADO', contrato_id: contratoId },
+    });
+    expect(rechazo).toMatchObject({
+      actor: 'ARRENDADOR',
+      actor_id: arrendadorId,
+      despues: { estado: 'RECHAZADO', motivo: 'OTRO', monto_centavos: 1000000 },
+    });
+    const recibo = await prisma.hecho.findFirstOrThrow({
+      where: { tipo: 'RECIBO_EMITIDO', contrato_id: contratoId },
+    });
+    expect(recibo).toMatchObject({
+      actor: 'SISTEMA',
+      actor_id: null,
+      medio: 'SISTEMA',
+    });
+    expect(recibo.documento_emitido_id).not.toBeNull();
+    // Pedir el recibo otra vez no lo emite de nuevo.
+    await request(servidor())
+      .get(`/pagos/${id(tercero)}/recibo`)
+      .set(como(token))
+      .expect(HttpStatus.OK);
+    expect(await cuantos('RECIBO_EMITIDO', contratoId)).toBe(1);
+  });
+
+  it('contrato: crear, corregir, código nuevo, aviso, terminación, paz y salvo y fotos', async () => {
+    const contrato = await nuevoContrato();
+    await patch(`/contratos/${contrato.id}`, token, {
+      canon_centavos: 1_100_000,
+      forma_pago: 'Efectivo en la casa',
+    }).expect(HttpStatus.OK);
+    // Sin cambios reales no hay hecho.
+    await patch(`/contratos/${contrato.id}`, token, {
+      canon_centavos: 1_100_000,
+    }).expect(HttpStatus.OK);
+    await patch(`/contratos/${contrato.id}/inquilino`, token, {
+      telefono: '3000000001',
+    }).expect(HttpStatus.OK);
+    const nuevo = await post(`/contratos/${contrato.id}/regenerar-codigo`);
+    const inquilino = await autenticarInquilino(
+      app,
+      (nuevo.body as { codigo: string }).codigo,
+      'contrato-hechos@correo.com',
+    );
+    await post(`/contratos/${contrato.id}/aviso-no-renovacion`, token, {
+      motivo: MOTIVO_LIBRE,
+    }).expect(HttpStatus.CREATED);
+    await post(`/contratos/${contrato.id}/cancelar-aviso-no-renovacion`).expect(
+      HttpStatus.CREATED,
+    );
+    const terminacion = { motivo: MOTIVO_LIBRE, fecha_efectiva: enDias(0) };
+    const base = `/inquilino/contratos/${contrato.id}`;
+    await post(
+      `${base}/solicitar-terminacion-anticipada`,
+      inquilino,
+      terminacion,
+    ).expect(HttpStatus.CREATED);
+    await post(`${base}/cancelar-terminacion-anticipada`, inquilino).expect(
+      HttpStatus.CREATED,
+    );
+    await post(
+      `${base}/solicitar-terminacion-anticipada`,
+      inquilino,
+      terminacion,
+    ).expect(HttpStatus.CREATED);
+    await post(
+      `/contratos/${contrato.id}/confirmar-terminacion-anticipada`,
+    ).expect(HttpStatus.CREATED);
+    await request(servidor())
+      .post(`/contratos/${contrato.id}/fotos-inventario`)
+      .set(como(token))
+      .field('momento', 'DEVOLUCION')
+      .field('zona', `Cuarto de ${NOMBRE_INQUILINO}`)
+      .attach('foto', archivoDePrueba('jpeg'), {
+        filename: 'foto.jpg',
+        contentType: 'image/jpeg',
+      })
+      .expect(HttpStatus.CREATED);
+
+    expect(await tiposDe(contrato.id)).toEqual([
+      'CONTRATO_CREADO',
+      'CONTRATO_CORREGIDO',
+      'CONTRATO_CORREGIDO',
+      'CODIGO_ACCESO_REGENERADO',
+      'CONTRATO_VINCULADO',
+      'AVISO_NO_RENOVACION_DADO',
+      'AVISO_NO_RENOVACION_CANCELADO',
+      'TERMINACION_SOLICITADA',
+      'TERMINACION_CANCELADA',
+      'TERMINACION_SOLICITADA',
+      'TERMINACION_CONFIRMADA',
+      'CONTRATO_TERMINADO',
+      'FOTO_INVENTARIO_AGREGADA',
+    ]);
+    const correccion = await prisma.hecho.findFirstOrThrow({
+      where: { tipo: 'CONTRATO_CORREGIDO', contrato_id: contrato.id },
+      orderBy: { secuencia: 'asc' },
+    });
+    expect(correccion).toMatchObject({
+      antes: { canon_centavos: 1_000_000 },
+      despues: {
+        canon_centavos: 1_100_000,
+        campos: ['canon_centavos', 'forma_pago'],
+      },
+    });
+  });
+
+  it('paz y salvo, incremento y prórroga manual', async () => {
+    const contrato = await nuevoContrato({
+      fecha_inicio: enDias(-400),
+      fecha_fin: enDias(30),
+    });
+    await post(`/contratos/${contrato.id}/aplicar-incremento`).expect(
+      HttpStatus.CREATED,
+    );
+    await post(`/contratos/${contrato.id}/prorrogar`, token, {
+      meses: 6,
+    }).expect(HttpStatus.CREATED);
+    const nuevo = await nuevoContrato({
+      fecha_inicio: enDias(0),
+      fecha_fin: enDias(364),
+      dia_pago: hoyEnBogota().getUTCDate(),
+    });
+    await post(`/contratos/${nuevo.id}/paz-y-salvo`).expect(HttpStatus.CREATED);
+    await post(`/contratos/${nuevo.id}/paz-y-salvo`).expect(HttpStatus.OK);
+
+    expect(await tiposDe(contrato.id)).toEqual([
+      'CONTRATO_CREADO',
+      'INCREMENTO_APLICADO',
+      'PRORROGA_APLICADA',
+    ]);
+    expect(await tiposDe(nuevo.id)).toEqual([
+      'CONTRATO_CREADO',
+      'PAZ_Y_SALVO_EMITIDO',
+    ]);
+    const prorroga = await prisma.hecho.findFirstOrThrow({
+      where: { tipo: 'PRORROGA_APLICADA', contrato_id: contrato.id },
+    });
+    expect(prorroga).toMatchObject({
+      actor: 'ARRENDADOR',
+      antes: { fecha_fin: enDias(30) },
+      despues: { meses: 6, tipo: 'MANUAL' },
+    });
+    expect(prorroga.prorroga_id).not.toBeNull();
+  });
+
+  it('arreglos: pedido y cambios de estado, con resuelta_en', async () => {
+    const { contrato, inquilino } = await vinculado();
+    const pedido = await pedirArreglo(inquilino, contrato.unidad.id).expect(
+      HttpStatus.CREATED,
+    );
+    expect(pedido.body).toMatchObject({ resuelta_en: null });
+    const ruta = `/solicitudes-mantenimiento/${id(pedido)}/estado`;
+    const enProceso = await patch(ruta, token, { estado: 'EN_PROCESO' });
+    expect(enProceso.status).toBe(HttpStatus.OK);
+    expect(enProceso.body).toMatchObject({ resuelta_en: null });
+    const [uno, dos] = await Promise.all([
+      patch(ruta, token, { estado: 'RESUELTO' }),
+      patch(ruta, token, { estado: 'RESUELTO' }),
+    ]);
+    expect([uno.status, dos.status].sort()).toEqual([200, 409]);
+    const resuelta = uno.status === 200 ? uno : dos;
+    expect(
+      (resuelta.body as { resuelta_en: string | null }).resuelta_en,
+    ).not.toBeNull();
+
+    const hechos = await prisma.hecho.findMany({
+      where: { solicitud_id: id(pedido) },
+      orderBy: { secuencia: 'asc' },
+      select: { tipo: true, antes: true, despues: true, contrato_id: true },
+    });
+    expect(hechos).toEqual([
+      {
+        tipo: 'ARREGLO_PEDIDO',
+        contrato_id: contrato.id,
+        antes: null,
+        despues: { estado: 'PENDIENTE', urgencia: 'ALTO' },
+      },
+      {
+        tipo: 'ARREGLO_CAMBIO_ESTADO',
+        contrato_id: contrato.id,
+        antes: { estado: 'PENDIENTE' },
+        despues: { estado: 'EN_PROCESO' },
+      },
+      {
+        tipo: 'ARREGLO_CAMBIO_ESTADO',
+        contrato_id: contrato.id,
+        antes: { estado: 'EN_PROCESO' },
+        despues: { estado: 'RESUELTO' },
+      },
+    ]);
+  });
+
+  it('el cron registra como SISTEMA, y dos corridas a la vez dejan un solo hecho por cambio', async () => {
+    const vence = await nuevoContrato();
+    const prorroga = await nuevoContrato();
+    const termina = await nuevoContrato();
+    const activa = await nuevoContrato({
+      fecha_inicio: enDias(5),
+      fecha_fin: enDias(370),
+    });
+    const cancela = await nuevoContrato({
+      fecha_inicio: enDias(5),
+      fecha_fin: enDias(370),
+    });
+    await post(`/contratos/${cancela.id}/cancelar-programado`).expect(
+      HttpStatus.CREATED,
+    );
+    await post(`/contratos/${vence.id}/aviso-no-renovacion`).expect(
+      HttpStatus.CREATED,
+    );
+    const ayer = new Date(`${enDias(-1)}T00:00:00Z`);
+    const inicio = new Date(`${enDias(-366)}T00:00:00Z`);
+    await prisma.contrato.updateMany({
+      where: { id: { in: [vence.id, prorroga.id] } },
+      data: { fecha_inicio: inicio, fecha_fin: ayer },
+    });
+    await prisma.contrato.update({
+      where: { id: termina.id },
+      data: {
+        terminacionAnticipadaSolicitada: true,
+        terminacionAnticipadaSolicitadaPor: 'INQUILINO',
+        terminacionAnticipadaConfirmadaEn: new Date(),
+        terminacion_fecha_efectiva: ayer,
+      },
+    });
+    await prisma.contrato.update({
+      where: { id: activa.id },
+      data: { fecha_inicio: ayer },
+    });
+
+    await Promise.all([
+      cron.ejecutarTransicionesDeEstado(),
+      cron.ejecutarTransicionesDeEstado(),
+    ]);
+    await cron.ejecutarTransicionesDeEstado();
+
+    expect((await tiposDe(vence.id)).slice(-1)).toEqual(['CONTRATO_VENCIDO']);
+    expect(await cuantos('CONTRATO_VENCIDO', vence.id)).toBe(1);
+    expect(await cuantos('PRORROGA_APLICADA', prorroga.id)).toBe(1);
+    expect(await cuantos('CONTRATO_TERMINADO', termina.id)).toBe(1);
+    expect(await cuantos('CONTRATO_ACTIVADO', activa.id)).toBe(1);
+    expect(await cuantos('CONTRATO_CANCELADO', cancela.id)).toBe(1);
+    const delSistema = await prisma.hecho.findMany({
+      where: {
+        contrato_id: { in: [vence.id, prorroga.id, termina.id, activa.id] },
+        tipo: {
+          in: [
+            'CONTRATO_VENCIDO',
+            'PRORROGA_APLICADA',
+            'CONTRATO_TERMINADO',
+            'CONTRATO_ACTIVADO',
+          ],
+        },
+      },
+    });
+    expect(delSistema).toHaveLength(4);
+    for (const hecho of delSistema) {
+      expect(hecho).toMatchObject({
+        actor: 'SISTEMA',
+        actor_id: null,
+        medio: 'SISTEMA',
+      });
+    }
+  });
+
+  it('doble toque: la misma clave dos veces, y aprobar contra no aprobar, dejan un hecho', async () => {
+    const { contrato, inquilino, id: contratoId } = await vinculado();
+    const [a, b] = await Promise.all([
+      reportar(inquilino, contratoId, 'doble-toque-1'),
+      reportar(inquilino, contratoId, 'doble-toque-1'),
+    ]);
+    expect([a.status, b.status]).toContain(HttpStatus.CREATED);
+    expect(await cuantos('PAGO_REPORTADO', contratoId)).toBe(1);
+
+    const pagoId = id(a.status === Number(HttpStatus.CREATED) ? a : b);
+    const [si, no] = await Promise.all([
+      patch(`/pagos/${pagoId}/aprobar`),
+      patch(`/pagos/${pagoId}/rechazar`),
+    ]);
+    expect([si.status, no.status].sort()).toEqual([200, 409]);
+    expect(
+      (await cuantos('PAGO_APROBADO', contratoId)) +
+        (await cuantos('PAGO_NO_APROBADO', contratoId)),
+    ).toBe(1);
+
+    await Promise.all([
+      pedirArreglo(inquilino, contrato.unidad.id, 'doble-toque-2'),
+      pedirArreglo(inquilino, contrato.unidad.id, 'doble-toque-2'),
+    ]);
+    expect(await cuantos('ARREGLO_PEDIDO', contratoId)).toBe(1);
+  });
+
+  it('si la transacción falla, no queda ni el cambio ni el hecho', async () => {
+    const { contrato, inquilino, id: contratoId } = await vinculado();
+    const espia = jest
+      .spyOn(app.get(IdempotenciaService), 'asociarRecurso')
+      .mockRejectedValue(new Error('fallo a propósito'));
+    try {
+      await pedirArreglo(inquilino, contrato.unidad.id, 'clave-falla-1').expect(
+        500,
+      );
+      await reportar(inquilino, contratoId, 'clave-falla-2').expect(500);
+    } finally {
+      espia.mockRestore();
+    }
+    expect(await tiposDe(contratoId)).toEqual([
+      'CONTRATO_CREADO',
+      'CONTRATO_VINCULADO',
+    ]);
+  });
+
+  it('la base rechaza cambiar, borrar o vaciar los hechos', async () => {
+    const hecho = await prisma.hecho.findFirstOrThrow();
+    const total = await prisma.hecho.count();
+    await expect(
+      prisma.hecho.update({
+        where: { id: hecho.id },
+        data: { actor: 'SISTEMA' },
+      }),
+    ).rejects.toThrow(/HECHO_INMUTABLE/);
+    await expect(
+      prisma.hecho.delete({ where: { id: hecho.id } }),
+    ).rejects.toThrow(/HECHO_INMUTABLE/);
+    await expect(
+      prisma.$executeRaw`DELETE FROM "Hecho" WHERE id = ${hecho.id}::uuid`,
+    ).rejects.toThrow(/HECHO_INMUTABLE/);
+    await expect(prisma.$executeRaw`TRUNCATE "Hecho"`).rejects.toThrow(
+      /HECHO_INMUTABLE/,
+    );
+    // Ni con la variable puesta se puede cambiar uno: solo limpiar.
+    await expect(
+      prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT set_config('rentcheck.permitir_limpiar_hechos', 'si', true)`;
+        await tx.hecho.update({
+          where: { id: hecho.id },
+          data: { actor: 'SISTEMA' },
+        });
+      }),
+    ).rejects.toThrow(/HECHO_INMUTABLE/);
+    expect(await prisma.hecho.count()).toBe(total);
+  });
+
+  it('ningún archivo de src/ menciona la variable que permite limpiar', () => {
+    const archivos = readdirSync(join(__dirname, '..', 'src'), {
+      recursive: true,
+      encoding: 'utf8',
+    }).filter((ruta) => ruta.endsWith('.ts'));
+    expect(archivos.length).toBeGreaterThan(200);
+    const culpables = archivos.filter((ruta) =>
+      readFileSync(join(__dirname, '..', 'src', ruta), 'utf8').includes(
+        'permitir_limpiar_hechos',
+      ),
+    );
+    expect(culpables).toEqual([]);
+  });
+
+  it('las rutas: orden, cursor, filtro del inquilino y 404 de lo ajeno', async () => {
+    const { inquilino, id: contratoId } = await vinculado();
+    const pago = id(await reportar(inquilino, contratoId));
+    await patch(`/pagos/${pago}/aprobar`).expect(HttpStatus.OK);
+    await post(`/contratos/${contratoId}/regenerar-codigo`).expect(
+      HttpStatus.CREATED,
+    );
+    const leer = (ruta: string, t: string) =>
+      request(servidor()).get(ruta).set(como(t));
+
+    const recorridos: string[] = [];
+    let cursor: string | null = null;
+    do {
+      const respuesta = await leer(
+        `/contratos/${contratoId}/hechos?limite=2${cursor ? `&cursor=${cursor}` : ''}`,
+        token,
+      ).expect(HttpStatus.OK);
+      const pagina = respuesta.body as PaginaHechosDto;
+      expect(pagina.items.length).toBeLessThanOrEqual(2);
+      recorridos.push(...pagina.items.map((h) => h.tipo));
+      cursor = pagina.siguiente_cursor;
+    } while (cursor);
+    expect(recorridos).toEqual([
+      'CODIGO_ACCESO_REGENERADO',
+      'RECIBO_EMITIDO',
+      'PAGO_APROBADO',
+      'PAGO_REPORTADO',
+      'CONTRATO_VINCULADO',
+      'CONTRATO_CREADO',
+    ]);
+
+    const ruta = `/inquilino/contratos/${contratoId}/hechos`;
+    const delInquilino = (await leer(ruta, inquilino).expect(HttpStatus.OK))
+      .body as PaginaHechosDto;
+    expect(delInquilino.items.map((h) => h.tipo)).toEqual(recorridos.slice(1));
+    expect(JSON.stringify(delInquilino)).not.toContain('actor_id');
+
+    await leer(`/contratos/${contratoId}/hechos`, otroToken).expect(404);
+    await leer(`/contratos/${contratoId}/hechos?cursor=xx`, token).expect(400);
+    await leer(`/contratos/${contratoId}/hechos`, inquilino).expect(401);
+    const { inquilino: ajeno } = await vinculado();
+    await leer(ruta, ajeno).expect(404);
+  });
+
+  it('ningún hecho lleva datos personales: se recorren TODOS los tipos', async () => {
+    const hechos = await prisma.hecho.findMany();
+    const vistos = new Set(hechos.map((h) => h.tipo));
+    expect(Object.values(TipoHecho).filter((t) => !vistos.has(t))).toEqual([]);
+
+    const permitidas = new Set([
+      'estado',
+      'monto_centavos',
+      'periodo',
+      'fecha_reportada',
+      'motivo',
+      'canon_centavos',
+      'dia_pago',
+      'deposito_centavos',
+      'fecha_inicio',
+      'fecha_fin',
+      'campos',
+      'porcentaje',
+      'desde',
+      'meses',
+      'tipo',
+      'fecha_efectiva',
+      'urgencia',
+      'momento',
+      'numero',
+      'fecha_corte',
+    ]);
+    const cuentas = await prisma.inquilino.findMany();
+    const codigos = await prisma.codigoAcceso.findMany();
+    const prohibidos = [
+      NOMBRE_ARRENDADOR,
+      NOMBRE_INQUILINO,
+      'Fermin',
+      TELEFONO,
+      DIRECCION,
+      MOTIVO_LIBRE,
+      '@correo.com',
+      'Efectivo en la casa',
+      '/',
+      ...cuentas.map((c) => c.cedula),
+      ...codigos.map((c) => c.codigo),
+    ];
+    for (const hecho of hechos) {
+      for (const lado of [hecho.antes, hecho.despues]) {
+        const claves = Object.keys((lado as Prisma.JsonObject | null) ?? {});
+        expect(claves.filter((c) => !permitidas.has(c))).toEqual([]);
+        const texto = JSON.stringify(lado);
+        expect(prohibidos.filter((p) => texto.includes(p))).toEqual([]);
+      }
+    }
+  });
+
+  it('registrarHecho exige el cliente de una transacción', async () => {
+    const contrato = await prisma.contrato.findFirstOrThrow();
+    const escribir = () =>
+      // @ts-expect-error el cliente normal no sirve: el hecho iría suelto.
+      registrarHecho(prisma, {
+        tipo: 'CONTRATO_VINCULADO',
+        contrato_id: contrato.id,
+        quien: elArrendador(arrendadorId),
+        antes: null,
+        despues: null,
+      });
+    await expect(escribir()).rejects.toThrow(/transacción/);
+  });
+});

@@ -382,6 +382,7 @@ export class InquilinoPanelService {
       contratoId,
       { inquilino_id: inquilinoId },
       RolSolicitante.INQUILINO,
+      inquilinoId,
       motivo,
       fechaEfectiva,
     );
@@ -396,6 +397,7 @@ export class InquilinoPanelService {
       contratoId,
       { inquilino_id: inquilinoId },
       RolSolicitante.INQUILINO,
+      inquilinoId,
     );
   }
 
@@ -405,6 +407,7 @@ export class InquilinoPanelService {
       contratoId,
       { inquilino_id: inquilinoId },
       RolSolicitante.INQUILINO,
+      inquilinoId,
     );
   }
 
@@ -418,6 +421,7 @@ export class InquilinoPanelService {
       contratoId,
       { inquilino_id: inquilinoId },
       RolSolicitante.INQUILINO,
+      inquilinoId,
       motivo,
     );
   }
@@ -428,6 +432,7 @@ export class InquilinoPanelService {
       contratoId,
       { inquilino_id: inquilinoId },
       RolSolicitante.INQUILINO,
+      inquilinoId,
     );
   }
 

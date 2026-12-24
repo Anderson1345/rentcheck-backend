@@ -53,6 +53,13 @@ export class SolicitudBaseDto {
   @ApiProperty({ type: String, format: 'date-time' })
   actualizado_en!: Date;
 
+  /**
+   * Cuándo quedó RESUELTO. null si no está resuelto o si se resolvió antes de que RentCheck guardara este dato
+   * (no se sabe cuándo).
+   */
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  resuelta_en!: Date | null;
+
   /** URL firmada del adjunto (caduca), o null si no hay archivo o falló la firma. Nunca la ruta interna. */
   @ApiProperty({ type: String, nullable: true })
   adjunto_url!: string | null;

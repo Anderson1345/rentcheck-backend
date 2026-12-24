@@ -195,6 +195,13 @@ export class PagoCreadoDto {
   @ApiProperty({ type: String, nullable: true })
   mensaje_rechazo!: string | null;
 
+  /**
+   * Cuándo el arrendador lo aprobó o no lo aprobó. null si sigue pendiente, si otro reporte lo reemplazó o si
+   * se resolvió antes de que RentCheck guardara este dato (no se sabe cuándo).
+   */
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  resuelto_en!: Date | null;
+
   @ApiProperty({ type: String, format: 'date-time' })
   creado_en!: Date;
 

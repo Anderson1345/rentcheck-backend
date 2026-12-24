@@ -3,6 +3,7 @@ import { firmarTolerante } from '../common/firma-tolerante';
 import { Momento } from '@prisma/client';
 import { basename, extname } from 'path';
 import { AlmacenamientoService } from '../almacenamiento/almacenamiento.service';
+import { elArrendador, registrarHecho } from '../hecho/registrar-hecho';
 import { PrismaService } from '../prisma/prisma.service';
 import { CrearFotoInventarioDto } from './dto/crear-foto-inventario.dto';
 
@@ -42,14 +43,24 @@ export class FotoInventarioService {
     );
 
     try {
-      const fotoInventario = await this.prisma.fotoInventario.create({
-        data: {
+      const fotoInventario = await this.prisma.$transaction(async (tx) => {
+        const creada = await tx.fotoInventario.create({
+          data: {
+            contrato_id: contratoId,
+            unidad_id: contrato.unidad_id,
+            momento: dto.momento,
+            zona: dto.zona,
+            foto_ruta: rutaDestino,
+          },
+        });
+        await registrarHecho(tx, {
+          tipo: 'FOTO_INVENTARIO_AGREGADA',
           contrato_id: contratoId,
-          unidad_id: contrato.unidad_id,
-          momento: dto.momento,
-          zona: dto.zona,
-          foto_ruta: rutaDestino,
-        },
+          quien: elArrendador(arrendadorId),
+          antes: null,
+          despues: { momento: creada.momento },
+        });
+        return creada;
       });
 
       return this.exponerUrlFirmada(fotoInventario);

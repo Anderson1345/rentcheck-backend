@@ -12,6 +12,8 @@ import {
   generarCodigoAcceso,
 } from '../common/utils/codigo-acceso';
 import { normalizarCamposInquilino } from '../common/utils/normalizar-cedula';
+import { diaDeHecho, TerminosEnHecho } from '../hecho/hecho.tipos';
+import { elArrendador, registrarHecho } from '../hecho/registrar-hecho';
 import { PrismaService } from '../prisma/prisma.service';
 import { exigirConfirmacionSiSuperaTope } from '../tope-canon/exigir-confirmacion-tope';
 import { TopeCanonService } from '../tope-canon/tope-canon.service';
@@ -72,6 +74,40 @@ function soloDia(fecha: Date): Date {
   return new Date(
     Date.UTC(fecha.getUTCFullYear(), fecha.getUTCMonth(), fecha.getUTCDate()),
   );
+}
+
+/** De una corrección, los términos cuyo VALOR se registra; los textos libres solo se nombran en `campos`. */
+function terminosParaHecho(
+  valores: Partial<
+    Pick<
+      ContratoParaCorregir,
+      | 'estado'
+      | 'canon_centavos'
+      | 'dia_pago'
+      | 'deposito_centavos'
+      | 'fecha_inicio'
+      | 'fecha_fin'
+    >
+  >,
+  cambiados: string[],
+): TerminosEnHecho {
+  const cambio = (campo: keyof TerminosEnHecho) => cambiados.includes(campo);
+  return {
+    ...(cambio('estado') ? { estado: valores.estado } : {}),
+    ...(cambio('canon_centavos')
+      ? { canon_centavos: valores.canon_centavos }
+      : {}),
+    ...(cambio('dia_pago') ? { dia_pago: valores.dia_pago } : {}),
+    ...(cambio('deposito_centavos')
+      ? { deposito_centavos: valores.deposito_centavos }
+      : {}),
+    ...(cambio('fecha_inicio') && valores.fecha_inicio
+      ? { fecha_inicio: diaDeHecho(valores.fecha_inicio) }
+      : {}),
+    ...(cambio('fecha_fin') && valores.fecha_fin
+      ? { fecha_fin: diaDeHecho(valores.fecha_fin) }
+      : {}),
+  };
 }
 
 /**
@@ -232,6 +268,18 @@ export class CorreccionContratoService {
           // nuevo, `pdf_contrato_ruta` queda en NULL (ver DocumentoContratoService).
           ...(cambiaPdf ? { pdf_contrato_ruta: null } : {}),
         });
+        const campos = Object.keys(data);
+        const corregido = await tx.contrato.findUniqueOrThrow({
+          where: { id },
+          select: SELECT_PARA_CORREGIR,
+        });
+        await registrarHecho(tx, {
+          tipo: 'CONTRATO_CORREGIDO',
+          contrato_id: id,
+          quien: elArrendador(arrendadorId),
+          antes: terminosParaHecho(actual, campos),
+          despues: { ...terminosParaHecho(corregido, campos), campos },
+        });
         if (cambiaCuenta) {
           // El estado de pago se deriva; nunca se asigna a mano (B-50).
           await recalcularEstadoPagoContrato(tx, id, hoy);
@@ -326,6 +374,30 @@ export class CorreccionContratoService {
           ...data,
           ...(cambiaPdf ? { pdf_contrato_ruta: null } : {}),
         });
+        const quien = elArrendador(arrendadorId);
+        await registrarHecho(tx, {
+          tipo: 'CONTRATO_CORREGIDO',
+          contrato_id: id,
+          quien,
+          antes: {},
+          despues: {
+            // Solo qué dato cambió, nunca el dato.
+            campos: [
+              ...(cambiaNombre ? ['inquilino_nombre'] : []),
+              ...(cambiaTelefono ? ['inquilino_telefono'] : []),
+              ...(cambiaCedula ? ['inquilino_cedula'] : []),
+            ],
+          },
+        });
+        if (cambiaCedula) {
+          await registrarHecho(tx, {
+            tipo: 'CODIGO_ACCESO_REGENERADO',
+            contrato_id: id,
+            quien,
+            antes: null,
+            despues: null,
+          });
+        }
         return { cambiaPdf, codigoRegenerado: cambiaCedula };
       }),
     );
