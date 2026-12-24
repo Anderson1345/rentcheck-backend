@@ -47,9 +47,15 @@ export const DATOS_POR_TABLA: Record<Prisma.ModelName, DatoGuardado | null> = {
     cuanto: VALOR_LEGAL,
   },
   Unidad: {
-    que: 'La unidad que se arrienda: nombre, medidas, características y foto.',
+    que: 'La unidad que se arrienda: nombre, medidas, características, qué incluye y foto.',
     para: 'Describir lo que se arrienda.',
     cuanto: VALOR_LEGAL,
+  },
+  FotoUnidad: {
+    que: 'Las fotos de la ficha del lugar y el nombre de cada espacio.',
+    para: 'Llenarlas una sola vez y usarlas en la entrega.',
+    cuanto:
+      'Hasta que las quites o cierres la cuenta. La copia que se usó en una entrega se conserva con ese contrato.',
   },
   DocumentoInmueble: {
     que: 'Documentos del inmueble: certificado de tradición, predial y paz y salvo de la administración.',

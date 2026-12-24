@@ -9,6 +9,7 @@ import { hoyEnBogota } from '../src/common/hoy-bogota.util';
 import { PaginaHechosDto } from '../src/hecho/dto/hechos.dto';
 import { elArrendador, registrarHecho } from '../src/hecho/registrar-hecho';
 import { IdempotenciaService } from '../src/idempotencia/idempotencia.service';
+import { CAMPOS_FICHA } from '../src/inmueble/ficha/ficha.util';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { levantarApp } from './helpers/app-de-prueba';
 import { archivoDePrueba } from './helpers/archivos.helper';
@@ -470,6 +471,54 @@ describe('Registro de hechos (e2e, BK1 F1)', () => {
     ]);
   });
 
+  it('BK1 F6: la ficha, sus fotos y la entrega', async () => {
+    const contrato = await nuevoContrato();
+    const { unidad_id, unidad } = await prisma.contrato.findUniqueOrThrow({
+      where: { id: contrato.id },
+      select: { unidad_id: true, unidad: { select: { inmueble_id: true } } },
+    });
+    const base = `/inmuebles/${unidad.inmueble_id}/unidades/${unidad_id}`;
+    await patch(`${base}/ficha`, token, { piso: 3, amoblado: true }).expect(
+      HttpStatus.OK,
+    );
+    const foto = id(
+      await request(app.getHttpServer())
+        .post(`${base}/fotos`)
+        .set(como(token))
+        .field('espacio', NOMBRE_INQUILINO)
+        .attach('foto', archivoDePrueba('png', 'ficha'), {
+          filename: 'f.png',
+          contentType: 'image/png',
+        })
+        .expect(HttpStatus.CREATED),
+    );
+    await patch(`${base}/fotos/${foto}`, token, { visible: false }).expect(
+      HttpStatus.OK,
+    );
+    await post(
+      `/contratos/${contrato.id}/fotos-inventario/desde-ficha`,
+      token,
+      { ids: [foto] },
+    ).expect(HttpStatus.CREATED);
+    await request(servidor())
+      .delete(`${base}/fotos/${foto}`)
+      .set(como(token))
+      .expect(HttpStatus.OK);
+    expect((await tiposDe(contrato.id)).slice(-1)).toEqual([
+      'FOTO_INVENTARIO_AGREGADA',
+    ]);
+    const deLaFicha = await prisma.hecho.findMany({
+      where: { despues: { path: ['unidad'], equals: unidad_id } },
+      orderBy: { secuencia: 'asc' },
+    });
+    expect(deLaFicha.map(({ tipo }) => tipo)).toEqual([
+      'FICHA_CAMBIADA',
+      'FOTO_FICHA_AGREGADA',
+      'FOTO_FICHA_CAMBIADA',
+      'FOTO_FICHA_RETIRADA',
+    ]);
+  });
+
   it('BK1 F5: cerrar la cuenta', async () => {
     const { inquilino, id: contratoId } = await vinculado();
     await post('/cuenta/baja', inquilino, {
@@ -745,6 +794,9 @@ describe('Registro de hechos (e2e, BK1 F1)', () => {
       'version',
       'proposito',
       'vence',
+      'desde_ficha',
+      'unidad',
+      ...CAMPOS_FICHA,
     ]);
     const cuentas = await prisma.inquilino.findMany();
     const codigos = await prisma.codigoAcceso.findMany();

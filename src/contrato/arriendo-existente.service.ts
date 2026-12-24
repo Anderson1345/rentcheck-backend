@@ -30,6 +30,7 @@ import {
   IdempotenciaService,
   ParametrosClave,
 } from '../idempotencia/idempotencia.service';
+import { fichaAlCrear } from '../inmueble/ficha/ficha.util';
 import { PrismaService } from '../prisma/prisma.service';
 import { supera } from '../tope-canon/exigir-confirmacion-tope';
 import { TopeCanonService } from '../tope-canon/tope-canon.service';
@@ -250,6 +251,7 @@ export class ArriendoExistenteService {
           saldo_anterior_centavos: dto.saldo_anterior_centavos || null,
           termino_meses: meses,
           ultimo_aumento_previo: datos.ultimoAumento,
+          ficha_al_crear: await fichaAlCrear(tx, unidad.id),
         },
       });
       await tx.codigoAcceso.create({

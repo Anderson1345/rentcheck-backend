@@ -102,7 +102,7 @@ export class BajaService {
     // Los PDF llevan su nombre: lo que falte se hace ahora, con el nombre todavía puesto.
     await this.emitirLoQueFalta(id);
 
-    await this.prisma.$transaction(async (tx) => {
+    const fotos = await this.prisma.$transaction(async (tx) => {
       // Un contrato nuevo de esta cuenta espera este bloqueo (su clave foránea lo pide).
       await tx.$queryRaw`SELECT id FROM "Arrendador" WHERE id = ${id}::uuid FOR UPDATE`;
       await this.exigirSinVigentes(tx, id);
@@ -143,6 +143,15 @@ export class BajaService {
         antes: null,
         despues: null,
       });
+      // Las fotos de la ficha ya no le sirven a nadie; las de cada entrega son otra copia y se quedan.
+      return tx.fotoUnidad.updateManyAndReturn({
+        where: {
+          retirada_en: null,
+          unidad: { inmueble: { arrendador_id: id } },
+        },
+        data: { retirada_en: ahora },
+        select: { ruta: true },
+      });
     });
 
     await borrarFotoPropia(
@@ -152,6 +161,15 @@ export class BajaService {
       this.logger,
       'la foto de la cédula de una cuenta cerrada',
     );
+    for (const { ruta } of fotos) {
+      await borrarFotoPropia(
+        this.almacenamiento,
+        ruta,
+        'inmuebles/',
+        this.logger,
+        'una foto de la ficha de una cuenta cerrada',
+      );
+    }
   }
 
   private async exigirSinVigentes(

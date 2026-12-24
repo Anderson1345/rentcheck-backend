@@ -5,6 +5,7 @@ import {
   RolSolicitante,
   TipoDocumentoEmitido,
 } from '@prisma/client';
+import { datosDeFicha, SELECT_DATOS_FICHA } from '../inmueble/ficha/ficha.util';
 import type { Titular } from '../legal/aceptacion-politica';
 import { PrismaService } from '../prisma/prisma.service';
 import { etiquetaDocumento } from '../recibo/recibo.util';
@@ -222,7 +223,17 @@ export class MisDatosService {
         avaluo_anio: true,
         valor_comercial_centavos: true,
         unidades: {
-          select: { nombre: true, tipo: true, canon_base_centavos: true },
+          select: {
+            nombre: true,
+            tipo: true,
+            canon_base_centavos: true,
+            ...SELECT_DATOS_FICHA,
+            fotos_ficha: {
+              where: { retirada_en: null },
+              orderBy: { orden: 'asc' },
+              select: { espacio: true },
+            },
+          },
           orderBy: { creado_en: 'asc' },
         },
         documentos: { select: { tipo: true }, orderBy: { creado_en: 'asc' } },
@@ -234,6 +245,13 @@ export class MisDatosService {
       ...inmueble,
       avaluo_catastral_centavos: numero(inmueble.avaluo_catastral_centavos),
       valor_comercial_centavos: numero(inmueble.valor_comercial_centavos),
+      unidades: inmueble.unidades.map((unidad) => ({
+        nombre: unidad.nombre,
+        tipo: unidad.tipo,
+        canon_base_centavos: unidad.canon_base_centavos,
+        ficha: datosDeFicha(unidad),
+        fotos_de_la_ficha: unidad.fotos_ficha.map(({ espacio }) => espacio),
+      })),
       documentos: inmueble.documentos.map(({ tipo }) => tipo),
     }));
   }

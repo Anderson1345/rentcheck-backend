@@ -62,6 +62,12 @@ export class Escenario {
       .send(cuerpo);
   }
 
+  eliminar(ruta: string, token = this.token) {
+    return request(this.app.getHttpServer())
+      .delete(ruta)
+      .set('Authorization', `Bearer ${token}`);
+  }
+
   /** Petición multipart sin campos todavía (agrégalos con `.field` y `.attach`). */
   subir(ruta: string, token = this.token) {
     return request(this.app.getHttpServer())

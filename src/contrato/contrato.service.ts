@@ -20,6 +20,7 @@ import { fechaDeAlerta } from '../alerta/textos-alerta';
 import { AlmacenamientoService } from '../almacenamiento/almacenamiento.service';
 import { diaDeHecho } from '../hecho/hecho.tipos';
 import { elArrendador, registrarHecho } from '../hecho/registrar-hecho';
+import { fichaAlCrear } from '../inmueble/ficha/ficha.util';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   exigirConfirmacionSiSuperaTope,
@@ -834,6 +835,7 @@ export class ContratoService {
                 fecha_inicio: dto.fecha_inicio,
                 fecha_fin: dto.fecha_fin,
                 estado: estadoInicial,
+                ficha_al_crear: await fichaAlCrear(tx, dto.unidad_id),
               },
             });
 

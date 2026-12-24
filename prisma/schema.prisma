@@ -97,6 +97,54 @@ model Unidad {
   solicitudes_mantenimiento SolicitudMantenimiento[]
   fotos_inventario       FotoInventario[]
   hechos                 Hecho[]
+  /// Ficha única (BK1 F6). En todos, nulo es «sin responder»; un «No» es una respuesta.
+  piso                  Int?
+  amoblado              Boolean?
+  parqueadero           Parqueadero?
+  administracion        AdministracionUnidad?
+  administracion_centavos Int?
+  /// Si el arriendo incluye los servicios públicos.
+  servicios_incluidos   Boolean?
+  servicios_estimado_centavos Int?
+  respaldo_pedido       RespaldoPedido?
+  disponible_desde      DateTime?   @db.Date
+  fotos_ficha           FotoUnidad[]
+}
+
+enum Parqueadero {
+  NO_TIENE
+  INCLUIDO
+  APARTE
+}
+
+enum AdministracionUnidad {
+  NO_HAY
+  INCLUIDA
+  APARTE
+}
+
+enum RespaldoPedido {
+  CODEUDOR
+  POLIZA
+  NINGUNO
+}
+
+/// Foto de la ficha de una unidad (BK1 F6). La entrega de un contrato lleva su PROPIA copia del archivo.
+model FotoUnidad {
+  id                String           @id @default(uuid()) @db.Uuid
+  unidad_id         String           @db.Uuid
+  unidad            Unidad           @relation(fields: [unidad_id], references: [id], onDelete: Restrict)
+  espacio           String
+  ruta              String
+  orden             Int
+  visible           Boolean          @default(true)
+  tomada_en         DateTime         @db.Timestamptz(3)
+  /// Con fecha, ya no está en la ficha y su archivo se borró.
+  retirada_en       DateTime?        @db.Timestamptz(3)
+  creado_en         DateTime         @db.Timestamptz(3)
+  fotos_inventario  FotoInventario[]
+
+  @@index([unidad_id, retirada_en, orden])
 }
 
 
@@ -236,6 +284,8 @@ model Contrato {
   termino_meses         Int?
   /// Último aumento hecho antes de usar RentCheck: desde ahí se cuentan los 12 meses del siguiente.
   ultimo_aumento_previo DateTime?             @db.Date
+  /// Los datos de la ficha de la unidad el día en que se creó (BK1 F6). No cambia después.
+  ficha_al_crear        Json?
 }
 
 enum OrigenContrato {
@@ -702,6 +752,13 @@ model FotoInventario {
   zona        String
   foto_ruta   String?
   creado_en   DateTime @default(now())
+  /// De qué foto de la ficha se copió y cuándo se había tomado (BK1 F6). Nulos si se subió directo.
+  foto_unidad_id String?     @db.Uuid
+  foto_unidad    FotoUnidad? @relation(fields: [foto_unidad_id], references: [id], onDelete: Restrict)
+  tomada_en      DateTime?   @db.Timestamptz(3)
+
+  @@unique([contrato_id, foto_unidad_id])
+  @@index([foto_unidad_id])
 }
 
 
@@ -807,6 +864,10 @@ enum TipoHecho {
   ENLACE_CREADO
   ENLACE_ANULADO
   CUENTA_CERRADA
+  FICHA_CAMBIADA
+  FOTO_FICHA_AGREGADA
+  FOTO_FICHA_CAMBIADA
+  FOTO_FICHA_RETIRADA
 }
 
 enum ActorHecho {

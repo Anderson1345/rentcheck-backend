@@ -95,6 +95,7 @@ async function limpiarDatosDeNegocio() {
   });
   await prisma.alerta.deleteMany();
   await prisma.fotoInventario.deleteMany();
+  await prisma.fotoUnidad.deleteMany();
   await prisma.solicitudMantenimiento.deleteMany();
   await prisma.documentoEmitido.deleteMany();
   await prisma.versionDesacuerdo.deleteMany();

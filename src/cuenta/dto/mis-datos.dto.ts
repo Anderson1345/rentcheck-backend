@@ -11,6 +11,7 @@ import {
   TipoHecho,
   UrgenciaMantenimiento,
 } from '@prisma/client';
+import { DatosFichaDto } from '../../inmueble/ficha/dto/ficha.dto';
 
 // Respuesta de GET /cuenta/mis-datos (BK1 F5). Los archivos se nombran, no se incluyen: se abren desde la app.
 // Dinero en centavos; los días van como AAAA-MM-DD y los momentos como fecha y hora.
@@ -65,6 +66,13 @@ export class MiUnidadDto {
 
   @ApiProperty()
   canon_base_centavos!: number;
+
+  @ApiProperty({ type: () => DatosFichaDto })
+  ficha!: DatosFichaDto;
+
+  /** El espacio de cada foto de la ficha. */
+  @ApiProperty({ type: [String] })
+  fotos_de_la_ficha!: string[];
 }
 
 export class MiInmuebleDto {

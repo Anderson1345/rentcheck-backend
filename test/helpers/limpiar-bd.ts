@@ -21,6 +21,7 @@ export async function limpiarBd(prisma: PrismaClient): Promise<void> {
     await tx.alerta.deleteMany();
     await tx.codigoAcceso.deleteMany();
     await tx.fotoInventario.deleteMany();
+    await tx.fotoUnidad.deleteMany();
     await tx.documentoEmitido.deleteMany();
     await tx.versionDesacuerdo.deleteMany();
     await tx.desacuerdo.deleteMany();

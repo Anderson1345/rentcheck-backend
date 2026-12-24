@@ -25,6 +25,7 @@ import {
   prefijoFotoUnidad,
   reemplazarFoto,
 } from '../common/foto-perfil';
+import { prefijoFotoFicha } from './ficha/ficha.util';
 import { bloquearUnidad } from '../contrato/reglas-contrato';
 import { PrismaService } from '../prisma/prisma.service';
 import {
@@ -462,8 +463,16 @@ export class InmuebleService {
       );
     }
 
-    const eliminada = await this.prisma.unidad.delete({
-      where: { id: unidadId },
+    const { eliminada, fotos } = await this.prisma.$transaction(async (tx) => {
+      const fotos = await tx.fotoUnidad.findMany({
+        where: { unidad_id: unidadId, retirada_en: null },
+        select: { ruta: true },
+      });
+      await tx.fotoUnidad.deleteMany({ where: { unidad_id: unidadId } });
+      return {
+        fotos,
+        eliminada: await tx.unidad.delete({ where: { id: unidadId } }),
+      };
     });
     const respuesta = await this.unidadConFotoFirmada(eliminada);
     await borrarFotoPropia(
@@ -473,6 +482,15 @@ export class InmuebleService {
       this.logger,
       `la foto de la unidad ${unidadId}`,
     );
+    for (const { ruta } of fotos) {
+      await borrarFotoPropia(
+        this.almacenamiento,
+        ruta,
+        prefijoFotoFicha(inmuebleId, unidadId),
+        this.logger,
+        `una foto de la ficha de la unidad ${unidadId}`,
+      );
+    }
     return respuesta;
   }
 

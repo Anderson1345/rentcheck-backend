@@ -16,6 +16,7 @@ import {
   TipoProrroga,
   UrgenciaMantenimiento,
 } from '@prisma/client';
+import type { DatosFicha } from '../inmueble/ficha/ficha.util';
 
 /** Día calendario `AAAA-MM-DD` (nunca un instante). */
 export type Dia = string;
@@ -62,6 +63,14 @@ export interface TerminosEnHecho {
   deposito_centavos?: number | null;
   fecha_inicio?: Dia;
   fecha_fin?: Dia;
+}
+
+/**
+ * Los hechos de la ficha llevan la unidad aquí y no en `Hecho.unidad_id`: esa clave foránea impediría eliminar una
+ * unidad sin contratos, que hoy se puede.
+ */
+interface DeUnaUnidad {
+  unidad: string;
 }
 
 interface CambioDeEstadoContrato {
@@ -137,7 +146,11 @@ export interface DatosDeHecho {
     antes: { estado: EstadoSolicitudMantenimiento };
     despues: { estado: EstadoSolicitudMantenimiento };
   };
-  FOTO_INVENTARIO_AGREGADA: { antes: null; despues: { momento: Momento } };
+  FOTO_INVENTARIO_AGREGADA: {
+    antes: null;
+    /** `desde_ficha` solo si es copia de una foto de la ficha. */
+    despues: { momento: Momento; desde_ficha?: true };
+  };
   RECIBO_EMITIDO: { antes: null; despues: { numero: number } };
   PAZ_Y_SALVO_EMITIDO: {
     antes: null;
@@ -175,6 +188,18 @@ export interface DatosDeHecho {
   };
   ENLACE_ANULADO: { antes: { proposito: PropositoEnlace }; despues: null };
   CUENTA_CERRADA: { antes: null; despues: null };
+  /** Solo los datos que cambiaron. */
+  FICHA_CAMBIADA: {
+    antes: Partial<DatosFicha>;
+    despues: DeUnaUnidad & Partial<DatosFicha>;
+  };
+  /** El nombre del espacio lo escribe una persona: no va. */
+  FOTO_FICHA_AGREGADA: { antes: null; despues: DeUnaUnidad };
+  FOTO_FICHA_CAMBIADA: {
+    antes: null;
+    despues: DeUnaUnidad & { campos: ('espacio' | 'visible' | 'orden')[] };
+  };
+  FOTO_FICHA_RETIRADA: { antes: null; despues: DeUnaUnidad };
 }
 
 // Falla al compilar si el enum de la base tiene un tipo sin describir, o al revés.
@@ -227,6 +252,10 @@ export const VISIBLE_PARA_INQUILINO: Record<TipoHecho, boolean> = {
   ENLACE_CREADO: true,
   ENLACE_ANULADO: true,
   CUENTA_CERRADA: true,
+  FICHA_CAMBIADA: false,
+  FOTO_FICHA_AGREGADA: false,
+  FOTO_FICHA_CAMBIADA: false,
+  FOTO_FICHA_RETIRADA: false,
 };
 
 export const TIPOS_VISIBLES_PARA_INQUILINO: TipoHecho[] = Object.values(

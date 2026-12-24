@@ -14,6 +14,7 @@ Rama `feat/bk1-etapas-1-3`, desde `main` = cdd2135. Se actualiza al cerrar cada 
 | F3 AE-B arriendo que ya existe | cerrada | bk1-f3 |
 | F4 EN-B enlaces privados | cerrada | bk1-f4 |
 | F5 PD-B cuenta libre, datos personales y baja | cerrada | bk1-f5 |
+| F6 FU-B ficha única de la unidad | cerrada | bk1-f6 |
 
 ## F1 · HE-B — Registro de hechos
 **Plan**
@@ -157,3 +158,28 @@ Rama `feat/bk1-etapas-1-3`, desde `main` = cdd2135. Se actualiza al cerrar cada 
 **Pruebas existentes tocadas**
 - `fotos-perfil.e2e-spec.ts`: la lista exacta de campos del perfil suma `requiere_aceptar_politica`, que pide el encargo.
 - `hechos.e2e-spec.ts`: recorre `CUENTA_CERRADA`. `alertas-feed.e2e-spec.ts`: el conteo de la API suma lo nuevo.
+
+## F6 · FU-B — Ficha única de la unidad
+**Plan**
+1. Migración aditiva: datos opcionales en `Unidad`, tabla `FotoUnidad`, origen de la foto en `FotoInventario` y `Contrato.ficha_al_crear`.
+2. `src/inmueble/ficha`: ver, cambiar, y las fotos (subir, cambiar, ordenar, quitar). `faltan` lo calcula una función pura.
+3. Entrega desde la ficha: copia los archivos, todas o ninguna.
+4. Al crear un contrato (nuevo o que ya existía) se guarda la ficha de ese día, con la unidad bloqueada.
+
+**Cómo quedó**
+- Migración `20261224170000_bk1f6_ficha_unidad`. No cambia ni borra filas.
+- En esta fase escribí la implementación antes de correr las pruebas nuevas: no hubo corrida en rojo previa. Lo que demuestra que las pruebas detectan el fallo es la rotura.
+- Rotura a propósito: la entrega apuntaba al archivo de la ficha y «No» contaba como sin responder. La detectaron 3 e2e. «Editar o quitar la ficha» no la detectó la primera vez: miraba la carpeta y no el archivo de la entrega. La corregí, repetí la rotura y la detectó. Revertida.
+
+**Decisiones**
+- `servicios_incluidos` es sí o no (el encargo no da el tipo). El detalle por servicio llega con F9.
+- `faltan` solo pide lo que aplica: a un parqueadero no se le preguntan habitaciones; a un local, mascotas; el valor de la administración, solo si va aparte.
+- La ficha también deja llenar área, habitaciones, baños, ocupantes y mascotas. `PATCH` de la unidad sigue igual.
+- Quitar una foto la retira siempre (la fila queda) y borra su archivo; la copia de la entrega es otra. Cerrar la cuenta también las borra.
+- Repetir la entrega con la misma foto no la duplica (índice único por contrato y foto).
+- La entrega desde la ficha pide un contrato ACTIVO o PROGRAMADO. Subir una foto directa sigue sin pedirlo, como hoy.
+- Los hechos de la ficha llevan la unidad en `despues` y no en `Hecho.unidad_id`: esa clave foránea impediría eliminar una unidad sin contratos, que hoy se puede.
+
+**Pruebas existentes tocadas**
+- `validar-contenido-archivo.spec.ts`: 11 → 12 subidas, por la foto de la ficha (lleva el validador).
+- `hechos.e2e-spec.ts`: recorre los 4 tipos nuevos. `alertas-feed.e2e-spec.ts`: el conteo de la API.
