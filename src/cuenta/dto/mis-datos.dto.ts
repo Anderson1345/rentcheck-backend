@@ -4,13 +4,15 @@ import {
   EstadoContrato,
   EstadoPago,
   EstadoSolicitudMantenimiento,
+  GrupoAviso,
   MedioAceptacionPolitica,
   MedioPago,
+  ModoServicio,
   RespuestaInquilinoPago,
   RolSolicitante,
   TipoHecho,
+  TipoServicio,
   UrgenciaMantenimiento,
-  GrupoAviso,
 } from '@prisma/client';
 import { DatosFichaDto } from '../../inmueble/ficha/dto/ficha.dto';
 
@@ -58,6 +60,66 @@ export class MiAceptacionDto {
   aceptada_en!: Date;
 }
 
+export class MiServicioDto {
+  @ApiProperty({ enum: TipoServicio, enumName: 'TipoServicio' })
+  servicio!: TipoServicio;
+
+  @ApiProperty({ enum: ModoServicio, enumName: 'ModoServicio' })
+  modo!: ModoServicio;
+
+  @ApiProperty({ type: String, nullable: true })
+  numero_cuenta!: string | null;
+
+  @ApiProperty({ example: '2026-12' })
+  desde!: string;
+}
+
+export class MiFacturaServicioDto {
+  @ApiProperty({ enum: TipoServicio, enumName: 'TipoServicio' })
+  servicio!: TipoServicio;
+
+  @ApiProperty({ example: '2026-12' })
+  mes!: string;
+
+  @ApiProperty()
+  valor_centavos!: number;
+
+  @ApiProperty()
+  deuda_anterior_centavos!: number;
+
+  @ApiProperty({ type: String, nullable: true })
+  numero_cuenta!: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  numero_factura!: string | null;
+
+  @ApiProperty({ enum: RolSolicitante, enumName: 'RolSolicitante' })
+  subida_por!: RolSolicitante;
+
+  @ApiProperty({ type: String, nullable: true, example: '2026-12-10' })
+  pagada_en!: string | null;
+
+  @ApiProperty({
+    enum: RolSolicitante,
+    enumName: 'RolSolicitante',
+    nullable: true,
+  })
+  pago_anotado_por!: RolSolicitante | null;
+
+  @ApiProperty()
+  tiene_foto!: boolean;
+
+  @ApiProperty()
+  tiene_comprobante!: boolean;
+
+  @ApiProperty()
+  anulada!: boolean;
+
+  /** Lo que se escribió al anularla. */
+  @ApiProperty({ type: String, nullable: true })
+  mensaje!: string | null;
+}
+
 export class MiUnidadDto {
   @ApiProperty()
   nombre!: string;
@@ -74,6 +136,10 @@ export class MiUnidadDto {
   /** El espacio de cada foto de la ficha. */
   @ApiProperty({ type: [String] })
   fotos_de_la_ficha!: string[];
+
+  /** Quién paga cada servicio, con sus cambios. */
+  @ApiProperty({ type: () => [MiServicioDto] })
+  servicios!: MiServicioDto[];
 }
 
 export class MiInmuebleDto {
@@ -107,6 +173,10 @@ export class MiInmuebleDto {
   /** Tipos de los documentos guardados. */
   @ApiProperty({ type: [String] })
   documentos!: string[];
+
+  /** Las que son de varias unidades. Las de cada arriendo van en su contrato. */
+  @ApiProperty({ type: () => [MiFacturaServicioDto] })
+  facturas_compartidas!: MiFacturaServicioDto[];
 }
 
 export class PersonaDelContratoDto {
@@ -275,6 +345,9 @@ export class MiContratoDto {
 
   @ApiProperty({ type: () => [MiVersionDto] })
   versiones_de_desacuerdos!: MiVersionDto[];
+
+  @ApiProperty({ type: () => [MiFacturaServicioDto] })
+  facturas_de_servicios!: MiFacturaServicioDto[];
 }
 
 export class MiCambioDto {

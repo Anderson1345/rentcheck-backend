@@ -126,8 +126,9 @@ describe('todo endpoint de subida pasa por el validador de contenido', () => {
     for (const ruta of controladores) {
       const fuente = readFileSync(ruta, 'utf8');
       const enSubidas = (
-        fuente.match(/interceptorArchivo\(|\.\.\.interceptorFotoPerfil\(/g) ??
-        []
+        fuente.match(
+          /interceptorArchivo\(|interceptorArchivosValidados\(|\.\.\.interceptorFotoPerfil\(/g,
+        ) ?? []
       ).length;
       const usoDirecto = (fuente.match(/[^.]interceptorFotoPerfil\(\)/g) ?? [])
         .length;

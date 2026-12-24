@@ -293,6 +293,17 @@ export class InmuebleService {
       });
     }
 
+    const facturas = await this.prisma.facturaServicio.count({
+      where: { inmueble_id: id },
+    });
+    if (facturas > 0) {
+      throw new ConflictException({
+        codigo: 'INMUEBLE_CON_FACTURAS',
+        mensaje:
+          'No se puede eliminar: este inmueble tiene facturas de servicios guardadas.',
+      });
+    }
+
     const eliminado = await this.prisma.inmueble.delete({ where: { id } });
     // La respuesta se arma antes de borrar el archivo (misma forma de siempre).
     const respuesta = await this.exponerUrlFirmadaInmueble(eliminado);
@@ -469,6 +480,8 @@ export class InmuebleService {
         select: { ruta: true },
       });
       await tx.fotoUnidad.deleteMany({ where: { unidad_id: unidadId } });
+      // Sin contratos no hubo facturas de la unidad: esto solo dice quién iba a pagar.
+      await tx.servicioUnidad.deleteMany({ where: { unidad_id: unidadId } });
       return {
         fotos,
         eliminada: await tx.unidad.delete({ where: { id: unidadId } }),

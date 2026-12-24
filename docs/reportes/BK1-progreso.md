@@ -17,6 +17,7 @@ Rama `feat/bk1-etapas-1-3`, desde `main` = cdd2135. Se actualiza al cerrar cada 
 | F6 FU-B ficha única de la unidad | cerrada | bk1-f6 |
 | F7 NT-B avisos al celular | cerrada | bk1-f7 |
 | F8 IA3-B asistente estable y 12 meses | cerrada | bk1-f8 |
+| F9 SV-B1 servicios y administración | cerrada | bk1-f9 |
 
 ## F1 · HE-B — Registro de hechos
 **Plan**
@@ -263,3 +264,28 @@ Con 10 turnos largos de conversación, una llamada pasó de 16.176 a 10.608 cara
 
 ## Cierre del bloque B
 La corrida completa encontró 3 fallas: `ficha_al_crear` salía en tres respuestas de contratos (error de F6, corregido en `1302f66`), la pausa del proveedor de F8 frenaba la prueba siguiente de `leer-comprobante` (se cambió la prueba) y una por un archivo sin terminar de F9 que yo tenía en la carpeta. Reporte en `BK1-B.md`.
+
+## F9 · SV-B1 — Servicios y administración
+**Plan**
+1. `ServicioUnidad` (solo se agregan filas) y `FacturaServicio`, con índice que impide repetir la factura.
+2. Regla pura `filaEnMes`: quién paga en cada mes. Pruebas en rojo: 16 e2e daban 404.
+3. Subir, subir ya pagada, anotar el pago, confirmar y anular; los dos roles, con `Idempotency-Key`.
+4. Tablero `al-dia` igual para las dos partes.
+5. Hechos, mis datos, política y borrado de inmuebles.
+
+**Cómo quedó**
+- La factura de una unidad cuelga del contrato (`/contratos/:id/facturas-servicio` y su ruta de inquilino). La compartida, del inmueble (`/inmuebles/:id/facturas-servicio`).
+- Pago a la empresa: `/facturas-servicio/:id/pago` y `/anular`. Lo que dice el inquilino sin comprobante queda `POR_CONFIRMAR` hasta que el arrendador lo confirme o haya comprobante. La palabra del arrendador vale como pagado.
+- Rotura a propósito: «sin recibo» contado como «falta» y el cambio de quién paga aplicado a los meses pasados. La detectaron 2 unitarias y 5 e2e. Revertida.
+
+**Diferencias y decisiones**
+- Quién paga solo se cambia desde el mes actual en adelante (400 `MES_PASADO`).
+- En el tablero, un pago de arriendo con un desacuerdo abierto sale `POR_CONFIRMAR`. El estado de cuenta lo sigue sumando hasta que se anule, como quedó en F2.
+- El mes debe ser del contrato y no puede ser futuro (`MES_FUERA_DEL_CONTRATO`, `MES_FUTURO`).
+- El inquilino ve el número de cuenta solo de lo que le toca pagar, y solo puede anular lo que subió y nadie ha confirmado.
+- Una factura compartida sin repartir se muestra `SIN_RECIBO` a cada unidad: el reparto es F10.
+- La foto es opcional: se puede escribir la factura a mano.
+- Una unidad que nunca tuvo contratos se puede seguir eliminando. Un inmueble con facturas no: 409 `INMUEBLE_CON_FACTURAS`.
+- Otros códigos: `SERVICIO_NO_CORRESPONDE`, `POSIBLE_FACTURA_REPETIDA`, `FACTURA_YA_PAGADA`, `FACTURA_ANULADA`, `FACTURA_CAMBIO`, `FACTURA_NO_SE_PUEDE_ANULAR`, `FECHA_DE_PAGO_REQUERIDA`, `CONSUMO_INVALIDO`, `ADMINISTRACION_NO_SE_REPARTE`, `MENSAJE_REQUERIDO`.
+
+**Pruebas existentes modificadas:** `test/hechos.e2e-spec.ts` (recorre los 5 tipos nuevos), `test/alertas-feed.e2e-spec.ts` (144 rutas, 163 operaciones, 243 esquemas), `src/common/validar-contenido-archivo.spec.ts` (reconoce también `interceptorArchivosValidados`) y `test/helpers/limpiar-bd.ts` (tablas nuevas).

@@ -10,7 +10,9 @@ export type EndpointIdempotente =
   | 'POST /pagos'
   | 'POST /solicitudes-mantenimiento'
   | 'POST /contratos/:id/pagos'
-  | 'POST /contratos/existente';
+  | 'POST /contratos/existente'
+  | 'POST /contratos/:id/facturas-servicio'
+  | 'POST /inmuebles/:id/facturas-servicio';
 
 /** Dueño de la clave: el inquilino o el arrendador, exactamente uno. */
 type DuenoDeClave =

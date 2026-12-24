@@ -4,7 +4,9 @@ import {
   EstadoPago,
   EstadoSolicitudMantenimiento,
   MedioPago,
+  ModoServicio,
   Momento,
+  MotivoAnulacionFactura,
   MotivoAnulacionPago,
   MotivoRechazoPago,
   OrigenContrato,
@@ -14,6 +16,7 @@ import {
   TipoDesacuerdo,
   TipoHecho,
   TipoProrroga,
+  TipoServicio,
   UrgenciaMantenimiento,
 } from '@prisma/client';
 import type { DatosFicha } from '../inmueble/ficha/ficha.util';
@@ -71,6 +74,15 @@ export interface TerminosEnHecho {
  */
 interface DeUnaUnidad {
   unidad: string;
+}
+
+/** Qué factura: su id, el servicio, el mes `AAAA-MM` y el valor. Nunca los números de cuenta ni de factura. */
+interface DeUnaFactura {
+  factura: string;
+  servicio: TipoServicio;
+  mes: string;
+  valor_centavos: number;
+  vence?: Dia;
 }
 
 interface CambioDeEstadoContrato {
@@ -200,6 +212,32 @@ export interface DatosDeHecho {
     despues: DeUnaUnidad & { campos: ('espacio' | 'visible' | 'orden')[] };
   };
   FOTO_FICHA_RETIRADA: { antes: null; despues: DeUnaUnidad };
+  /** `desde` es un mes `AAAA-MM`. */
+  SERVICIO_CONFIGURADO: {
+    antes: { modo: ModoServicio } | null;
+    despues: DeUnaUnidad & {
+      servicio: TipoServicio;
+      modo: ModoServicio;
+      desde: string;
+    };
+  };
+  FACTURA_SUBIDA: {
+    antes: null;
+    despues: DeUnaFactura & { compartida: boolean };
+  };
+  /** El pago a la empresa. */
+  FACTURA_PAGO_ANOTADO: {
+    antes: null;
+    despues: DeUnaFactura & { con_comprobante: boolean };
+  };
+  FACTURA_PAGO_CONFIRMADO: {
+    antes: null;
+    despues: DeUnaFactura & { con_comprobante: boolean };
+  };
+  FACTURA_ANULADA: {
+    antes: null;
+    despues: DeUnaFactura & { motivo: MotivoAnulacionFactura };
+  };
 }
 
 // Falla al compilar si el enum de la base tiene un tipo sin describir, o al revés.
@@ -256,6 +294,11 @@ export const VISIBLE_PARA_INQUILINO: Record<TipoHecho, boolean> = {
   FOTO_FICHA_AGREGADA: false,
   FOTO_FICHA_CAMBIADA: false,
   FOTO_FICHA_RETIRADA: false,
+  SERVICIO_CONFIGURADO: true,
+  FACTURA_SUBIDA: true,
+  FACTURA_PAGO_ANOTADO: true,
+  FACTURA_PAGO_CONFIRMADO: true,
+  FACTURA_ANULADA: true,
 };
 
 export const TIPOS_VISIBLES_PARA_INQUILINO: TipoHecho[] = Object.values(

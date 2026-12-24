@@ -69,6 +69,16 @@ export const DATOS_POR_TABLA: Record<Prisma.ModelName, DatoGuardado | null> = {
     cuanto:
       'Hasta que las quites o cierres la cuenta. La copia que se usó en una entrega se conserva con ese contrato.',
   },
+  ServicioUnidad: {
+    que: 'Quién paga cada servicio del lugar y el número de cuenta con la empresa, si se escribe.',
+    para: 'Saber a quién le toca cada factura.',
+    cuanto: VALOR_LEGAL,
+  },
+  FacturaServicio: {
+    que: 'Las facturas de servicios: valor, mes, fechas, números de cuenta y de factura, foto, y cuándo y quién anotó el pago con su comprobante.',
+    para: 'Mostrar a las dos partes qué está al día.',
+    cuanto: VALOR_LEGAL,
+  },
   DocumentoInmueble: {
     que: 'Documentos del inmueble: certificado de tradición, predial y paz y salvo de la administración.',
     para: 'Que quien arrienda los tenga a la mano.',

@@ -8,13 +8,42 @@ import {
 import { datosDeFicha, SELECT_DATOS_FICHA } from '../inmueble/ficha/ficha.util';
 import type { Titular } from '../legal/aceptacion-politica';
 import { PrismaService } from '../prisma/prisma.service';
+import { textoDelMes } from '../servicio/al-dia.util';
+import { SELECT_SERVICIO } from '../servicio/servicio-unidad.service';
 import { etiquetaDocumento } from '../recibo/recibo.util';
-import { MiContratoDto, MiCuentaDto, MisDatosDto } from './dto/mis-datos.dto';
+import {
+  MiContratoDto,
+  MiCuentaDto,
+  MiFacturaServicioDto,
+  MisDatosDto,
+} from './dto/mis-datos.dto';
 
 /** Un día de la base (`@db.Date`) como AAAA-MM-DD. */
 const dia = (fecha: Date) => fecha.toISOString().slice(0, 10);
 
+const SELECT_FACTURA = {
+  servicio: true,
+  mes: true,
+  valor_centavos: true,
+  deuda_anterior_centavos: true,
+  numero_cuenta: true,
+  numero_factura: true,
+  subida_por: true,
+  pagada_en: true,
+  pago_anotado_por: true,
+  foto_ruta: true,
+  comprobante_ruta: true,
+  anulada_en: true,
+  mensaje_anulacion: true,
+} as const satisfies Prisma.FacturaServicioSelect;
+
+const FACTURAS = {
+  select: SELECT_FACTURA,
+  orderBy: [{ mes: 'asc' }, { creado_en: 'asc' }],
+} satisfies Prisma.Contrato$facturas_servicioArgs;
+
 const SELECT_CONTRATO = {
+  facturas_servicio: FACTURAS,
   estado: true,
   inquilino_nombre: true,
   inquilino_cedula: true,
@@ -76,6 +105,28 @@ const SELECT_CONTRATO = {
 type ContratoLeido = Prisma.ContratoGetPayload<{
   select: typeof SELECT_CONTRATO;
 }>;
+
+function miFactura({
+  mes,
+  pagada_en,
+  foto_ruta,
+  comprobante_ruta,
+  anulada_en,
+  mensaje_anulacion,
+  ...factura
+}: Prisma.FacturaServicioGetPayload<{
+  select: typeof SELECT_FACTURA;
+}>): MiFacturaServicioDto {
+  return {
+    ...factura,
+    mes: textoDelMes(mes),
+    pagada_en: pagada_en && dia(pagada_en),
+    tiene_foto: foto_ruta !== null,
+    tiene_comprobante: comprobante_ruta !== null,
+    anulada: anulada_en !== null,
+    mensaje: mensaje_anulacion,
+  };
+}
 
 const SELECT_ACEPTACIONES = {
   select: { version: true, medio: true, aceptada_en: true },
@@ -237,6 +288,10 @@ export class MisDatosService {
             tipo: true,
             canon_base_centavos: true,
             ...SELECT_DATOS_FICHA,
+            servicios: {
+              select: SELECT_SERVICIO,
+              orderBy: [{ vigente_desde: 'asc' }, { creado_en: 'asc' }],
+            },
             fotos_ficha: {
               where: { retirada_en: null },
               orderBy: { orden: 'asc' },
@@ -246,11 +301,12 @@ export class MisDatosService {
           orderBy: { creado_en: 'asc' },
         },
         documentos: { select: { tipo: true }, orderBy: { creado_en: 'asc' } },
+        facturas_servicio: { ...FACTURAS, where: { contrato_id: null } },
       },
     });
     const numero = (valor: bigint | null) =>
       valor === null ? null : Number(valor);
-    return inmuebles.map((inmueble) => ({
+    return inmuebles.map(({ facturas_servicio, ...inmueble }) => ({
       ...inmueble,
       avaluo_catastral_centavos: numero(inmueble.avaluo_catastral_centavos),
       valor_comercial_centavos: numero(inmueble.valor_comercial_centavos),
@@ -260,8 +316,15 @@ export class MisDatosService {
         canon_base_centavos: unidad.canon_base_centavos,
         ficha: datosDeFicha(unidad),
         fotos_de_la_ficha: unidad.fotos_ficha.map(({ espacio }) => espacio),
+        servicios: unidad.servicios.map((s) => ({
+          servicio: s.servicio,
+          modo: s.modo,
+          numero_cuenta: s.numero_cuenta,
+          desde: textoDelMes(s.vigente_desde),
+        })),
       })),
       documentos: inmueble.documentos.map(({ tipo }) => tipo),
+      facturas_compartidas: facturas_servicio.map(miFactura),
     }));
   }
 
@@ -321,6 +384,7 @@ export class MisDatosService {
           creada_en: creado_en,
         })),
       ),
+      facturas_de_servicios: c.facturas_servicio.map(miFactura),
     };
   }
 }

@@ -519,6 +519,62 @@ describe('Registro de hechos (e2e, BK1 F1)', () => {
     ]);
   });
 
+  it('BK1 F9: servicios y facturas, sin números de cuenta ni textos', async () => {
+    const { inquilino, id: contratoId } = await vinculado();
+    const { unidad_id, unidad } = await prisma.contrato.findUniqueOrThrow({
+      where: { id: contratoId },
+      select: { unidad_id: true, unidad: { select: { inmueble_id: true } } },
+    });
+    const inmueble = `/inmuebles/${unidad.inmueble_id}`;
+    await post(`${inmueble}/unidades/${unidad_id}/servicios`, token, {
+      servicios: [
+        { servicio: 'AGUA', modo: 'QUIEN_VIVE_AHI', numero_cuenta: '555-1' },
+        { servicio: 'LUZ', modo: 'SE_REPARTE' },
+      ],
+    }).expect(HttpStatus.OK);
+    const factura = {
+      servicio: 'AGUA',
+      mes: primerDiaDelMes(0).slice(0, 7),
+      valor_centavos: 5_000_000,
+      numero_factura: 'FAC-9',
+      vence: enDias(5),
+    };
+    const facturas = `/inquilino/contratos/${contratoId}/facturas-servicio`;
+    const subida = id(
+      await post(facturas, inquilino, factura).expect(HttpStatus.CREATED),
+    );
+    await post(`${facturas}/${subida}/pago`, inquilino, {
+      pagada_en: enDias(0),
+    }).expect(HttpStatus.OK);
+    await post(`/facturas-servicio/${subida}/pago`, token, {}).expect(
+      HttpStatus.OK,
+    );
+    await post(`/facturas-servicio/${subida}/anular`, token, {
+      motivo: 'OTRO',
+      mensaje: MOTIVO_LIBRE,
+    }).expect(HttpStatus.OK);
+    expect(await tiposDe(contratoId)).toEqual([
+      'CONTRATO_CREADO',
+      'CONTRATO_VINCULADO',
+      'SERVICIO_CONFIGURADO',
+      'SERVICIO_CONFIGURADO',
+      'FACTURA_SUBIDA',
+      'FACTURA_PAGO_ANOTADO',
+      'FACTURA_PAGO_CONFIRMADO',
+      'FACTURA_ANULADA',
+    ]);
+    // La compartida no es de ningún contrato: su hecho es de quien arrienda.
+    await post(`${inmueble}/facturas-servicio`, token, {
+      ...factura,
+      servicio: 'LUZ',
+    }).expect(HttpStatus.CREATED);
+    expect((await tiposDe(contratoId)).slice(-1)).toEqual(['FACTURA_ANULADA']);
+    const todos = JSON.stringify(
+      await prisma.hecho.findMany({ select: { antes: true, despues: true } }),
+    );
+    expect(todos).not.toMatch(/FAC-?9|555-?1/);
+  });
+
   it('BK1 F5: cerrar la cuenta', async () => {
     const { inquilino, id: contratoId } = await vinculado();
     await post('/cuenta/baja', inquilino, {
@@ -796,6 +852,13 @@ describe('Registro de hechos (e2e, BK1 F1)', () => {
       'vence',
       'desde_ficha',
       'unidad',
+      'servicio',
+      'modo',
+      'factura',
+      'mes',
+      'valor_centavos',
+      'compartida',
+      'con_comprobante',
       ...CAMPOS_FICHA,
     ]);
     const cuentas = await prisma.inquilino.findMany();

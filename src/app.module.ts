@@ -19,6 +19,7 @@ import { EnlaceModule } from './enlace/enlace.module';
 import { LegalModule } from './legal/legal.module';
 import { CuentaModule } from './cuenta/cuenta.module';
 import { PushModule } from './push/push.module';
+import { ServicioModule } from './servicio/servicio.module';
 import { FotoInventarioModule } from './foto-inventario/foto-inventario.module';
 import { SolicitudMantenimientoModule } from './solicitud-mantenimiento/solicitud-mantenimiento.module';
 import { InquilinoPanelModule } from './inquilino-panel/inquilino-panel.module';
@@ -47,6 +48,7 @@ import { PrecioSugeridoModule } from './precio-sugerido/precio-sugerido.module';
     LegalModule,
     CuentaModule,
     PushModule,
+    ServicioModule,
     FotoInventarioModule,
     SolicitudMantenimientoModule,
     InquilinoPanelModule,

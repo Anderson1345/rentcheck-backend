@@ -62,6 +62,7 @@ model Inmueble {
   creado_en              DateTime    @default(now())
   unidades               Unidad[]
   documentos             DocumentoInmueble[]
+  facturas_servicio      FacturaServicio[]
 }
 
 
@@ -111,6 +112,8 @@ model Unidad {
   respaldo_pedido       RespaldoPedido?
   disponible_desde      DateTime?   @db.Date
   fotos_ficha           FotoUnidad[]
+  servicios             ServicioUnidad[]
+  facturas_servicio     FacturaServicio[]
 }
 
 enum Parqueadero {
@@ -290,6 +293,7 @@ model Contrato {
   ultimo_aumento_previo DateTime?             @db.Date
   /// Los datos de la ficha de la unidad el día en que se creó (BK1 F6). No cambia después.
   ficha_al_crear        Json?
+  facturas_servicio     FacturaServicio[]
 }
 
 enum OrigenContrato {
@@ -875,6 +879,11 @@ enum TipoHecho {
   FOTO_FICHA_AGREGADA
   FOTO_FICHA_CAMBIADA
   FOTO_FICHA_RETIRADA
+  SERVICIO_CONFIGURADO
+  FACTURA_SUBIDA
+  FACTURA_PAGO_ANOTADO
+  FACTURA_PAGO_CONFIRMADO
+  FACTURA_ANULADA
 }
 
 enum ActorHecho {
@@ -995,4 +1004,84 @@ model EnvioPush {
   @@unique([alerta_id, dispositivo_id])
   @@index([dispositivo_id])
   @@index([estado, actualizado_en])
+}
+
+enum TipoServicio {
+  AGUA
+  LUZ
+  GAS
+  INTERNET
+  ADMINISTRACION
+}
+
+enum ModoServicio {
+  QUIEN_VIVE_AHI
+  /// Llega una sola factura para varias unidades. La administración no se reparte.
+  SE_REPARTE
+  VA_EN_EL_ARRIENDO
+  NO_HAY
+}
+
+/// Quién paga un servicio de una unidad desde un mes (BK1 F9). Un cambio agrega una fila; ninguna se modifica.
+model ServicioUnidad {
+  id            String       @id @default(uuid()) @db.Uuid
+  unidad_id     String       @db.Uuid
+  unidad        Unidad       @relation(fields: [unidad_id], references: [id], onDelete: Restrict)
+  servicio      TipoServicio
+  modo          ModoServicio
+  numero_cuenta String?
+  /// Día 1 del primer mes en que rige.
+  vigente_desde DateTime     @db.Date
+  creado_en     DateTime     @db.Timestamptz(3)
+
+  @@index([unidad_id, servicio, vigente_desde])
+}
+
+enum MotivoAnulacionFactura {
+  VALOR_EQUIVOCADO
+  MES_EQUIVOCADO
+  REPETIDA
+  NO_ES_DE_AQUI
+  OTRO
+}
+
+/// Una factura de servicios (BK1 F9). Tres hechos que no se mezclan: la empresa la emitió, alguien dio su parte (F10) y se le
+/// pagó a la empresa. No se borra: se anula.
+model FacturaServicio {
+  id                      String                  @id @default(uuid()) @db.Uuid
+  inmueble_id             String                  @db.Uuid
+  inmueble                Inmueble                @relation(fields: [inmueble_id], references: [id], onDelete: Restrict)
+  /// Nulos los dos si es compartida.
+  unidad_id               String?                 @db.Uuid
+  unidad                  Unidad?                 @relation(fields: [unidad_id], references: [id], onDelete: Restrict)
+  contrato_id             String?                 @db.Uuid
+  contrato                Contrato?               @relation(fields: [contrato_id], references: [id], onDelete: Restrict)
+  servicio                TipoServicio
+  /// Día 1 del mes de la cuenta.
+  mes                     DateTime                @db.Date
+  consumo_desde           DateTime?               @db.Date
+  consumo_hasta           DateTime?               @db.Date
+  /// Los dos números van sin espacios, puntos ni guiones, en mayúsculas.
+  numero_cuenta           String?
+  numero_factura          String?
+  valor_centavos          Int
+  /// Lo que se debía de antes, según la factura. Nunca se suma a `valor_centavos`.
+  deuda_anterior_centavos Int                     @default(0)
+  vence                   DateTime?               @db.Date
+  foto_ruta               String?
+  subida_por              RolSolicitante
+  creado_en               DateTime                @db.Timestamptz(3)
+  /// El pago a la empresa.
+  pagada_en               DateTime?               @db.Date
+  comprobante_ruta        String?
+  pago_anotado_por        RolSolicitante?
+  pago_anotado_en         DateTime?               @db.Timestamptz(3)
+  /// Cuándo lo dio por cierto quien arrienda. Sin esto ni comprobante, el pago está por confirmar.
+  pago_confirmado_en      DateTime?               @db.Timestamptz(3)
+  anulada_en              DateTime?               @db.Timestamptz(3)
+  motivo_anulacion        MotivoAnulacionFactura?
+  mensaje_anulacion       String?
+
+  @@index([contrato_id, mes])
+  @@index([inmueble_id, mes])
 }
