@@ -3,6 +3,7 @@ import { ErrorProveedorIa } from './canal-ia.interface';
 export interface RespuestaHttp {
   /** Cuerpo JSON de una respuesta 2xx. Nunca se lee el de una respuesta de error. */
   cuerpo: unknown;
+  cabeceras: Headers;
 }
 
 /** Retry-After en segundos → milisegundos; undefined si falta o no es un número. */
@@ -50,7 +51,10 @@ export async function postJsonConTiempo(
       );
     }
     try {
-      return { cuerpo: (await respuesta.json()) as unknown };
+      return {
+        cuerpo: (await respuesta.json()) as unknown,
+        cabeceras: respuesta.headers,
+      };
     } catch (error) {
       if (controlador.signal.aborted) throw error;
       throw new ErrorProveedorIa(

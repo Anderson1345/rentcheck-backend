@@ -41,6 +41,7 @@ export const MAXIMO_CONTRATOS_POR_PENDIENTE = 5;
 /** Ventana de "contratos por vencer": la misma de `ejecutarVencimiento`. */
 export const DIAS_PARA_CONTRATO_POR_VENCER = 30;
 const MESES_DE_TENDENCIA = 6;
+const MESES_DE_LA_VENTANA = 12;
 /** Cuántos morosos se listan (el total es `mora.contratos`). */
 export const MAXIMO_MOROSOS = 50;
 /** La urgencia más alta del enum (el último valor): las solicitudes "urgentes". */
@@ -185,6 +186,12 @@ export interface InmueblePanel {
   ocupadas: number;
 }
 
+/** Un mes de los últimos 12 (BK1 F8, G-17). */
+export interface MesDeLaVentana extends MesAnioPanel {
+  /** Todos los inmuebles, en el orden de `por_inmueble`; suman `actual_centavos`. */
+  por_inmueble: { inmueble_id: string; ingresos_centavos: number }[];
+}
+
 export const ESTADOS_OCUPACION_UNIDAD = [
   'EN_MORA',
   'AL_DIA',
@@ -227,6 +234,7 @@ export interface PanelArrendador {
   tendencia: { mes: string; ingresos_centavos: number }[];
   anio: AnioPanel;
   por_inmueble: InmueblePanel[];
+  ultimos_12_meses: MesDeLaVentana[];
   pendientes: {
     comprobantes_por_validar: number;
     mantenimientos_pendientes: number;
@@ -247,10 +255,10 @@ function aTextoDia(fecha: Date): string {
   return fecha.toISOString().slice(0, 10);
 }
 
-/** Los 6 meses de la tendencia, del más antiguo al de hoy, cruzando el cambio de año. */
-function mesesDeTendencia(hoy: Date): string[] {
+/** Los últimos `cuantos` meses, del más antiguo al de hoy, cruzando el cambio de año. */
+function mesesHastaHoy(hoy: Date, cuantos: number): string[] {
   const meses: string[] = [];
-  for (let atras = MESES_DE_TENDENCIA - 1; atras >= 0; atras -= 1) {
+  for (let atras = cuantos - 1; atras >= 0; atras -= 1) {
     meses.push(
       claveMes(
         new Date(Date.UTC(hoy.getUTCFullYear(), hoy.getUTCMonth() - atras, 1)),
@@ -359,6 +367,35 @@ function construirAnio(contratos: ContratoParaPanel[], hoy: Date): AnioPanel {
       totalAnterior,
     ),
   };
+}
+
+/** Misma regla de los meses de `anio` (pagos APROBADOS por `fecha_reportada`), sin cortar en enero. */
+function construirUltimosMeses(
+  contratos: ContratoParaPanel[],
+  inmuebles: readonly string[],
+  hoy: Date,
+): MesDeLaVentana[] {
+  /** "mes" y "mes inmueble" → lo recibido. */
+  const recibido = new Map<string, number>();
+  for (const contrato of contratos) {
+    for (const pago of contrato.pagos) {
+      if (pago.estado !== 'APROBADO') continue;
+      const mes = claveMes(pago.fecha_reportada);
+      for (const clave of [mes, `${mes} ${contrato.inmueble_id}`]) {
+        recibido.set(clave, (recibido.get(clave) ?? 0) + pago.monto_centavos);
+      }
+    }
+  }
+  const de = (clave: string) => recibido.get(clave) ?? 0;
+  return mesesHastaHoy(hoy, MESES_DE_LA_VENTANA).map((mes) => ({
+    mes,
+    actual_centavos: de(mes),
+    anterior_centavos: de(`${Number(mes.slice(0, 4)) - 1}${mes.slice(4)}`),
+    por_inmueble: inmuebles.map((inmueble_id) => ({
+      inmueble_id,
+      ingresos_centavos: de(`${mes} ${inmueble_id}`),
+    })),
+  }));
 }
 
 /** Suma en `meses` (índice 0 = enero) los ingresos del año en curso (1 de enero a hoy) de un contrato. */
@@ -517,7 +554,7 @@ export function construirPanel(
 
   // ---- Ingresos del mes y tendencia (caja real por fecha_reportada) ----
   const ingresosPorMes = new Map(
-    mesesDeTendencia(hoy).map((clave) => [clave, 0]),
+    mesesHastaHoy(hoy, MESES_DE_TENDENCIA).map((clave) => [clave, 0]),
   );
   for (const contrato of contratos) {
     for (const pago of contrato.pagos) {
@@ -704,6 +741,11 @@ export function construirPanel(
     tendencia,
     anio,
     por_inmueble: porInmueble,
+    ultimos_12_meses: construirUltimosMeses(
+      contratos,
+      porInmueble.map((i) => i.inmueble_id),
+      hoy,
+    ),
     pendientes: {
       comprobantes_por_validar: entradas.comprobantes_pendientes,
       mantenimientos_pendientes: mantenimientosPendientes,

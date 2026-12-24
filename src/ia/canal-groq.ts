@@ -6,6 +6,7 @@ import {
 } from './canal-ia.interface';
 import { MAXIMO_TOKENS_RESPUESTA, PIDE_JSON } from './ia.constants';
 import { enteroOpcional, postJsonConTiempo } from './proveedor-http';
+import { leerLimite } from './ritmo-proveedor';
 
 const URL_GROQ = 'https://api.groq.com/openai/v1/chat/completions';
 
@@ -60,7 +61,7 @@ export class CanalGroq implements CanalIa {
       cuerpo.reasoning_effort = 'none';
     }
 
-    const { cuerpo: json } = await postJsonConTiempo(
+    const { cuerpo: json, cabeceras } = await postJsonConTiempo(
       this.fetchImpl ?? globalThis.fetch,
       URL_GROQ,
       {
@@ -81,10 +82,12 @@ export class CanalGroq implements CanalIa {
         'El proveedor de IA no devolvió contenido.',
       );
     }
+    const limite = leerLimite(cabeceras);
     return {
       texto,
       tokensEntrada: enteroOpcional(respuesta?.usage?.prompt_tokens),
       tokensSalida: enteroOpcional(respuesta?.usage?.completion_tokens),
+      ...(limite ? { limite } : {}),
     };
   }
 }

@@ -31,9 +31,12 @@ import {
   MAXIMO_ESPERAS_POR_MENSAJE,
   PRESUPUESTO_ESPERA_MS,
 } from './ia.constants';
+import { RitmoProveedor } from './ritmo-proveedor';
 import { hoyEnBogota, inicioDelDiaBogota } from '../common/hoy-bogota.util';
 
 const DIA_MS = 24 * 60 * 60 * 1000;
+/** Por lo alto (en español son menos): solo se frena una petición que con seguridad no cabe. */
+const CARACTERES_POR_TOKEN = 4;
 
 const AVISO_REPARACION =
   'Tu respuesta anterior no cumplió el formato pedido. Responde SOLO con un objeto JSON válido que cumpla exactamente lo indicado.';
@@ -115,6 +118,7 @@ function extraerJson(texto: string): unknown {
 export class IaService {
   private readonly logger = new Logger(IaService.name);
   private readonly cache = new CacheIa();
+  private readonly ritmo = new RitmoProveedor();
 
   constructor(
     @Inject(CONFIG_IA) private readonly config: ConfiguracionIa,
@@ -222,7 +226,8 @@ export class IaService {
   /**
    * Una llamada al canal; un 429 con espera corta se reintenta UNA vez, mientras quede presupuesto de espera
    * (máximo 2 esperas y 12 s por mensaje). Anota cada intento. Un 429 que no se puede esperar (o que se repite)
-   * es "proveedor ocupado", NO cuota propia agotada.
+   * es "proveedor ocupado", NO cuota propia agotada. Si se sabe que el proveedor la va a rechazar, no se manda: se
+   * espera (con el mismo presupuesto) o se responde con la espera real.
    */
   private async llamarCanal(
     canal: CanalIa,
@@ -230,11 +235,36 @@ export class IaService {
     base: Omit<RegistroUso, 'resultado' | 'duracionMs'>,
     presupuesto: PresupuestoEspera,
   ): Promise<{ respuesta: RespuestaCanal; duracionMs: number }> {
+    const esperar = async (espera: number): Promise<boolean> => {
+      const cabe =
+        espera <= ESPERA_MAXIMA_429_MS &&
+        presupuesto.esperas < MAXIMO_ESPERAS_POR_MENSAJE &&
+        presupuesto.msGastados + espera <= PRESUPUESTO_ESPERA_MS;
+      if (!cabe) return false;
+      presupuesto.esperas += 1;
+      presupuesto.msGastados += espera;
+      await new Promise<void>((resolver) => setTimeout(resolver, espera));
+      return true;
+    };
+    const previa = this.ritmo.esperaPara(
+      solicitud.modelo,
+      Math.ceil(
+        (solicitud.instruccionSistema.length + (solicitud.texto?.length ?? 0)) /
+          CARACTERES_POR_TOKEN,
+      ),
+      Date.now(),
+    );
+    if (previa > 0 && !(await esperar(previa))) {
+      await this.anotar({ ...base, resultado: 'ERROR', duracionMs: 0 });
+      throw this.proveedorOcupado(previa);
+    }
+
     let reintentado = false;
     for (;;) {
       const inicio = Date.now();
       try {
         const respuesta = await canal.llamar(solicitud);
+        this.ritmo.anotar(solicitud.modelo, respuesta.limite, Date.now());
         return { respuesta, duracionMs: Date.now() - inicio };
       } catch (error) {
         const duracionMs = Date.now() - inicio;
@@ -253,17 +283,14 @@ export class IaService {
 
         const retryAfterMs = (error as ErrorProveedorIa).retryAfterMs;
         const espera = retryAfterMs ?? ESPERA_429_SIN_CABECERA_MS;
-        const cabe =
-          espera <= ESPERA_MAXIMA_429_MS &&
-          presupuesto.esperas < MAXIMO_ESPERAS_POR_MENSAJE &&
-          presupuesto.msGastados + espera <= PRESUPUESTO_ESPERA_MS;
-        if (reintentado || !cabe) {
+        // Una pausa que nadie va a esperar vale para todas las personas.
+        if (retryAfterMs && retryAfterMs > ESPERA_MAXIMA_429_MS) {
+          this.ritmo.pausar(solicitud.modelo, retryAfterMs, Date.now());
+        }
+        if (reintentado || !(await esperar(espera))) {
           throw this.proveedorOcupado(retryAfterMs);
         }
         reintentado = true;
-        presupuesto.esperas += 1;
-        presupuesto.msGastados += espera;
-        await new Promise<void>((resolver) => setTimeout(resolver, espera));
         await this.exigirCupo(base);
       }
     }

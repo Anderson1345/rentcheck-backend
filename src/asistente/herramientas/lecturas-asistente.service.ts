@@ -103,6 +103,24 @@ export class LecturasAsistenteService {
     });
   }
 
+  /** Hasta cuándo va cada contrato vigente suyo. */
+  plazosDelInquilino(inquilinoId: string) {
+    return this.prisma.contrato.findMany({
+      where: {
+        inquilino_id: inquilinoId,
+        vinculado_en: { not: null },
+        estado: EstadoContrato.ACTIVO,
+      },
+      orderBy: [{ fecha_fin: 'asc' }, { id: 'asc' }],
+      select: {
+        id: true,
+        fecha_fin: true,
+        tipo_plantilla: true,
+        unidad: SELECT_LUGAR,
+      },
+    });
+  }
+
   solicitudesDelArrendador(
     arrendadorId: string,
     estado?: EstadoSolicitudMantenimiento,

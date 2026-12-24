@@ -4,6 +4,7 @@ import {
   construirInstruccionSistema,
   construirPrompt,
   construirTextoPaso,
+  herramientasUtiles,
   type ResultadoParaModelo,
 } from './prompt-asistente';
 
@@ -326,5 +327,140 @@ describe('construirPrompt', () => {
     });
     expect(p.instruccionSistema).toContain('mis_contratos');
     expect(p.texto).toContain('hola');
+  });
+});
+
+describe('menos gasto sin perder lo que sirve (BK1 F8)', () => {
+  const texto = (extra: Partial<Parameters<typeof construirTextoPaso>[0]>) =>
+    construirTextoPaso({
+      historial: [],
+      mensaje: 'x',
+      resultados: [],
+      ...extra,
+    });
+
+  it('del historial van enteros los dos últimos turnos; los de antes, cortos y máximo cuatro', () => {
+    const largo = 'palabra '.repeat(180).trim();
+    const historial = Array.from({ length: 10 }, (_, i) => ({
+      autor: i % 2 ? ('ASISTENTE' as const) : ('USUARIO' as const),
+      texto: `t${i} ${largo}`,
+    }));
+    const lineas = texto({ historial })
+      .split('\n')
+      .filter((l) => /^(USUARIO|ASISTENTE): /.test(l));
+    expect(lineas.map((l) => /t\d/.exec(l)?.[0])).toEqual([
+      't4',
+      't5',
+      't6',
+      't7',
+      't8',
+      't9',
+    ]);
+    expect(lineas.slice(-2)).toEqual([
+      `USUARIO: t8 ${largo}`,
+      `ASISTENTE: t9 ${largo}`,
+    ]);
+    for (const l of lineas.slice(0, -2)) expect(l.length).toBeLessThan(620);
+  });
+
+  it('un monto llega una vez, como lo puede copiar; lo que falta sigue en null', () => {
+    const t = texto({
+      resultados: [
+        {
+          herramienta: 'h',
+          resultado: {
+            ok: true,
+            datos: {
+              filas: [
+                { saldo_centavos: 150_000_00, saldo_cop: '$150.000', dias: 3 },
+                { saldo_centavos: null, saldo_cop: null },
+              ],
+              suelto_centavos: 5,
+            },
+          },
+        },
+      ],
+    });
+    expect(t).toContain(
+      '"filas":[{"saldo_cop":"$150.000","dias":3},{"saldo_cop":null}],"suelto_centavos":5',
+    );
+  });
+
+  describe('herramientasUtiles', () => {
+    const nombres = (
+      rol: 'ARRENDADOR' | 'INQUILINO',
+      datos?: Record<string, unknown>,
+    ) =>
+      herramientasUtiles(
+        DEFINICIONES_HERRAMIENTAS.filter((d) => d.roles.includes(rol)),
+        datos,
+      ).map((d) => d.nombre);
+    const PANEL = {
+      mora: { contratos: 1, morosos: [{}] },
+      comprobantes: { por_revisar: 2 },
+      ocupacion: { unidades: 3 },
+      contratos_por_vencer: { cantidad: 0, contratos: [] },
+    };
+
+    it('sin resumen, o con uno que no dice, van todas', () => {
+      for (const rol of ['ARRENDADOR', 'INQUILINO'] as const) {
+        const todas = DEFINICIONES_HERRAMIENTAS.filter((d) =>
+          d.roles.includes(rol),
+        ).length;
+        expect(nombres(rol)).toHaveLength(todas);
+        expect(nombres(rol, {})).toHaveLength(todas);
+      }
+    });
+
+    it('resumen_panel sobra solo si el resumen ya trae a todos', () => {
+      expect(nombres('ARRENDADOR', PANEL)).not.toContain('resumen_panel');
+      for (const falta of [
+        { truncado: true },
+        { mora: { contratos: 8, morosos: [{}, {}, {}, {}, {}] } },
+        { contratos_por_vencer: { cantidad: 6, contratos: [{}] } },
+      ]) {
+        expect(nombres('ARRENDADOR', { ...PANEL, ...falta })).toContain(
+          'resumen_panel',
+        );
+      }
+    });
+
+    it('no ofrece lo que no tendría qué leer', () => {
+      expect(
+        nombres('ARRENDADOR', { ...PANEL, comprobantes: { por_revisar: 0 } }),
+      ).not.toContain('pagos_por_validar');
+      expect(
+        nombres('ARRENDADOR', { ...PANEL, ocupacion: { unidades: 0 } }).sort(),
+      ).toEqual([
+        'consultar_base_legal',
+        'ingresos_del_anio',
+        'pagos_por_validar',
+        'preparar_cobros',
+        'preparar_contrato',
+      ]);
+      expect(nombres('INQUILINO', { total: 0, contratos: [] }).sort()).toEqual([
+        'consultar_base_legal',
+        'preparar_arreglo',
+      ]);
+    });
+
+    it('ninguna regla nombra una herramienta que no se ofrece', () => {
+      for (const [rol, datos] of [
+        ['ARRENDADOR', { ...PANEL, ocupacion: { unidades: 0 } }],
+        ['INQUILINO', { total: 0, contratos: [] }],
+      ] as const) {
+        const suyas = DEFINICIONES_HERRAMIENTAS.filter((d) =>
+          d.roles.includes(rol),
+        );
+        const utiles = herramientasUtiles(suyas, datos);
+        const instruccion = construirInstruccionSistema(rol, utiles);
+        for (const { nombre } of suyas) {
+          expect([nombre, instruccion.includes(nombre)]).toEqual([
+            nombre,
+            utiles.some((u) => u.nombre === nombre),
+          ]);
+        }
+      }
+    });
   });
 });

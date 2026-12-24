@@ -896,6 +896,7 @@ describe('Alertas: modelo con destinatario y feed por cursor (e2e)', () => {
       // BK1 F5 agrega cuenta libre, política, mis datos, sesiones y baja.
       // BK1 F6 agrega la ficha de la unidad y la entrega desde la ficha.
       // BK1 F7 agrega los celulares y las preferencias de avisos.
+      // BK1 F8 agrega los últimos 12 meses al Panel.
       expect(Object.keys(documento.paths)).toHaveLength(133);
 
       // Base previa a B0.6-B1: operaciones documentadas de los módulos existentes.
@@ -910,6 +911,7 @@ describe('Alertas: modelo con destinatario y feed por cursor (e2e)', () => {
       // BK1 F5 agrega cuenta libre, política, mis datos, sesiones y baja.
       // BK1 F6 agrega la ficha de la unidad y la entrega desde la ficha.
       // BK1 F7 agrega los celulares y las preferencias de avisos.
+      // BK1 F8 agrega los últimos 12 meses al Panel.
       expect(
         Object.values(documento.paths).reduce(
           (total, metodos) => total + Object.keys(metodos).length,
@@ -932,7 +934,8 @@ describe('Alertas: modelo con destinatario y feed por cursor (e2e)', () => {
       // BK1 F5 agrega cuenta libre, política, mis datos, sesiones y baja.
       // BK1 F6 agrega la ficha de la unidad y la entrega desde la ficha.
       // BK1 F7 agrega los celulares y las preferencias de avisos.
-      expect(Object.keys(documento.components.schemas)).toHaveLength(223);
+      // BK1 F8 agrega los últimos 12 meses al Panel.
+      expect(Object.keys(documento.components.schemas)).toHaveLength(225);
     });
   });
 });

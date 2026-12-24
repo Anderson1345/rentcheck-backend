@@ -16,6 +16,7 @@ Rama `feat/bk1-etapas-1-3`, desde `main` = cdd2135. Se actualiza al cerrar cada 
 | F5 PD-B cuenta libre, datos personales y baja | cerrada | bk1-f5 |
 | F6 FU-B ficha única de la unidad | cerrada | bk1-f6 |
 | F7 NT-B avisos al celular | cerrada | bk1-f7 |
+| F8 IA3-B asistente estable y 12 meses | cerrada | bk1-f8 |
 
 ## F1 · HE-B — Registro de hechos
 **Plan**
@@ -213,3 +214,49 @@ Rama `feat/bk1-etapas-1-3`, desde `main` = cdd2135. Se actualiza al cerrar cada 
 
 **Pruebas existentes tocadas**
 - `cuenta.e2e-spec.ts` (de F5): recuperar la contraseña también quita el celular. `alertas-feed.e2e-spec.ts`: el conteo de la API.
+
+## F8 · IA3-B — Asistente estable y ventana de 12 meses
+**Plan**
+1. Medir 12 preguntas con el canal falso, antes de tocar nada.
+2. Panel: `ultimos_12_meses` en la función pura, con prueba en enero.
+3. Menos texto por llamada: herramientas útiles, historial corto y cada monto una vez.
+4. Límite del proveedor desde sus cabeceras, antes de llamar.
+5. Sugerencias exactas de la pantalla, sin modelo.
+
+**Medición** (caracteres enviados, todas las llamadas de la pregunta; el modelo se simula: pide la herramienta que sirve si se la ofrecen)
+
+| Rol | Pregunta | Llamadas antes | Caracteres antes | Llamadas ahora | Caracteres ahora |
+| --- | --- | --- | --- | --- | --- |
+| Arrendador | ¿Quién me debe? | 2 | 15.259 | 1 | 6.937 |
+| Arrendador | ¿Cuánto me falta por cobrar este mes? | 1 | 7.171 | 1 | 6.959 |
+| Arrendador | ¿Cómo me fue este año? | 2 | 15.498 | 0 | 0 |
+| Arrendador | ¿Qué unidades tengo libres? | 2 | 14.720 | 0 | 0 |
+| Arrendador | Prepara los cobros | 1 | 7.152 | 0 | 0 |
+| Arrendador | ¿Cuánto puedo subir el arriendo? | 2 | 17.636 | 2 | 17.212 |
+| Inquilino | ¿Cuánto debo? | 1 | 5.592 | 1 | 5.592 |
+| Inquilino | ¿Cuándo es mi próximo pago? | 2 | 12.590 | 0 | 0 |
+| Inquilino | ¿Cuándo se acaba mi contrato? | 2 | 11.565 | 2 | 11.565 |
+| Inquilino | Muéstrame mis recibos | 2 | 11.331 | 2 | 11.331 |
+| Inquilino | ¿Con cuánto tiempo aviso que me voy? | 2 | 15.192 | 0 | 0 |
+| Inquilino | Se dañó la llave del lavaplatos | 1 | 5.610 | 1 | 5.610 |
+| **Total** | | **20** | **139.316** | **10** | **65.206** |
+
+Con 10 turnos largos de conversación, una llamada pasó de 16.176 a 10.608 caracteres. Se repite con `MOSTRAR_GASTO=1 npm run test:e2e -- asistente-gasto`.
+
+**Cómo quedó**
+- `ultimos_12_meses`: 12 meses seguidos con `actual_centavos`, `anterior_centavos` y `por_inmueble`. Misma regla que los meses de `anio`.
+- Una herramienta que no tendría qué leer (sin unidades, sin contratos, sin comprobantes) no se describe, y `resumen_panel` tampoco si el resumen inicial ya trae a todos. Si el modelo la pide igual, se ejecuta como siempre.
+- Del historial, los dos últimos turnos van enteros y cuatro más van recortados. Las herramientas de borrador siguen recibiendo todo.
+- Límite del proveedor: con `x-ratelimit-*` se calcula si la petición cabe. Si falta poco, espera dentro del mismo presupuesto de 12 s; si falta mucho, responde 429 con la espera real sin llamar. Un `Retry-After` de más de 8 s vale para todas las personas.
+- Sin modelo: «Prepara los cobros», «¿Cómo me fue este año?», «¿Qué unidades tengo libres?», «¿Cuándo es mi próximo pago?» y «¿Con cuánto tiempo aviso que me voy?». No gastan cuota de IA.
+- Rotura a propósito: no mirar el límite, comparar siempre con el año pasado y aceptar preguntas parecidas. Las detectaron las pruebas. Revertidas.
+
+**Diferencias y decisiones**
+- El encargo dice `reintentar_en`; la API y la app publicada ya usan `detalles.reintentar_en_segundos`. Se conservó ese nombre.
+- «Escribir un contrato en una frase» y «Reportar un daño» traen un ejemplo para editar: siguen con el modelo.
+- El aviso de salida se responde sin modelo solo para vivienda (la Ley 820 no cubre local ni parqueadero).
+- Las fichas se estiman por lo bajo (4 caracteres cada una): solo se frena lo que con seguridad no cabe.
+- La medición es con un modelo simulado: dice cuánto se manda, no qué decidiría el modelo real.
+
+**Pruebas existentes tocadas**
+- `panel-arrendador.util.spec.ts`: el caso «todo en cero» compara el Panel completo; se le agregó el campo nuevo.

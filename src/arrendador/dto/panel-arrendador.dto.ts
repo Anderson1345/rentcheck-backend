@@ -349,6 +349,31 @@ export class PendientesPanelDto {
   terminaciones_por_confirmar!: TerminacionesPorConfirmarPanelDto;
 }
 
+export class InmuebleDelMesPanelDto {
+  @ApiProperty()
+  inmueble_id!: string;
+
+  @ApiProperty({ example: 1200000 })
+  ingresos_centavos!: number;
+}
+
+export class MesDeLaVentanaPanelDto {
+  @ApiProperty({ example: '2026-04' })
+  mes!: string;
+
+  /** Pagos APROBADOS con fecha_reportada en ese mes. */
+  @ApiProperty({ example: 3400000 })
+  actual_centavos!: number;
+
+  /** Lo mismo, en ese mes del año anterior. */
+  @ApiProperty({ example: 3000000 })
+  anterior_centavos!: number;
+
+  /** Todos los inmuebles, en el orden de `por_inmueble` del Panel (ahí está la dirección); suman `actual_centavos`. */
+  @ApiProperty({ type: () => [InmuebleDelMesPanelDto] })
+  por_inmueble!: InmuebleDelMesPanelDto[];
+}
+
 /** El Panel del arrendador, calculado para el día de hoy en Bogotá. */
 export class PanelArrendadorDto {
   /** Mes actual de Bogotá. */
@@ -395,6 +420,10 @@ export class PanelArrendadorDto {
   /** Todos los inmuebles (también sin ingresos), por ingresos del año descendente y luego dirección. */
   @ApiProperty({ type: () => [InmueblePanelDto] })
   por_inmueble!: InmueblePanelDto[];
+
+  /** Siempre 12 meses seguidos, del más antiguo al actual: no se corta en enero como `anio`. */
+  @ApiProperty({ type: () => [MesDeLaVentanaPanelDto] })
+  ultimos_12_meses!: MesDeLaVentanaPanelDto[];
 
   @ApiProperty({ type: () => PendientesPanelDto })
   pendientes!: PendientesPanelDto;
