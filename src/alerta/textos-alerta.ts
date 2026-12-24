@@ -62,6 +62,11 @@ function empezando(texto: string): string {
   return texto.charAt(0).toUpperCase() + texto.slice(1);
 }
 
+/** Para quien arrienda. Sin el nombre de la unidad: lo escribe una persona y puede llevar el de alguien. */
+export function textoPagoReportado(pago: PagoQueSeNombra): string {
+  return `Reportaron ${elPago(pago)}. Revísalo y responde.`;
+}
+
 export function textoPagoAprobado(pago: PagoQueSeNombra): string {
   return `${empezando(tuPago(pago))} fue aprobado.`;
 }

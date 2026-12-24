@@ -715,6 +715,7 @@ enum TipoAlerta {
   PARTE_RECLAMADA
   RECLAMO_RESPONDIDO
   CONTRATO_POR_DECIDIR
+  PAGO_REPORTADO
 }
 
 /// Destinatario: exactamente uno de arrendador_id e inquilino_id (CHECK alerta_un_solo_destinatario, escrito a mano

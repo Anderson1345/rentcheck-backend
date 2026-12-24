@@ -18,10 +18,15 @@ import {
 } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import {
+  alertarAlArrendadorDelContrato,
   alertarAlInquilinoDelContrato,
   vinculosDelPago,
 } from '../alerta/crear-alerta';
-import { textoPagoAprobado, textoPagoRechazado } from '../alerta/textos-alerta';
+import {
+  textoPagoAprobado,
+  textoPagoRechazado,
+  textoPagoReportado,
+} from '../alerta/textos-alerta';
 import { basename, extname } from 'path';
 import { AlmacenamientoService } from '../almacenamiento/almacenamiento.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -349,6 +354,13 @@ export class PagoService {
           antes: null,
           despues: pagoEnHecho(creado),
         });
+        await alertarAlArrendadorDelContrato(
+          tx,
+          contrato.id,
+          TipoAlerta.PAGO_REPORTADO,
+          textoPagoReportado(creado),
+          vinculosDelPago(creado),
+        );
 
         if (datos.reclamoId) {
           await this.idempotencia.asociarRecurso(

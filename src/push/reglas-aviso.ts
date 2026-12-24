@@ -126,6 +126,10 @@ export const AVISOS: Record<TipoAlerta, ReglaDeAviso> = {
     'Pago anotado',
     'Anotaron un pago tuyo. Revisa si está bien.',
   ),
+  PAGO_REPORTADO: pagos(
+    'Pago por revisar',
+    'Reportaron un pago del arriendo. Ábrelo para revisarlo.',
+  ),
   DESACUERDO_ABIERTO: desacuerdo(
     'Desacuerdo en un pago',
     'Hay dos versiones distintas de un pago. Mira qué falta.',
