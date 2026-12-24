@@ -12,7 +12,7 @@ import {
   MARGEN,
 } from '../recibo/pdf-comun';
 import type { EstadoAlDia } from '../servicio/al-dia.util';
-import { NOMBRE_SERVICIO } from '../servicio/reparto/textos-reparto';
+import { conDe, NOMBRE_SERVICIO } from '../servicio/reparto/textos-reparto';
 import type { CierreMesDto, ConformeDto } from './dto/historia.dto';
 import type { Entrada } from './entrada';
 
@@ -180,7 +180,7 @@ export function pdfDeCierre(
       for (const d of cierre.desacuerdos) {
         renglon(
           doc,
-          `${d.servicio ? `Sobre la parte de ${NOMBRE_SERVICIO[d.servicio]}` : 'Sobre un pago'}: ${d.abierto ? 'sigue abierto' : 'cerrado'}.`,
+          `${d.servicio ? `Sobre la parte ${conDe(NOMBRE_SERVICIO[d.servicio])}` : 'Sobre un pago'}: ${d.abierto ? 'sigue abierto' : 'cerrado'}.`,
         );
       }
 

@@ -1,7 +1,7 @@
 import type { TipoHecho, TipoServicio } from '@prisma/client';
 import type { DatosDeHecho, PagoEnHecho } from '../hecho/hecho.tipos';
 import { fechaLarga, mesYAnio, montoEnPesos } from '../recibo/formato-recibo';
-import { NOMBRE_SERVICIO } from '../servicio/reparto/textos-reparto';
+import { conDe, NOMBRE_SERVICIO } from '../servicio/reparto/textos-reparto';
 
 const dia = (texto: string) => fechaLarga(new Date(`${texto}T00:00:00Z`));
 const mes = (texto: string) =>
@@ -98,31 +98,31 @@ export const TEXTO_DE_HECHO: {
   SERVICIO_CONFIGURADO: ({ despues }) =>
     `Desde ${mes(despues.desde)}, ${NOMBRE_SERVICIO[despues.servicio]}: ${MODO[despues.modo]}.`,
   FACTURA_SUBIDA: ({ despues }) =>
-    `Se subió el recibo de ${servicioDe(despues)} por ${montoEnPesos(despues.valor_centavos)}.`,
+    `Se subió el recibo ${conDe(servicioDe(despues))} por ${montoEnPesos(despues.valor_centavos)}.`,
   FACTURA_PAGO_ANOTADO: ({ despues }) =>
     `Se anotó que se pagó ${servicioDe(despues)}${despues.con_comprobante ? ', con comprobante' : ''}.`,
   FACTURA_PAGO_CONFIRMADO: ({ despues }) =>
     `Se confirmó que se pagó ${servicioDe(despues)}.`,
   FACTURA_ANULADA: ({ despues }) =>
-    `Se anuló el recibo de ${servicioDe(despues)}.`,
+    `Se anuló el recibo ${conDe(servicioDe(despues))}.`,
   FACTURA_VALOR_CORREGIDO: ({ despues }) =>
-    `Se corrigió el valor de ${servicioDe(despues)}.`,
+    `Se corrigió el valor ${conDe(servicioDe(despues))}.`,
   REGLA_REPARTO_CAMBIADA: ({ despues }) =>
     `Cambió cómo se reparte ${NOMBRE_SERVICIO[despues.servicio]} desde ${mes(despues.desde)}.`,
   PARTE_ENVIADA: ({ antes, despues }) =>
     antes
-      ? `La parte de ${servicioDe(despues)} pasó de ${montoEnPesos(antes.valor_centavos)} a ${montoEnPesos(despues.valor_centavos)}.`
-      : `La parte de ${servicioDe(despues)} es ${montoEnPesos(despues.valor_centavos)}.`,
+      ? `La parte ${conDe(servicioDe(despues))} pasó de ${montoEnPesos(antes.valor_centavos)} a ${montoEnPesos(despues.valor_centavos)}.`
+      : `La parte ${conDe(servicioDe(despues))} es ${montoEnPesos(despues.valor_centavos)}.`,
   PARTE_DADA: ({ despues }) =>
-    `Se dijo que ya se dio la parte de ${servicioDe(despues)}. Falta confirmar.`,
+    `Se dijo que ya se dio la parte ${conDe(servicioDe(despues))}. Falta confirmar.`,
   PARTE_RECIBIDA: ({ despues }) =>
-    `Se confirmó que se recibió la parte de ${servicioDe(despues)}.`,
+    `Se confirmó que se recibió la parte ${conDe(servicioDe(despues))}.`,
   PARTE_NO_RECIBIDA: ({ despues }) =>
-    `Se dijo que no ha llegado la parte de ${servicioDe(despues)}.`,
+    `Se dijo que no ha llegado la parte ${conDe(servicioDe(despues))}.`,
   PARTE_RECLAMADA: ({ despues }) =>
-    `Hubo un reclamo por la parte de ${servicioDe(despues)}.`,
+    `Hubo un reclamo por la parte ${conDe(servicioDe(despues))}.`,
   RECLAMO_RESUELTO: ({ despues }) =>
-    `Se respondió el reclamo de ${servicioDe(despues)}: ${despues.resolucion === 'ACEPTADO' ? 'cambió el reparto' : 'la parte queda igual'}.`,
+    `Se respondió el reclamo ${conDe(servicioDe(despues))}: ${despues.resolucion === 'ACEPTADO' ? 'cambió el reparto' : 'la parte queda igual'}.`,
 };
 
 /** Con el tipo ya emparejado con sus datos por quien escribió el hecho. */
