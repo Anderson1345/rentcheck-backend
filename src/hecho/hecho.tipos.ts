@@ -4,9 +4,12 @@ import {
   EstadoPago,
   EstadoSolicitudMantenimiento,
   MedioPago,
+  MetodoReparto,
   ModoServicio,
   Momento,
   MotivoAnulacionFactura,
+  MotivoReclamoParte,
+  ResolucionReclamo,
   MotivoAnulacionPago,
   MotivoRechazoPago,
   OrigenContrato,
@@ -84,6 +87,9 @@ interface DeUnaFactura {
   valor_centavos: number;
   vence?: Dia;
 }
+
+/** La parte de un contrato en una factura compartida. Nada de los demás. */
+type DeUnaParte = Pick<DeUnaFactura, 'factura' | 'servicio' | 'mes'>;
 
 interface CambioDeEstadoContrato {
   antes: { estado: EstadoContrato };
@@ -238,6 +244,44 @@ export interface DatosDeHecho {
     antes: null;
     despues: DeUnaFactura & { motivo: MotivoAnulacionFactura };
   };
+  FACTURA_VALOR_CORREGIDO: {
+    antes: { valor_centavos: number };
+    despues: DeUnaParte & { valor_centavos: number };
+  };
+  /** `peso` es el de este contrato, como se guarda. */
+  REGLA_REPARTO_CAMBIADA: {
+    antes: null;
+    despues: {
+      servicio: TipoServicio;
+      metodo: MetodoReparto;
+      desde: string;
+      peso?: number;
+    };
+  };
+  PARTE_ENVIADA: {
+    antes: { valor_centavos: number } | null;
+    despues: DeUnaParte & { version: number; valor_centavos: number };
+  };
+  PARTE_DADA: {
+    antes: null;
+    despues: DeUnaParte & { valor_centavos: number };
+  };
+  PARTE_RECIBIDA: {
+    antes: null;
+    despues: DeUnaParte & { valor_centavos: number };
+  };
+  PARTE_NO_RECIBIDA: {
+    antes: null;
+    despues: DeUnaParte & { valor_centavos: number };
+  };
+  PARTE_RECLAMADA: {
+    antes: null;
+    despues: DeUnaParte & { motivo: MotivoReclamoParte };
+  };
+  RECLAMO_RESUELTO: {
+    antes: null;
+    despues: DeUnaParte & { resolucion: ResolucionReclamo };
+  };
 }
 
 // Falla al compilar si el enum de la base tiene un tipo sin describir, o al revés.
@@ -299,6 +343,14 @@ export const VISIBLE_PARA_INQUILINO: Record<TipoHecho, boolean> = {
   FACTURA_PAGO_ANOTADO: true,
   FACTURA_PAGO_CONFIRMADO: true,
   FACTURA_ANULADA: true,
+  FACTURA_VALOR_CORREGIDO: false,
+  REGLA_REPARTO_CAMBIADA: true,
+  PARTE_ENVIADA: true,
+  PARTE_DADA: true,
+  PARTE_RECIBIDA: true,
+  PARTE_NO_RECIBIDA: true,
+  PARTE_RECLAMADA: true,
+  RECLAMO_RESUELTO: true,
 };
 
 export const TIPOS_VISIBLES_PARA_INQUILINO: TipoHecho[] = Object.values(

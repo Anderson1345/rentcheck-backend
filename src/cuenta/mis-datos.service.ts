@@ -44,6 +44,31 @@ const FACTURAS = {
 
 const SELECT_CONTRATO = {
   facturas_servicio: FACTURAS,
+  partes_factura: {
+    select: {
+      valor_centavos: true,
+      entregado_centavos: true,
+      estado: true,
+      medio: true,
+      reparto: {
+        select: {
+          version: true,
+          factura: { select: { servicio: true, mes: true } },
+        },
+      },
+    },
+    orderBy: { reparto: { creado_en: 'asc' } },
+  },
+  reclamos_parte: {
+    select: {
+      motivo: true,
+      texto: true,
+      foto_ruta: true,
+      explicacion: true,
+      creado_en: true,
+    },
+    orderBy: { creado_en: 'asc' },
+  },
   estado: true,
   inquilino_nombre: true,
   inquilino_cedula: true,
@@ -385,6 +410,19 @@ export class MisDatosService {
         })),
       ),
       facturas_de_servicios: c.facturas_servicio.map(miFactura),
+      partes_de_recibos: c.partes_factura.map(({ reparto, ...parte }) => ({
+        ...parte,
+        servicio: reparto.factura.servicio,
+        mes: textoDelMes(reparto.factura.mes),
+        version: reparto.version,
+      })),
+      reclamos_de_recibos: c.reclamos_parte.map(
+        ({ foto_ruta, explicacion, ...reclamo }) => ({
+          ...reclamo,
+          tiene_foto: foto_ruta !== null,
+          respuesta: explicacion,
+        }),
+      ),
     };
   }
 }

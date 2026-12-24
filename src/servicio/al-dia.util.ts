@@ -1,4 +1,5 @@
 import type {
+  EstadoParte,
   EstadoPago,
   ModoServicio,
   RolSolicitante,
@@ -63,6 +64,12 @@ export function estadoDeFactura(factura: PagoDeFactura) {
   return factura.comprobante_ruta || factura.pago_confirmado_en
     ? 'PAGADO'
     : 'POR_CONFIRMAR';
+}
+
+/** Lo que está en reclamo o solo lo dice quien vive ahí queda por confirmar. */
+export function estadoDeParteAlDia(estado: EstadoParte) {
+  if (estado === 'RECIBIDA') return 'PAGADO';
+  return estado === 'POR_DAR' ? 'FALTA' : 'POR_CONFIRMAR';
 }
 
 /** El estado de varias cosas juntas es el de la menos resuelta. */

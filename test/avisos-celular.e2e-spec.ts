@@ -71,6 +71,8 @@ describe('Avisos al celular (BK1 F7)', () => {
   ) => {
     const codigo = codigoNuevo();
     await registrar(token, codigo).expect(200);
+    // Registrar también despacha, y con la hora de verdad: que termine antes de crear alertas.
+    await despacho.enReposo();
     await prisma.dispositivoPush.update({
       where: { codigo },
       data: { registrado_en: desde },

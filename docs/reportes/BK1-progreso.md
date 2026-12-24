@@ -18,6 +18,7 @@ Rama `feat/bk1-etapas-1-3`, desde `main` = cdd2135. Se actualiza al cerrar cada 
 | F7 NT-B avisos al celular | cerrada | bk1-f7 |
 | F8 IA3-B asistente estable y 12 meses | cerrada | bk1-f8 |
 | F9 SV-B1 servicios y administración | cerrada | bk1-f9 |
+| F10 SV-B2 el recibo que se reparte | cerrada | bk1-f10 |
 
 ## F1 · HE-B — Registro de hechos
 **Plan**
@@ -289,3 +290,29 @@ La corrida completa encontró 3 fallas: `ficha_al_crear` salía en tres respuest
 - Otros códigos: `SERVICIO_NO_CORRESPONDE`, `POSIBLE_FACTURA_REPETIDA`, `FACTURA_YA_PAGADA`, `FACTURA_ANULADA`, `FACTURA_CAMBIO`, `FACTURA_NO_SE_PUEDE_ANULAR`, `FECHA_DE_PAGO_REQUERIDA`, `CONSUMO_INVALIDO`, `ADMINISTRACION_NO_SE_REPARTE`, `MENSAJE_REQUERIDO`.
 
 **Pruebas existentes modificadas:** `test/hechos.e2e-spec.ts` (recorre los 5 tipos nuevos), `test/alertas-feed.e2e-spec.ts` (144 rutas, 163 operaciones, 243 esquemas), `src/common/validar-contenido-archivo.spec.ts` (reconoce también `interceptorArchivosValidados`) y `test/helpers/limpiar-bd.ts` (tablas nuevas).
+
+## F10 · SV-B2 — El recibo que se reparte
+**Plan**
+1. `repartir`: función pura única, con 10.000 casos generados.
+2. `ReglaReparto` y `RepartoFactura` por versiones; `ParteFactura` y `ReclamoParte`. Pruebas en rojo: 18 e2e daban 404.
+3. Vista previa con huella; se manda solo lo que se vio.
+4. Lo que ve quien vive ahí, sin datos de los demás.
+5. Reclamos, avisos, hechos, tablero, mis datos y política.
+
+**Cómo quedó**
+- Rutas del arrendador: `/inmuebles/:id/reglas-reparto`, `/facturas-servicio/:id/reparto` (y `/vista-previa`), `/partes-factura/:id/recibida|no-recibida`, `/reclamos-parte/:id/aceptar|rechazar`. Del inquilino, bajo `/inquilino/contratos/:id`: `/reglas-reparto`, `/partes`, `/partes/:id/dada|reclamo`.
+- El estado de una parte lo saca solo `estadoDeParte` de sus cuentas: lo que se dice que se dio no cuenta hasta que se reciba.
+- Mandar dos veces la misma huella no hace nada. Si algo cambió desde la vista previa: 409 `REPARTO_CAMBIO`.
+- Rehacer crea otra versión y conserva lo entregado y lo dicho. Quien sale del reparto pero ya dio algo sigue, con valor 0 y la diferencia a la vista.
+- Rotura a propósito: redondear cada parte por su lado y mandar aunque la huella sea la misma. La detectaron 2 unitarias y 3 e2e. Revertida.
+
+**Diferencias y decisiones**
+- Un ajuste solo para una factura (otro método, otros participantes o el valor corregido) no cambia la regla.
+- **Duda:** una unidad sin arriendo ese mes no participa, y su peso se reparte entre los demás. En PORCENTAJE eso sube lo de todos: con 50 y 50 y una unidad vacía, la otra paga el 100 %. Para que el arrendador asuma lo vacío debe ponerse como participante. ¿Es lo que se quiere?
+- Si en el mes hubo dos arriendos en la misma unidad, participa el que tuvo más días.
+- Los porcentajes admiten dos decimales.
+- Aceptar un reclamo exige que el reparto cambie (409 `REPARTO_SIN_CAMBIOS`).
+- El inquilino no ve lo que se escribió al anular una factura compartida: puede nombrar a otra persona. Las demás partes ven que el reparto cambió, no quién reclamó.
+- Al anular una factura repartida, quienes tenían parte reciben aviso y queda en su historia.
+
+**Pruebas existentes modificadas:** `test/hechos.e2e-spec.ts` (8 tipos nuevos), `test/alertas-feed.e2e-spec.ts` (155 rutas, 176 operaciones, 267 esquemas), `src/common/validar-contenido-archivo.spec.ts` (12 a 13 rutas de subida: foto del reclamo), `test/helpers/limpiar-bd.ts` (tablas nuevas) y `test/avisos-celular.e2e-spec.ts`: registrar un celular despacha en segundo plano con la hora real y, después de las 3 p. m., se cruzaba con la hora simulada de la prueba. Ahora espera a que termine; no cambió nada de lo que comprueba.

@@ -3,11 +3,13 @@ import {
   ConceptoPago,
   EstadoContrato,
   EstadoPago,
+  EstadoParte,
   EstadoSolicitudMantenimiento,
   GrupoAviso,
   MedioAceptacionPolitica,
   MedioPago,
   ModoServicio,
+  MotivoReclamoParte,
   RespuestaInquilinoPago,
   RolSolicitante,
   TipoHecho,
@@ -118,6 +120,47 @@ export class MiFacturaServicioDto {
   /** Lo que se escribió al anularla. */
   @ApiProperty({ type: String, nullable: true })
   mensaje!: string | null;
+}
+
+export class MiReclamoDto {
+  @ApiProperty({ enum: MotivoReclamoParte, enumName: 'MotivoReclamoParte' })
+  motivo!: MotivoReclamoParte;
+
+  @ApiProperty({ type: String, nullable: true })
+  texto!: string | null;
+
+  @ApiProperty()
+  tiene_foto!: boolean;
+
+  @ApiProperty({ type: String, nullable: true })
+  respuesta!: string | null;
+
+  @ApiProperty()
+  creado_en!: Date;
+}
+
+export class MiParteDeReciboDto {
+  @ApiProperty({ enum: TipoServicio, enumName: 'TipoServicio' })
+  servicio!: TipoServicio;
+
+  @ApiProperty({ example: '2026-12' })
+  mes!: string;
+
+  /** Cada cambio del reparto es una versión. */
+  @ApiProperty()
+  version!: number;
+
+  @ApiProperty()
+  valor_centavos!: number;
+
+  @ApiProperty()
+  entregado_centavos!: number;
+
+  @ApiProperty({ enum: EstadoParte, enumName: 'EstadoParte' })
+  estado!: EstadoParte;
+
+  @ApiProperty({ enum: MedioPago, enumName: 'MedioPago', nullable: true })
+  medio!: MedioPago | null;
 }
 
 export class MiUnidadDto {
@@ -348,6 +391,12 @@ export class MiContratoDto {
 
   @ApiProperty({ type: () => [MiFacturaServicioDto] })
   facturas_de_servicios!: MiFacturaServicioDto[];
+
+  @ApiProperty({ type: () => [MiParteDeReciboDto] })
+  partes_de_recibos!: MiParteDeReciboDto[];
+
+  @ApiProperty({ type: () => [MiReclamoDto] })
+  reclamos_de_recibos!: MiReclamoDto[];
 }
 
 export class MiCambioDto {

@@ -898,7 +898,8 @@ describe('Alertas: modelo con destinatario y feed por cursor (e2e)', () => {
       // BK1 F7 agrega los celulares y las preferencias de avisos.
       // BK1 F8 agrega los últimos 12 meses al Panel.
       // BK1 F9 agrega servicios, facturas y el tablero del mes.
-      expect(Object.keys(documento.paths)).toHaveLength(144);
+      // BK1 F10 agrega el reparto de un recibo, las partes y los reclamos.
+      expect(Object.keys(documento.paths)).toHaveLength(155);
 
       // Base previa a B0.6-B1: operaciones documentadas de los módulos existentes.
       // B0.6-B1 agrega las 7 operaciones nuevas de alertas.
@@ -914,12 +915,13 @@ describe('Alertas: modelo con destinatario y feed por cursor (e2e)', () => {
       // BK1 F7 agrega los celulares y las preferencias de avisos.
       // BK1 F8 agrega los últimos 12 meses al Panel.
       // BK1 F9 agrega servicios, facturas y el tablero del mes.
+      // BK1 F10 agrega el reparto de un recibo, las partes y los reclamos.
       expect(
         Object.values(documento.paths).reduce(
           (total, metodos) => total + Object.keys(metodos).length,
           0,
         ),
-      ).toBe(163);
+      ).toBe(176);
 
       // Base previa a B0.6-B1: esquemas OpenAPI de los módulos existentes.
       // B0.6-B1 agrega 7 esquemas de alertas.
@@ -938,7 +940,8 @@ describe('Alertas: modelo con destinatario y feed por cursor (e2e)', () => {
       // BK1 F7 agrega los celulares y las preferencias de avisos.
       // BK1 F8 agrega los últimos 12 meses al Panel.
       // BK1 F9 agrega servicios, facturas y el tablero del mes.
-      expect(Object.keys(documento.components.schemas)).toHaveLength(243);
+      // BK1 F10 agrega el reparto de un recibo, las partes y los reclamos.
+      expect(Object.keys(documento.components.schemas)).toHaveLength(267);
     });
   });
 });

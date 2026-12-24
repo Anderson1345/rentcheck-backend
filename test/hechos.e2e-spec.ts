@@ -61,6 +61,8 @@ describe('Registro de hechos (e2e, BK1 F1)', () => {
 
   const servidor = () => app.getHttpServer();
   const como = (t: string) => ({ Authorization: `Bearer ${t}` });
+  const leer = (ruta: string, t: string) =>
+    request(servidor()).get(ruta).set(como(t));
   const post = (ruta: string, t = token, cuerpo: object = {}) =>
     request(servidor()).post(ruta).set(como(t)).send(cuerpo);
   const patch = (ruta: string, t = token, cuerpo: object = {}) =>
@@ -575,6 +577,86 @@ describe('Registro de hechos (e2e, BK1 F1)', () => {
     expect(todos).not.toMatch(/FAC-?9|555-?1/);
   });
 
+  it('BK1 F10: la regla, el reparto y el reclamo, sin nada de los demás', async () => {
+    const { inquilino, id: contratoId } = await vinculado();
+    const { unidad_id, unidad } = await prisma.contrato.findUniqueOrThrow({
+      where: { id: contratoId },
+      select: { unidad_id: true, unidad: { select: { inmueble_id: true } } },
+    });
+    const inmueble = `/inmuebles/${unidad.inmueble_id}`;
+    await post(`${inmueble}/unidades/${unidad_id}/servicios`, token, {
+      servicios: [{ servicio: 'AGUA', modo: 'SE_REPARTE' }],
+    }).expect(HttpStatus.OK);
+    const participantes = [{ unidad_id, peso: 3 }, { peso: 1 }];
+    await post(`${inmueble}/reglas-reparto`, token, {
+      servicio: 'AGUA',
+      metodo: 'PERSONAS',
+      participantes,
+    }).expect(HttpStatus.OK);
+    const recibo = `/facturas-servicio/${id(
+      await post(`${inmueble}/facturas-servicio`, token, {
+        servicio: 'AGUA',
+        mes: primerDiaDelMes(0).slice(0, 7),
+        valor_centavos: 4_000_000,
+      }).expect(HttpStatus.CREATED),
+    )}/reparto`;
+    const conHuella = async (ajuste: object) => ({
+      ...ajuste,
+      huella: (
+        (
+          await post(`${recibo}/vista-previa`, token, ajuste).expect(
+            HttpStatus.OK,
+          )
+        ).body as { huella: string }
+      ).huella,
+    });
+    await post(recibo, token, await conHuella({})).expect(HttpStatus.OK);
+    const parte = async () =>
+      (
+        (
+          await leer(
+            `/inquilino/contratos/${contratoId}/partes`,
+            inquilino,
+          ).expect(HttpStatus.OK)
+        ).body as { id: string; reclamos: { id: string }[] }[]
+      )[0];
+    const mia = `/inquilino/contratos/${contratoId}/partes/${(await parte()).id}`;
+    await post(`${mia}/dada`, inquilino, {}).expect(HttpStatus.OK);
+    await post(
+      `/partes-factura/${(await parte()).id}/no-recibida`,
+      token,
+      {},
+    ).expect(HttpStatus.OK);
+    await post(`${mia}/reclamo`, inquilino, {
+      motivo: 'OTRO',
+      texto: MOTIVO_LIBRE,
+    }).expect(HttpStatus.OK);
+    await post(
+      `/reclamos-parte/${(await parte()).reclamos[0].id}/aceptar`,
+      token,
+      await conHuella({ valor_centavos: 3_600_000 }),
+    ).expect(HttpStatus.OK);
+    await post(
+      `/partes-factura/${(await parte()).id}/recibida`,
+      token,
+      {},
+    ).expect(HttpStatus.OK);
+    expect((await tiposDe(contratoId)).slice(2)).toEqual([
+      'SERVICIO_CONFIGURADO',
+      'REGLA_REPARTO_CAMBIADA',
+      'PARTE_ENVIADA',
+      'PARTE_DADA',
+      'PARTE_NO_RECIBIDA',
+      'PARTE_RECLAMADA',
+      'PARTE_ENVIADA',
+      'RECLAMO_RESUELTO',
+      'PARTE_RECIBIDA',
+    ]);
+    expect(
+      await prisma.hecho.count({ where: { tipo: 'FACTURA_VALOR_CORREGIDO' } }),
+    ).toBe(1);
+  });
+
   it('BK1 F5: cerrar la cuenta', async () => {
     const { inquilino, id: contratoId } = await vinculado();
     await post('/cuenta/baja', inquilino, {
@@ -776,8 +858,6 @@ describe('Registro de hechos (e2e, BK1 F1)', () => {
     await post(`/contratos/${contratoId}/regenerar-codigo`).expect(
       HttpStatus.CREATED,
     );
-    const leer = (ruta: string, t: string) =>
-      request(servidor()).get(ruta).set(como(t));
 
     const recorridos: string[] = [];
     let cursor: string | null = null;
@@ -859,6 +939,8 @@ describe('Registro de hechos (e2e, BK1 F1)', () => {
       'valor_centavos',
       'compartida',
       'con_comprobante',
+      'metodo',
+      'peso',
       ...CAMPOS_FICHA,
     ]);
     const cuentas = await prisma.inquilino.findMany();

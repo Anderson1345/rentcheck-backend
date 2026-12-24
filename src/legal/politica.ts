@@ -79,6 +79,23 @@ export const DATOS_POR_TABLA: Record<Prisma.ModelName, DatoGuardado | null> = {
     para: 'Mostrar a las dos partes qué está al día.',
     cuanto: VALOR_LEGAL,
   },
+  ReglaReparto: null,
+  ParticipanteReparto: {
+    que: 'Cuántas personas viven en cada unidad, o qué porcentaje le toca, si se reparte un recibo.',
+    para: 'Calcular la parte de cada unidad.',
+    cuanto: VALOR_LEGAL,
+  },
+  RepartoFactura: null,
+  ParteFactura: {
+    que: 'La parte de cada arriendo en un recibo compartido, si se dio, cuándo y por qué medio.',
+    para: 'Saber qué falta por dar.',
+    cuanto: VALOR_LEGAL,
+  },
+  ReclamoParte: {
+    que: 'El motivo, el texto y la foto de quien no está de acuerdo con su parte, y la respuesta.',
+    para: 'Aclarar el reparto entre las dos partes.',
+    cuanto: VALOR_LEGAL,
+  },
   DocumentoInmueble: {
     que: 'Documentos del inmueble: certificado de tradición, predial y paz y salvo de la administración.',
     para: 'Que quien arrienda los tenga a la mano.',

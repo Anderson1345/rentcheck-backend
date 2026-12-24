@@ -328,7 +328,7 @@ export class ServicioAlDiaDto {
   @ApiProperty({ enum: ESTADOS_AL_DIA, enumName: 'EstadoAlDia' })
   estado!: EstadoAlDia;
 
-  /** Suma de las facturas del mes, sin deuda anterior. `null` si no hay. */
+  /** Suma de las facturas del mes, sin deuda anterior; si se reparte, solo su parte. `null` si no hay. */
   @ApiProperty({ type: Number, nullable: true })
   valor_centavos!: number | null;
 

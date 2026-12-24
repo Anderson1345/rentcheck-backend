@@ -10,9 +10,11 @@ import {
   MotivoAnulacionFactura,
   Prisma,
   RolSolicitante,
+  TipoAlerta,
   TipoServicio,
 } from '@prisma/client';
 import { createHash, randomUUID } from 'node:crypto';
+import { alertarAlInquilinoDelContrato } from '../alerta/crear-alerta';
 import { AlmacenamientoService } from '../almacenamiento/almacenamiento.service';
 import { extensionDeComprobante } from '../common/comprobante-tipo.util';
 import { contratoVinculadoDelInquilino } from '../common/contrato-vinculado-inquilino';
@@ -45,6 +47,7 @@ import {
 } from './dto/servicio.dto';
 import { exigirMesNoFuturo, mesDelContrato } from './mes-del-contrato';
 import { bloquearInmueble } from './bloquear-inmueble';
+import { textoFacturaAnulada } from './reparto/textos-reparto';
 import { SELECT_SERVICIO } from './servicio-unidad.service';
 
 export const SELECT_FACTURA = {
@@ -266,9 +269,39 @@ export class FacturaServicioService {
           antes: null,
           despues: { ...this.enHecho(antes), motivo: dto.motivo },
         });
+        if (!antes.contrato_id) {
+          await this.avisarQueYaNoSeReparte(tx, quien, antes, dto.motivo);
+        }
       },
     );
     return this.vista(factura);
+  }
+
+  private async avisarQueYaNoSeReparte(
+    tx: ClienteDeTransaccion,
+    quien: Quien,
+    factura: FacturaLeida,
+    motivo: MotivoAnulacionFactura,
+  ): Promise<void> {
+    const reparto = await tx.repartoFactura.findFirst({
+      where: { factura_id: factura.id },
+      orderBy: { version: 'desc' },
+      select: { partes: { select: { contrato_id: true } } },
+    });
+    for (const { contrato_id } of reparto?.partes ?? []) {
+      if (!contrato_id) continue;
+      await registrarHecho(tx, {
+        tipo: 'FACTURA_ANULADA',
+        contrato_id,
+        quien: quienEs(quien.rol, quien.id),
+        antes: null,
+        despues: { ...this.enHecho(factura), motivo },
+      });
+      await alertarAlInquilinoDelContrato(tx, contrato_id, {
+        tipo: TipoAlerta.PARTE_CAMBIO,
+        mensaje: textoFacturaAnulada(factura.servicio, factura.mes),
+      });
+    }
   }
 
   /** Todas las del inmueble en un mes, compartidas o no, con las anuladas al final. */

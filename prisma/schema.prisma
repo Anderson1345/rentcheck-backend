@@ -63,6 +63,7 @@ model Inmueble {
   unidades               Unidad[]
   documentos             DocumentoInmueble[]
   facturas_servicio      FacturaServicio[]
+  reglas_reparto         ReglaReparto[]
 }
 
 
@@ -113,6 +114,7 @@ model Unidad {
   disponible_desde      DateTime?   @db.Date
   fotos_ficha           FotoUnidad[]
   servicios             ServicioUnidad[]
+  repartos              ParticipanteReparto[]
   facturas_servicio     FacturaServicio[]
 }
 
@@ -294,6 +296,8 @@ model Contrato {
   /// Los datos de la ficha de la unidad el día en que se creó (BK1 F6). No cambia después.
   ficha_al_crear        Json?
   facturas_servicio     FacturaServicio[]
+  partes_factura        ParteFactura[]
+  reclamos_parte        ReclamoParte[]
 }
 
 enum OrigenContrato {
@@ -694,6 +698,13 @@ enum TipoAlerta {
   DESACUERDO_NUEVA_VERSION
   DESACUERDO_RESUELTO
   INQUILINO_CERRO_CUENTA
+  REGLA_REPARTO_CAMBIADA
+  PARTE_ENVIADA
+  PARTE_CAMBIO
+  PARTE_DICHA
+  PARTE_RESPONDIDA
+  PARTE_RECLAMADA
+  RECLAMO_RESPONDIDO
 }
 
 /// Destinatario: exactamente uno de arrendador_id e inquilino_id (CHECK alerta_un_solo_destinatario, escrito a mano
@@ -884,6 +895,14 @@ enum TipoHecho {
   FACTURA_PAGO_ANOTADO
   FACTURA_PAGO_CONFIRMADO
   FACTURA_ANULADA
+  FACTURA_VALOR_CORREGIDO
+  REGLA_REPARTO_CAMBIADA
+  PARTE_ENVIADA
+  PARTE_DADA
+  PARTE_RECIBIDA
+  PARTE_NO_RECIBIDA
+  PARTE_RECLAMADA
+  RECLAMO_RESUELTO
 }
 
 enum ActorHecho {
@@ -1081,7 +1100,135 @@ model FacturaServicio {
   anulada_en              DateTime?               @db.Timestamptz(3)
   motivo_anulacion        MotivoAnulacionFactura?
   mensaje_anulacion       String?
+  repartos                RepartoFactura[]
+  reclamos                ReclamoParte[]
 
   @@index([contrato_id, mes])
   @@index([inmueble_id, mes])
+}
+
+enum MetodoReparto {
+  PERSONAS
+  PARTES_IGUALES
+  PORCENTAJE
+}
+
+/// Cómo se reparte un servicio de un inmueble desde un mes (BK1 F10). Un cambio agrega una versión; ninguna se modifica.
+model ReglaReparto {
+  id            String                @id @default(uuid()) @db.Uuid
+  inmueble_id   String                @db.Uuid
+  inmueble      Inmueble              @relation(fields: [inmueble_id], references: [id], onDelete: Restrict)
+  servicio      TipoServicio
+  version       Int
+  metodo        MetodoReparto
+  /// Día 1 del primer mes en que rige.
+  vigente_desde DateTime              @db.Date
+  creado_en     DateTime              @db.Timestamptz(3)
+  participantes ParticipanteReparto[]
+  repartos      RepartoFactura[]
+
+  @@unique([inmueble_id, servicio, version])
+}
+
+model ParticipanteReparto {
+  id        String       @id @default(uuid()) @db.Uuid
+  regla_id  String       @db.Uuid
+  regla     ReglaReparto @relation(fields: [regla_id], references: [id], onDelete: Restrict)
+  /// Nulo: es quien arrienda.
+  unidad_id String?      @db.Uuid
+  unidad    Unidad?      @relation(fields: [unidad_id], references: [id], onDelete: Restrict)
+  /// Personas, 1 en partes iguales, o centésimas de punto en porcentaje (33,33 % son 3333).
+  peso      Int
+  orden     Int
+
+  @@unique([regla_id, unidad_id])
+  @@index([unidad_id])
+}
+
+/// Una versión del reparto de una factura compartida. La que vale es la última; las anteriores quedan.
+model RepartoFactura {
+  id         String          @id @default(uuid()) @db.Uuid
+  factura_id String          @db.Uuid
+  factura    FacturaServicio @relation(fields: [factura_id], references: [id], onDelete: Restrict)
+  version    Int
+  metodo     MetodoReparto
+  /// Nula si fue un ajuste solo para esta factura.
+  regla_id   String?         @db.Uuid
+  regla      ReglaReparto?   @relation(fields: [regla_id], references: [id], onDelete: Restrict)
+  /// SHA-256 de quiénes, cuánto pesan y cuánto les toca.
+  huella     String
+  creado_en  DateTime        @db.Timestamptz(3)
+  partes     ParteFactura[]
+
+  @@unique([factura_id, version])
+  @@index([regla_id])
+}
+
+enum EstadoParte {
+  POR_DAR
+  DICE_QUE_DIO
+  RECIBIDA
+  EN_RECLAMO
+}
+
+/// Lo que le toca a cada quien. `estado` lo calcula solo `estadoDeParte`; lo entregado pasa a la versión siguiente.
+model ParteFactura {
+  id                 String         @id @default(uuid()) @db.Uuid
+  reparto_id         String         @db.Uuid
+  reparto            RepartoFactura @relation(fields: [reparto_id], references: [id], onDelete: Restrict)
+  /// Nulo: es quien arrienda.
+  contrato_id        String?        @db.Uuid
+  contrato           Contrato?      @relation(fields: [contrato_id], references: [id], onDelete: Restrict)
+  peso               Int
+  valor_centavos     Int
+  orden              Int
+  estado             EstadoParte
+  /// Lo que quien arrienda ya dijo que recibió.
+  entregado_centavos Int            @default(0)
+  /// Lo que quien vive ahí dice que dio y falta confirmar.
+  dicho_centavos     Int            @default(0)
+  medio              MedioPago?
+  dicha_en           DateTime?      @db.Timestamptz(3)
+  recibida_en        DateTime?      @db.Timestamptz(3)
+  reclamos           ReclamoParte[]
+
+  @@unique([reparto_id, contrato_id])
+  @@index([contrato_id])
+}
+
+enum MotivoReclamoParte {
+  PERSONAS_EQUIVOCADAS
+  VALOR_NO_COINCIDE
+  NO_VIVIA_AHI
+  YA_LA_DI
+  NO_USO_ESE_SERVICIO
+  OTRO
+}
+
+enum ResolucionReclamo {
+  ACEPTADO
+  RECHAZADO
+}
+
+/// Alguien no está de acuerdo con su parte. Uno abierto por factura y contrato.
+model ReclamoParte {
+  id          String             @id @default(uuid()) @db.Uuid
+  factura_id  String             @db.Uuid
+  factura     FacturaServicio    @relation(fields: [factura_id], references: [id], onDelete: Restrict)
+  contrato_id String             @db.Uuid
+  contrato    Contrato           @relation(fields: [contrato_id], references: [id], onDelete: Restrict)
+  /// La parte como estaba al reclamar.
+  parte_id    String             @db.Uuid
+  parte       ParteFactura       @relation(fields: [parte_id], references: [id], onDelete: Restrict)
+  motivo      MotivoReclamoParte
+  texto       String?
+  foto_ruta   String?
+  creado_en   DateTime           @db.Timestamptz(3)
+  resuelto_en DateTime?          @db.Timestamptz(3)
+  resolucion  ResolucionReclamo?
+  explicacion String?
+
+  @@index([factura_id, contrato_id])
+  @@index([contrato_id])
+  @@index([parte_id])
 }

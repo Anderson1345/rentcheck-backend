@@ -304,7 +304,14 @@ export class InmuebleService {
       });
     }
 
-    const eliminado = await this.prisma.inmueble.delete({ where: { id } });
+    const eliminado = await this.prisma.$transaction(async (tx) => {
+      // Sin facturas nunca se usó: estas reglas no respaldan nada.
+      await tx.participanteReparto.deleteMany({
+        where: { regla: { inmueble_id: id } },
+      });
+      await tx.reglaReparto.deleteMany({ where: { inmueble_id: id } });
+      return tx.inmueble.delete({ where: { id } });
+    });
     // La respuesta se arma antes de borrar el archivo (misma forma de siempre).
     const respuesta = await this.exponerUrlFirmadaInmueble(eliminado);
     // Con la base ya confirmada: solo la portada propia (las unidades ya no
@@ -482,6 +489,10 @@ export class InmuebleService {
       await tx.fotoUnidad.deleteMany({ where: { unidad_id: unidadId } });
       // Sin contratos no hubo facturas de la unidad: esto solo dice quién iba a pagar.
       await tx.servicioUnidad.deleteMany({ where: { unidad_id: unidadId } });
+      // Tampoco entró en ningún reparto: las partes guardadas no la nombran.
+      await tx.participanteReparto.deleteMany({
+        where: { unidad_id: unidadId },
+      });
       return {
         fotos,
         eliminada: await tx.unidad.delete({ where: { id: unidadId } }),

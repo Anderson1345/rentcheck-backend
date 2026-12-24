@@ -145,7 +145,7 @@ describe('todo endpoint de subida pasa por el validador de contenido', () => {
       const soloMulter = (fuente.match(/interceptorArchivo\(/g) ?? []).length;
       expect([ruta, validadores]).toEqual([ruta, soloMulter]);
     }
-    // arrendador(1) + inmueble(3: documentos, portada, foto-principal) + pago + pago leer-comprobante + solicitud + inventario + inquilino perfil + foto de un desacuerdo (un solo interceptor para todos) + contrato aportado
-    expect(subidas).toBe(12);
+    // arrendador(1) + inmueble(3: documentos, portada, foto-principal) + pago + pago leer-comprobante + solicitud + inventario + inquilino perfil + foto de un desacuerdo (un solo interceptor para todos) + contrato aportado + reclamo de una parte (BK1 F10)
+    expect(subidas).toBe(13);
   });
 });

@@ -138,6 +138,34 @@ export const AVISOS: Record<TipoAlerta, ReglaDeAviso> = {
     'Cuenta cerrada',
     'La persona que vive en una de tus unidades cerró su cuenta.',
   ),
+  REGLA_REPARTO_CAMBIADA: pagos(
+    'Reparto de servicios',
+    'Cambió cómo se reparte un servicio. Mira desde cuándo.',
+  ),
+  PARTE_ENVIADA: pagos(
+    'Tu parte de un recibo',
+    'Ya puedes ver tu parte de un recibo compartido.',
+  ),
+  PARTE_CAMBIO: pagos(
+    'Cambió un reparto',
+    'Cambió tu parte de un recibo compartido. Mira la diferencia.',
+  ),
+  PARTE_DICHA: pagos(
+    'Parte de un recibo',
+    'Alguien dice que ya dio su parte de un recibo. Confirma si la recibiste.',
+  ),
+  PARTE_RESPONDIDA: pagos(
+    'Tu parte de un recibo',
+    'Respondieron sobre la parte que diste de un recibo.',
+  ),
+  PARTE_RECLAMADA: pagos(
+    'Parte de un recibo',
+    'Alguien no está de acuerdo con su parte de un recibo. Mira el motivo.',
+  ),
+  RECLAMO_RESPONDIDO: pagos(
+    'Respuesta sobre tu parte',
+    'Respondieron lo que contaste sobre tu parte de un recibo.',
+  ),
 };
 
 const HORA_BOGOTA = new Intl.DateTimeFormat('en-US', {
