@@ -174,6 +174,7 @@ export interface DatosDeHecho {
     despues: { proposito: PropositoEnlace; vence: Dia };
   };
   ENLACE_ANULADO: { antes: { proposito: PropositoEnlace }; despues: null };
+  CUENTA_CERRADA: { antes: null; despues: null };
 }
 
 // Falla al compilar si el enum de la base tiene un tipo sin describir, o al revés.
@@ -225,6 +226,7 @@ export const VISIBLE_PARA_INQUILINO: Record<TipoHecho, boolean> = {
   // Quien tiene cuenta ve que alguien pudo responder por enlace.
   ENLACE_CREADO: true,
   ENLACE_ANULADO: true,
+  CUENTA_CERRADA: true,
 };
 
 export const TIPOS_VISIBLES_PARA_INQUILINO: TipoHecho[] = Object.values(

@@ -470,6 +470,15 @@ describe('Registro de hechos (e2e, BK1 F1)', () => {
     ]);
   });
 
+  it('BK1 F5: cerrar la cuenta', async () => {
+    const { inquilino, id: contratoId } = await vinculado();
+    await post('/cuenta/baja', inquilino, {
+      contrasena: 'clave1234',
+      entiendo: true,
+    }).expect(HttpStatus.OK);
+    expect((await tiposDe(contratoId)).slice(-1)).toEqual(['CUENTA_CERRADA']);
+  });
+
   it('BK1 F2: anotar, responder, desacuerdo, versión, cerrar y anular', async () => {
     const { inquilino, id: contratoId } = await vinculado();
     const anotado = await post(`/contratos/${contratoId}/pagos`, token, {

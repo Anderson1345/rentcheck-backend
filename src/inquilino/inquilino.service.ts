@@ -94,6 +94,7 @@ export class InquilinoService {
     const fichasSinContrato = await this.prisma.inquilino.findMany({
       where: {
         arrendador_id: arrendadorId,
+        baja_en: null,
         id: { notIn: [...personas.keys()] },
       },
       select: SELECT_FICHA_PROPIA,
@@ -103,6 +104,7 @@ export class InquilinoService {
       ...personas.values(),
       ...fichasSinContrato.map((ficha) => ({
         ...ficha,
+        telefono: ficha.telefono ?? '',
         correo: null,
         vinculado: false,
       })),
@@ -140,9 +142,16 @@ export class InquilinoService {
       };
     }
     const ficha = await this.prisma.inquilino.findFirst({
-      where: { id, arrendador_id: arrendadorId },
+      where: { id, arrendador_id: arrendadorId, baja_en: null },
       select: SELECT_FICHA_PROPIA,
     });
-    return ficha ? { ...ficha, correo: null, vinculado: false } : null;
+    return ficha
+      ? {
+          ...ficha,
+          telefono: ficha.telefono ?? '',
+          correo: null,
+          vinculado: false,
+        }
+      : null;
   }
 }

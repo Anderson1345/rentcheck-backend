@@ -31,6 +31,7 @@ import {
 import { interceptorFotoPerfil } from '../common/foto-perfil';
 import { validarCamposDePerfil } from './campos-perfil';
 import { ActualizarPerfilInquilinoDto } from './dto/actualizar-perfil-inquilino.dto';
+import { PerfilInquilinoDto } from './dto/perfil-inquilino.dto';
 import { InquilinoPerfilService } from './inquilino-perfil.service';
 
 @ApiTags('Panel del Inquilino')
@@ -43,6 +44,7 @@ export class InquilinoPerfilController {
   @Get()
   @ApiOperation({ summary: 'Obtener el perfil del inquilino autenticado' })
   @ApiOkResponse({
+    type: PerfilInquilinoDto,
     description:
       'id, nombre, cedula, telefono, correo y foto_cedula_url (firmada, o null si no hay foto o el archivo no está disponible).',
   })
@@ -58,6 +60,7 @@ export class InquilinoPerfilController {
   })
   @ApiBody({ type: ActualizarPerfilInquilinoDto })
   @ApiOkResponse({
+    type: PerfilInquilinoDto,
     description:
       'Perfil actualizado: id, nombre, cedula, telefono, correo y foto_cedula_url (firmada, o null si no hay foto o el archivo no está disponible).',
   })
@@ -95,7 +98,10 @@ export class InquilinoPerfilController {
       },
     },
   })
-  @ApiOkResponse({ description: 'Perfil con la foto de cédula firmada.' })
+  @ApiOkResponse({
+    type: PerfilInquilinoDto,
+    description: 'Perfil con la foto de cédula firmada.',
+  })
   @ApiBadRequestResponse({ description: 'La foto es obligatoria.' })
   @ApiUnsupportedMediaTypeResponse({
     description: 'El tipo de archivo de la foto no está permitido.',

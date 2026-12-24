@@ -91,6 +91,7 @@ async function limpiarDatosDeNegocio() {
   await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT set_config('rentcheck.permitir_limpiar_hechos', 'si', true)`;
     await tx.hecho.deleteMany();
+    await tx.aceptacionPolitica.deleteMany();
   });
   await prisma.alerta.deleteMany();
   await prisma.fotoInventario.deleteMany();

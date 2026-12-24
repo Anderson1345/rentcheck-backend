@@ -1,7 +1,7 @@
 import { Prisma, PrismaClient } from '@prisma/client';
 
 /**
- * Borra el registro de hechos. La base lo rechaza salvo con esta variable, LOCAL a la transacción: solo la usan
+ * Borra el registro de hechos y las aceptaciones de la política. La base lo rechaza salvo con esta variable, LOCAL a la transacción: solo la usan
  * las pruebas y `scripts/sembrar-datos-prueba.js`, nunca `src/` (hay una prueba que lo comprueba).
  */
 export async function limpiarHechos(
@@ -9,6 +9,7 @@ export async function limpiarHechos(
 ): Promise<void> {
   await tx.$queryRaw`SELECT set_config('rentcheck.permitir_limpiar_hechos', 'si', true)`;
   await tx.hecho.deleteMany();
+  await tx.aceptacionPolitica.deleteMany();
 }
 
 export async function limpiarBd(prisma: PrismaClient): Promise<void> {

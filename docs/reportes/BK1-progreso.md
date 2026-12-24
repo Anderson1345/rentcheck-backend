@@ -13,6 +13,7 @@ Rama `feat/bk1-etapas-1-3`, desde `main` = cdd2135. Se actualiza al cerrar cada 
 | F2 EF-B efectivo, anotados, desacuerdos y anular | cerrada | bk1-f2 |
 | F3 AE-B arriendo que ya existe | cerrada | bk1-f3 |
 | F4 EN-B enlaces privados | cerrada | bk1-f4 |
+| F5 PD-B cuenta libre, datos personales y baja | cerrada | bk1-f5 |
 
 ## F1 · HE-B — Registro de hechos
 **Plan**
@@ -123,3 +124,36 @@ Rama `feat/bk1-etapas-1-3`, desde `main` = cdd2135. Se actualiza al cerrar cada 
 
 **Pruebas existentes tocadas**
 - `hechos.e2e-spec.ts`: recorre los dos tipos nuevos y admite `proposito` y `vence`.
+
+## F5 · PD-B — Cuenta libre, datos personales y baja
+**Plan**
+1. Migración aditiva: `AceptacionPolitica` (solo se agrega), `sesiones_desde` y `baja_en` en las dos cuentas, `Inquilino.telefono` opcional y un valor nuevo en tres enums.
+2. `POST /auth/inquilino/registro` y vincular con una cuenta sin cédula: pasa solo el contrato del código.
+3. Política en HTML y su versión; aceptar; aviso `requiere_aceptar_politica` al entrar y en el perfil.
+4. `GET /cuenta/mis-datos`, `POST /cuenta/cerrar-sesiones` y `POST /cuenta/baja`.
+5. El JWT se comprueba contra la cuenta en cada petición: abierta y emitido después de `sesiones_desde`.
+
+**Cómo quedó**
+- Migración `20261224160000_bk1f5_cuenta_datos`. No cambia ni borra filas.
+- Módulos `src/legal` y `src/cuenta`; `src/auth/sesion.service.ts`.
+- La prueba de la baja recorre todas las rutas con sesión que publica Swagger, con el token de quien arrienda y con el de quien vive ahí: todas dan 401.
+- Rotura a propósito: revivir la cuenta cerrada con un código pendiente y no mirar `baja_en` ni `sesiones_desde`. La detectaron 4 e2e. Revertida.
+
+**Decisiones**
+- La baja borra también la cédula y la llave Bre-B de la cuenta. El encargo no las nombra, pero son datos personales. La cédula del contrato firmado se conserva.
+- Un código pendiente de una cuenta cerrada crea una persona nueva y pasa solo ese contrato: revivir la anterior le habría dado los demás.
+- Con proveedor de correo, registrar un correo que ya tiene cuenta responde lo mismo que uno nuevo, y al dueño le llega un aviso sin código (con el límite de 60 s y 5 por hora de los códigos).
+- El texto de la política sale de una lista con cada tabla de la base: una tabla nueva no compila hasta decidir qué se dice de ella.
+- `cerrar-sesiones` devuelve un token nuevo para seguir en ese celular. Un token emitido en el mismo segundo sigue sirviendo, porque `iat` va en segundos.
+- Contraseña equivocada en la baja: 403 `CONTRASENA_INCORRECTA` y no 401, que la app entiende como sesión vencida. Cinco seguidas bloquean 15 minutos.
+- Los enlaces privados que ya se mandaron siguen abriendo hasta que vencen: quien no usa la app los necesita para ver su recibo.
+- Los avisos no se borran con la baja: no llevan datos de la cuenta y no se pueden ver.
+- Documentos que faltan y no se pueden generar: 503 `DOCUMENTOS_SIN_GENERAR` y la cuenta sigue abierta.
+
+**Duda para Jesús**
+- Sin proveedor de correo, registrar un correo repetido da el 409 de siempre, que deja ver que hay una cuenta: la respuesta buena trae la sesión y no hay cómo igualarlas. Con `CORREO_PROVEEDOR=resend` no pasa.
+- El texto de la política es un borrador: lo debe revisar una persona experta antes de publicarla.
+
+**Pruebas existentes tocadas**
+- `fotos-perfil.e2e-spec.ts`: la lista exacta de campos del perfil suma `requiere_aceptar_politica`, que pide el encargo.
+- `hechos.e2e-spec.ts`: recorre `CUENTA_CERRADA`. `alertas-feed.e2e-spec.ts`: el conteo de la API suma lo nuevo.

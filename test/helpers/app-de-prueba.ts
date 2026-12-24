@@ -5,6 +5,8 @@ import { App } from 'supertest/types';
 import { AlmacenamientoService } from '../../src/almacenamiento/almacenamiento.service';
 import { AppModule } from '../../src/app.module';
 import { configurarApp } from '../../src/configurar-app';
+import type { CanalCorreo } from '../../src/correo/canal-correo.interface';
+import { CANAL_CORREO } from '../../src/correo/correo.constants';
 import { PrismaService } from '../../src/prisma/prisma.service';
 import { limpiarBd } from './limpiar-bd';
 
@@ -45,19 +47,22 @@ export interface AppDePrueba {
 
 /**
  * La aplicación completa con la configuración real, la base de pruebas limpia y el bucket en memoria. Sin límite
- * de peticiones por minuto, salvo `conLimite` (para probar el límite mismo).
+ * de peticiones por minuto, salvo `conLimite` (para probar el límite mismo). `correo` reemplaza el canal de correo.
  */
 export async function levantarApp(
-  opciones: { conLimite?: boolean } = {},
+  opciones: { conLimite?: boolean; correo?: CanalCorreo } = {},
 ): Promise<AppDePrueba> {
   if (!opciones.conLimite) {
     jest.spyOn(ThrottlerGuard.prototype, 'canActivate').mockResolvedValue(true);
   }
   const bucket = new BucketEnMemoria();
-  const modulo = await Test.createTestingModule({ imports: [AppModule] })
+  const constructor = Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(AlmacenamientoService)
-    .useValue(bucket)
-    .compile();
+    .useValue(bucket);
+  if (opciones.correo) {
+    constructor.overrideProvider(CANAL_CORREO).useValue(opciones.correo);
+  }
+  const modulo = await constructor.compile();
   const app = modulo.createNestApplication<INestApplication<App>>();
   configurarApp(app);
   await app.init();

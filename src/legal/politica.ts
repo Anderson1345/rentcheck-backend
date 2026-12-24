@@ -1,0 +1,175 @@
+import type { Prisma } from '@prisma/client';
+
+/**
+ * Política de tratamiento de datos personales (BK1 F5, B-46). Este archivo ES el texto: al cambiar lo que dice se
+ * cambian `VERSION_POLITICA` y `POLITICA_VIGENTE_DESDE`, y la app vuelve a pedir la aceptación.
+ */
+export const VERSION_POLITICA = '2026-12-24';
+export const POLITICA_VIGENTE_DESDE = '2026-12-24';
+
+/** Mientras sea true, la página dice arriba que es un borrador para revisión. */
+export const POLITICA_ES_BORRADOR = true;
+
+export interface DatoGuardado {
+  que: string;
+  para: string;
+  cuanto: string;
+}
+
+const VALOR_LEGAL =
+  'Se conserva aunque cierres la cuenta: prueba lo que acordaron las dos partes.';
+const MIENTRAS_LA_CUENTA = 'Mientras tengas la cuenta. Al cerrarla se borra.';
+
+/**
+ * Lo que dice la política de cada tabla. `null`: la tabla no guarda datos de una persona. Una tabla nueva no compila
+ * hasta que se decide aquí qué se le dice a la gente.
+ */
+export const DATOS_POR_TABLA: Record<Prisma.ModelName, DatoGuardado | null> = {
+  Arrendador: {
+    que: 'Cuenta de quien arrienda: nombre, correo, teléfono, cédula, foto de la cédula o el NIT, llave Bre-B y contraseña (cifrada: nadie la puede leer).',
+    para: 'Entrar a la app, hacer los contratos y recibos, y que te puedan pagar.',
+    cuanto: MIENTRAS_LA_CUENTA,
+  },
+  Inquilino: {
+    que: 'Cuenta de quien vive en arriendo: nombre, correo, teléfono, cédula, foto de la cédula y contraseña (cifrada: nadie la puede leer).',
+    para: 'Entrar a la app y ver tus arriendos.',
+    cuanto: MIENTRAS_LA_CUENTA,
+  },
+  AceptacionPolitica: {
+    que: 'Qué versión de esta política aceptaste, cuándo y por qué medio.',
+    para: 'Probar que diste tu autorización.',
+    cuanto:
+      'Se conserva aunque cierres la cuenta, sin tu nombre ni tu correo: la ley pide poder probarla.',
+  },
+  Inmueble: {
+    que: 'El inmueble: dirección, barrio, ciudad, estrato, matrícula inmobiliaria, avalúo, valor comercial y foto.',
+    para: 'Hacer el contrato y calcular el tope legal del arriendo.',
+    cuanto: VALOR_LEGAL,
+  },
+  Unidad: {
+    que: 'La unidad que se arrienda: nombre, medidas, características y foto.',
+    para: 'Describir lo que se arrienda.',
+    cuanto: VALOR_LEGAL,
+  },
+  DocumentoInmueble: {
+    que: 'Documentos del inmueble: certificado de tradición, predial y paz y salvo de la administración.',
+    para: 'Que quien arrienda los tenga a la mano.',
+    cuanto: VALOR_LEGAL,
+  },
+  Contrato: {
+    que: 'El arriendo: nombre, cédula y teléfono de quien vive ahí, valor, fechas, depósito, forma de pago, datos para pagar, datos del fiador o de la póliza, y el motivo si se termina antes.',
+    para: 'Llevar el arriendo y sus cuentas.',
+    cuanto: VALOR_LEGAL,
+  },
+  DocumentoContrato: {
+    que: 'Los contratos y otrosíes en PDF, y las fotos del contrato escrito que se suban.',
+    para: 'Que las dos partes tengan el mismo documento.',
+    cuanto: VALOR_LEGAL,
+  },
+  IncrementoIPC: {
+    que: 'Los aumentos del arriendo: valor anterior, valor nuevo y fecha.',
+    para: 'Saber cuánto se paga en cada mes.',
+    cuanto: VALOR_LEGAL,
+  },
+  Prorroga: {
+    que: 'Las prórrogas del contrato y sus fechas.',
+    para: 'Saber hasta cuándo va el contrato.',
+    cuanto: VALOR_LEGAL,
+  },
+  AvisoNoRenovacion: {
+    que: 'El aviso de que el contrato no sigue: quién lo dio, cuándo y el motivo, si lo escribió.',
+    para: 'Que quede constancia del aviso.',
+    cuanto: VALOR_LEGAL,
+  },
+  FotoInventario: {
+    que: 'Las fotos de entrega y devolución del lugar.',
+    para: 'Mostrar cómo se recibió y cómo se devolvió.',
+    cuanto: VALOR_LEGAL,
+  },
+  Pago: {
+    que: 'Los pagos: valor, fecha, mes, medio, foto del comprobante, quién entregó y quién recibió la plata, y lo que se responda.',
+    para: 'Llevar la cuenta y hacer los recibos.',
+    cuanto: VALOR_LEGAL,
+  },
+  DocumentoEmitido: {
+    que: 'Los recibos y paz y salvos en PDF, con su número y su código para comprobarlos.',
+    para: 'Probar lo que se pagó.',
+    cuanto: VALOR_LEGAL,
+  },
+  Desacuerdo: {
+    que: 'Los desacuerdos sobre un pago o un saldo: quién los abrió, cuándo y cómo se cerraron.',
+    para: 'Guardar que las dos partes no contaban lo mismo.',
+    cuanto: VALOR_LEGAL,
+  },
+  VersionDesacuerdo: {
+    que: 'Lo que cada parte cuenta en un desacuerdo: texto y foto.',
+    para: 'Que cada quien pueda decir su versión.',
+    cuanto: VALOR_LEGAL,
+  },
+  SolicitudMantenimiento: {
+    que: 'Los arreglos que se piden: descripción, foto o video, y su estado.',
+    para: 'Que quien arrienda los vea y los atienda.',
+    cuanto: VALOR_LEGAL,
+  },
+  EnlacePrivado: {
+    que: 'Los enlaces que quien arrienda manda para ver un recibo o responder: cuándo vencen y qué se respondió. El código del enlace no se guarda.',
+    para: 'Que alguien sin la app pueda ver su recibo y responder.',
+    cuanto: VALOR_LEGAL,
+  },
+  Hecho: {
+    que: 'El registro de cada cambio: qué pasó, cuándo y cuál de las partes lo hizo. No lleva nombres, cédulas ni textos.',
+    para: 'Saber cómo llegó cada cosa a donde está.',
+    cuanto: VALOR_LEGAL,
+  },
+  CodigoAcceso: {
+    que: 'El código para unirse a un arriendo.',
+    para: 'Que solo entre la persona a la que se lo dieron.',
+    cuanto: 'Sirve 7 días y queda guardado con el contrato.',
+  },
+  Alerta: {
+    que: 'Los avisos que te mostramos en la app.',
+    para: 'Contarte lo que pasa en tus arriendos.',
+    cuanto: 'Los que ya leíste se borran a los 60 días.',
+  },
+  CodigoCorreo: {
+    que: 'El correo al que enviamos un código. El código no se guarda en claro.',
+    para: 'Comprobar que el correo es tuyo.',
+    cuanto: 'Se borra cerca de un día después de usarse o vencer.',
+  },
+  IntentoCodigo: {
+    que: 'La dirección IP o la cuenta desde la que se escribieron códigos equivocados.',
+    para: 'Frenar a quien intenta adivinar códigos o contraseñas.',
+    cuanto: 'Se borra cerca de un día después.',
+  },
+  UsoIa: {
+    que: 'Cuántas veces usaste la inteligencia artificial, cuándo y para qué tarea. Lo que escribes o envías no se guarda.',
+    para: 'Respetar el límite diario.',
+    cuanto: 'Se conserva sin tu nombre ni tu correo.',
+  },
+  ClaveIdempotencia: null,
+  ConfiguracionIpc: null,
+};
+
+/** Con quién se comparte. Cada fila es algo que el servidor hace hoy. */
+export const CON_QUIEN: ReadonlyArray<{ quien: string; que: string }> = [
+  {
+    quien: 'La otra parte de tu arriendo',
+    que: 'Quien arrienda y quien vive ahí ven el contrato, los pagos, los recibos, las fotos y los arreglos que tienen en común. Quien arrienda ve también el correo de quien ya unió su arriendo a la app. La foto de la cédula no se le muestra a la otra parte.',
+  },
+  {
+    quien: 'Quien tenga un enlace o el código de un recibo',
+    que: 'El enlace privado muestra ese pago y deja descargar su recibo, que lleva los nombres y la dirección. La página para comprobar un recibo no muestra nombres.',
+  },
+  {
+    quien: 'El proveedor de inteligencia artificial',
+    que: 'Solo si usas esas funciones: la foto del comprobante cuando pides leerlo; lo que le escribes al asistente, con los datos de tus arriendos que necesita para responder (pueden incluir nombres y direcciones); y la descripción del lugar cuando pides un precio sugerido. Antes de enviar un texto quitamos cédulas, teléfonos y correos. En la foto de un comprobante no podemos quitarlos.',
+  },
+  {
+    quien: 'Las empresas que nos prestan los servidores',
+    que: 'Guardan la base de datos y los archivos, y envían los correos por encargo nuestro.',
+  },
+  {
+    quien: 'Las autoridades',
+    que: 'Solo cuando la ley lo ordena.',
+  },
+];

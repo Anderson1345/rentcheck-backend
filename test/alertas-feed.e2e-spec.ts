@@ -893,7 +893,8 @@ describe('Alertas: modelo con destinatario y feed por cursor (e2e)', () => {
       // IA2-BV5 agrega 2 rutas (vista previa del primer cobro y recibos de un contrato).
       // PS-B2 agrega POST /unidades/{id}/precio-sugerido.
       // BK1 bloque A (F1 a F4) agrega hechos, desacuerdos, arriendo existente y enlaces privados.
-      expect(Object.keys(documento.paths)).toHaveLength(118);
+      // BK1 F5 agrega cuenta libre, política, mis datos, sesiones y baja.
+      expect(Object.keys(documento.paths)).toHaveLength(125);
 
       // Base previa a B0.6-B1: operaciones documentadas de los módulos existentes.
       // B0.6-B1 agrega las 7 operaciones nuevas de alertas.
@@ -904,12 +905,13 @@ describe('Alertas: modelo con destinatario y feed por cursor (e2e)', () => {
       // IA2-BV5 agrega 3 operaciones (esas 2 y DELETE de la foto de portada).
       // PS-B2 agrega POST /unidades/{id}/precio-sugerido.
       // BK1 bloque A (F1 a F4) agrega hechos, desacuerdos, arriendo existente y enlaces privados.
+      // BK1 F5 agrega cuenta libre, política, mis datos, sesiones y baja.
       expect(
         Object.values(documento.paths).reduce(
           (total, metodos) => total + Object.keys(metodos).length,
           0,
         ),
-      ).toBe(132);
+      ).toBe(139);
 
       // Base previa a B0.6-B1: esquemas OpenAPI de los módulos existentes.
       // B0.6-B1 agrega 7 esquemas de alertas.
@@ -923,7 +925,8 @@ describe('Alertas: modelo con destinatario y feed por cursor (e2e)', () => {
       // IA2-B2 F3 agrega 4 (borradores de cobros y de arreglo con sus filas).
       // PS-B2 agrega 10 (9 del precio sugerido y la enumeración de advertencias).
       // BK1 bloque A (F1 a F4) agrega hechos, desacuerdos, arriendo existente y enlaces privados.
-      expect(Object.keys(documento.components.schemas)).toHaveLength(182);
+      // BK1 F5 agrega cuenta libre, política, mis datos, sesiones y baja.
+      expect(Object.keys(documento.components.schemas)).toHaveLength(209);
     });
   });
 });

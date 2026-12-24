@@ -1,8 +1,14 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { AlmacenamientoService } from '../almacenamiento/almacenamiento.service';
 import { firmarFotoOpcional, reemplazarFoto } from '../common/foto-perfil';
+import {
+  requiereAceptarPolitica,
+  SELECT_ACEPTACION_VIGENTE,
+} from '../legal/aceptacion-politica';
 import { PrismaService } from '../prisma/prisma.service';
 import { ActualizarPerfilArrendadorDto } from './dto/actualizar-perfil-arrendador.dto';
+import { PerfilArrendadorDto } from './dto/perfil-arrendador.dto';
 import { normalizarLlaveBreb } from './llave-breb';
 
 const CAMPOS_PERFIL = {
@@ -14,6 +20,7 @@ const CAMPOS_PERFIL = {
   foto_cedula_nit_url: true,
   llave_breb: true,
   creado_en: true,
+  aceptaciones: SELECT_ACEPTACION_VIGENTE,
 } as const;
 
 @Injectable()
@@ -26,11 +33,15 @@ export class ArrendadorService {
   ) {}
 
   /** El perfil nunca expone la ruta interna: `foto_cedula_nit_url` va firmada. */
-  private async conFotoFirmada<
-    T extends { id: string; foto_cedula_nit_url: string | null },
-  >(perfil: T): Promise<T> {
+  private async conFotoFirmada({
+    aceptaciones,
+    ...perfil
+  }: Prisma.ArrendadorGetPayload<{
+    select: typeof CAMPOS_PERFIL;
+  }>): Promise<PerfilArrendadorDto> {
     return {
       ...perfil,
+      requiere_aceptar_politica: requiereAceptarPolitica(aceptaciones),
       foto_cedula_nit_url: await firmarFotoOpcional(
         this.almacenamiento,
         perfil.foto_cedula_nit_url,

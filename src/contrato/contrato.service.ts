@@ -685,13 +685,13 @@ export class ContratoService {
       };
     }
     const ficha = await this.prisma.inquilino.findFirst({
-      where: { id: inquilinoId, arrendador_id: arrendadorId },
+      where: { id: inquilinoId, arrendador_id: arrendadorId, baja_en: null },
       select: { nombre: true, cedula: true, telefono: true },
     });
     if (!ficha) {
       throw new NotFoundException('Inquilino no encontrado');
     }
-    return ficha;
+    return { ...ficha, telefono: ficha.telefono ?? '' };
   }
 
   async crear(dto: CrearContratoDto, arrendadorId: string) {

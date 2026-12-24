@@ -32,6 +32,11 @@ model Arrendador {
   alertas             Alerta[]
   documentos_emitidos DocumentoEmitido[]
   hechos              Hecho[]
+  /// Un token emitido antes no sirve (BK1 F5). Nulo: sirven todos.
+  sesiones_desde      DateTime? @db.Timestamptz(3)
+  /// Cuenta cerrada: sin datos personales y sin poder entrar. La fila se conserva.
+  baja_en             DateTime? @db.Timestamptz(3)
+  aceptaciones        AceptacionPolitica[]
 }
 
 
@@ -102,7 +107,8 @@ model Inquilino {
   nombre            String
   /// Nula si nadie la ha dicho (BK1 F3): dos personas sin cédula NO son la misma.
   cedula            String?     @unique
-  telefono          String
+  /// Nulo en una cuenta libre que no lo dio o en una cuenta cerrada (BK1 F5).
+  telefono          String?
   correo            String?     @unique
   contrasena_hash   String?
   foto_cedula_url   String?
@@ -113,6 +119,33 @@ model Inquilino {
   codigos_acceso     CodigoAcceso[]
   solicitudes_mantenimiento SolicitudMantenimiento[]
   alertas           Alerta[]
+  /// Igual que en Arrendador (BK1 F5).
+  sesiones_desde    DateTime?   @db.Timestamptz(3)
+  baja_en           DateTime?   @db.Timestamptz(3)
+  aceptaciones      AceptacionPolitica[]
+}
+
+enum MedioAceptacionPolitica {
+  /// Al crear la cuenta.
+  REGISTRO
+  /// Después, desde la app.
+  APP
+}
+
+/// Qué versión de la política de datos aceptó cada persona (BK1 F5, B-46). Solo se agrega: lo asegura el disparador
+/// `aceptacion_no_se_cambia`. Exactamente un dueño (CHECK aceptacion_un_solo_dueno, escrito a mano en la migración).
+model AceptacionPolitica {
+  id            String                  @id @default(uuid()) @db.Uuid
+  arrendador_id String?                 @db.Uuid
+  arrendador    Arrendador?             @relation(fields: [arrendador_id], references: [id], onDelete: Restrict)
+  inquilino_id  String?                 @db.Uuid
+  inquilino     Inquilino?              @relation(fields: [inquilino_id], references: [id], onDelete: Restrict)
+  version       String
+  medio         MedioAceptacionPolitica
+  aceptada_en   DateTime                @db.Timestamptz(3)
+
+  @@unique([arrendador_id, version])
+  @@unique([inquilino_id, version])
 }
 
 
@@ -602,6 +635,7 @@ enum TipoAlerta {
   DESACUERDO_ABIERTO
   DESACUERDO_NUEVA_VERSION
   DESACUERDO_RESUELTO
+  INQUILINO_CERRO_CUENTA
 }
 
 /// Destinatario: exactamente uno de arrendador_id e inquilino_id (CHECK alerta_un_solo_destinatario, escrito a mano
@@ -691,6 +725,8 @@ model ClaveIdempotencia {
 enum PropositoCodigoCorreo {
   VERIFICACION
   RECUPERACION
+  /// Alguien quiso crear una cuenta con un correo que ya tiene una: se le avisa al dueño, sin código (BK1 F5).
+  YA_TIENE_CUENTA
 }
 
 /// Código de 6 dígitos enviado por correo (D-10). Solo se guarda su HMAC-SHA256.
@@ -770,6 +806,7 @@ enum TipoHecho {
   CONTRATO_APORTADO
   ENLACE_CREADO
   ENLACE_ANULADO
+  CUENTA_CERRADA
 }
 
 enum ActorHecho {

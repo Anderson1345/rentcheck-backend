@@ -15,6 +15,7 @@ import { JwtAuthGuard } from './jwt-auth.guard';
 import { JwtStrategy } from './jwt.strategy';
 import { RecuperacionContrasenaController } from './recuperacion-contrasena.controller';
 import { RecuperacionContrasenaService } from './recuperacion-contrasena.service';
+import { SesionService } from './sesion.service';
 import { IaModule } from '../ia/ia.module';
 import { VerificacionCorreoController } from './verificacion-correo.controller';
 import { VerificacionCorreoService } from './verificacion-correo.service';
@@ -45,12 +46,13 @@ import { VerificacionCorreoService } from './verificacion-correo.service';
     VerificacionCorreoService,
     RecuperacionContrasenaService,
     PrismaService,
+    SesionService,
     JwtStrategy,
     JwtAuthGuard,
     ArrendadorGuard,
     InquilinoGuard,
   ],
-  exports: [JwtAuthGuard, ArrendadorGuard, InquilinoGuard],
+  exports: [JwtAuthGuard, ArrendadorGuard, InquilinoGuard, SesionService],
 })
 export class AuthModule {}
 

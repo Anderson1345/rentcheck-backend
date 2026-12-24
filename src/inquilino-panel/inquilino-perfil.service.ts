@@ -1,8 +1,13 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { AlmacenamientoService } from '../almacenamiento/almacenamiento.service';
 import { firmarFotoOpcional, reemplazarFoto } from '../common/foto-perfil';
+import {
+  requiereAceptarPolitica,
+  SELECT_ACEPTACION_VIGENTE,
+} from '../legal/aceptacion-politica';
 import { PrismaService } from '../prisma/prisma.service';
 import { ActualizarPerfilInquilinoDto } from './dto/actualizar-perfil-inquilino.dto';
+import { PerfilInquilinoDto } from './dto/perfil-inquilino.dto';
 
 const CAMPOS_PERFIL_INQUILINO = {
   id: true,
@@ -11,6 +16,7 @@ const CAMPOS_PERFIL_INQUILINO = {
   telefono: true,
   correo: true,
   foto_cedula_url: true,
+  aceptaciones: SELECT_ACEPTACION_VIGENTE,
 } as const;
 
 /** Perfil de la propia persona (no la copia que ve el arrendador). */
@@ -23,7 +29,7 @@ export class InquilinoPerfilService {
     private readonly almacenamiento: AlmacenamientoService,
   ) {}
 
-  async verPerfil(inquilinoId: string) {
+  async verPerfil(inquilinoId: string): Promise<PerfilInquilinoDto> {
     const perfil = await this.prisma.inquilino.findUnique({
       where: { id: inquilinoId },
       select: CAMPOS_PERFIL_INQUILINO,
@@ -31,8 +37,10 @@ export class InquilinoPerfilService {
     if (!perfil) {
       throw new NotFoundException('Inquilino no encontrado.');
     }
+    const { aceptaciones, ...datos } = perfil;
     return {
-      ...perfil,
+      ...datos,
+      requiere_aceptar_politica: requiereAceptarPolitica(aceptaciones),
       // Nunca la ruta interna: URL firmada (null si no hay foto o falla la firma).
       foto_cedula_url: await firmarFotoOpcional(
         this.almacenamiento,

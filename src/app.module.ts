@@ -16,6 +16,8 @@ import { PagoModule } from './pago/pago.module';
 import { ReciboModule } from './recibo/recibo.module';
 import { HechoModule } from './hecho/hecho.module';
 import { EnlaceModule } from './enlace/enlace.module';
+import { LegalModule } from './legal/legal.module';
+import { CuentaModule } from './cuenta/cuenta.module';
 import { FotoInventarioModule } from './foto-inventario/foto-inventario.module';
 import { SolicitudMantenimientoModule } from './solicitud-mantenimiento/solicitud-mantenimiento.module';
 import { InquilinoPanelModule } from './inquilino-panel/inquilino-panel.module';
@@ -41,6 +43,8 @@ import { PrecioSugeridoModule } from './precio-sugerido/precio-sugerido.module';
     ReciboModule,
     HechoModule,
     EnlaceModule,
+    LegalModule,
+    CuentaModule,
     FotoInventarioModule,
     SolicitudMantenimientoModule,
     InquilinoPanelModule,

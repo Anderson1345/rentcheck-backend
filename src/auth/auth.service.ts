@@ -6,13 +6,25 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import { EstadoContrato, Prisma, PropositoCodigoCorreo } from '@prisma/client';
+import {
+  EstadoContrato,
+  MedioAceptacionPolitica,
+  Prisma,
+  PropositoCodigoCorreo,
+  RolSolicitante,
+} from '@prisma/client';
 import { normalizarCorreo } from '../common/utils/normalizar-correo';
 import * as bcrypt from 'bcrypt';
 import { CodigoCorreoService } from '../correo/codigo-correo.service';
 import { CorreoService } from '../correo/correo.service';
 import { AlmacenamientoService } from '../almacenamiento/almacenamiento.service';
 import { firmarFotoOpcional } from '../common/foto-perfil';
+import {
+  exigirVersionVigente,
+  registrarAceptacion,
+  requiereAceptarPolitica,
+  SELECT_ACEPTACION_VIGENTE,
+} from '../legal/aceptacion-politica';
 import { PrismaService } from '../prisma/prisma.service';
 import { errorCodigoNoValido } from '../contrato/codigo-no-valido.exception';
 import { IntentosCodigoService } from '../contrato/intentos-codigo.service';
@@ -21,6 +33,7 @@ import { COSTO_BCRYPT } from './contrasena.util';
 import { CompletarRegistroInquilinoDto } from './dto/completar-registro-inquilino.dto';
 import { LoginArrendadorDto } from './dto/login-arrendador.dto';
 import { LoginInquilinoDto } from './dto/login-inquilino.dto';
+import { RegistroInquilinoDto } from './dto/registro-inquilino.dto';
 import { RegistroArrendadorDto } from './dto/registro-arrendador.dto';
 import { RespuestaValidarCodigoDto } from './dto/respuesta-validar-codigo.dto';
 import { ValidarCodigoAccesoDto } from './dto/validar-codigo-acceso.dto';
@@ -81,6 +94,7 @@ export class AuthService {
           telefono: dto.telefono,
           contrasena_hash,
         },
+        include: { aceptaciones: SELECT_ACEPTACION_VIGENTE },
       });
       // Con un proveedor de correo: sin token hasta verificar el correo.
       if (this.correoService.correoDisponible()) {
@@ -99,9 +113,69 @@ export class AuthService {
     }
   }
 
+  /**
+   * Cuenta libre de quien vive en arriendo (BK1 F5): sin cédula ni código. Con proveedor de correo, un correo que ya
+   * tiene cuenta recibe la MISMA respuesta que uno nuevo, y a su dueño se le avisa por correo. Sin proveedor la
+   * respuesta trae la sesión, así que un correo repetido solo puede dar el 409 de siempre.
+   */
+  async registrarInquilino(dto: RegistroInquilinoDto) {
+    exigirVersionVigente(dto.politica_version);
+    const { correo } = dto;
+    const contrasena_hash = await bcrypt.hash(dto.contrasena, COSTO_BCRYPT);
+    if (await this.correoYaRegistrado(this.prisma, correo)) {
+      return this.responderCorreoRepetido(correo);
+    }
+    try {
+      const inquilino = await this.prisma.$transaction(async (tx) => {
+        const { id } = await tx.inquilino.create({
+          data: {
+            nombre: dto.nombre,
+            correo,
+            telefono: dto.telefono ?? null,
+            contrasena_hash,
+          },
+          select: { id: true },
+        });
+        await registrarAceptacion(
+          tx,
+          { rol: RolSolicitante.INQUILINO, id },
+          MedioAceptacionPolitica.REGISTRO,
+        );
+        return tx.inquilino.findUniqueOrThrow({
+          where: { id },
+          include: { aceptaciones: SELECT_ACEPTACION_VIGENTE },
+        });
+      });
+      if (this.correoService.correoDisponible()) {
+        return await this.pedirVerificacion(correo);
+      }
+      return this.crearRespuestaAutenticacionInquilino(inquilino);
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        return this.responderCorreoRepetido(correo);
+      }
+      throw error;
+    }
+  }
+
+  private async responderCorreoRepetido(correo: string) {
+    if (!this.correoService.correoDisponible()) {
+      throw new ConflictException(MENSAJE_REGISTRO_NO_COMPLETADO);
+    }
+    await this.codigosCorreo.emitir(
+      correo,
+      PropositoCodigoCorreo.YA_TIENE_CUENTA,
+    );
+    return { requiere_verificacion: true as const, correo };
+  }
+
   async iniciarSesionArrendador(dto: LoginArrendadorDto) {
     const arrendador = await this.prisma.arrendador.findUnique({
       where: { correo: normalizarCorreo(dto.correo) },
+      include: { aceptaciones: SELECT_ACEPTACION_VIGENTE },
     });
 
     if (!arrendador) {
@@ -236,9 +310,21 @@ export class AuthService {
           contrato_id: true,
           expira_en: true,
           inquilino: {
-            select: { id: true, correo: true, contrasena_hash: true },
+            select: {
+              id: true,
+              correo: true,
+              contrasena_hash: true,
+              baja_en: true,
+            },
           },
-          contrato: { select: { estado: true, vinculado_en: true } },
+          contrato: {
+            select: {
+              estado: true,
+              vinculado_en: true,
+              inquilino_nombre: true,
+              inquilino_telefono: true,
+            },
+          },
         },
       });
 
@@ -259,11 +345,13 @@ export class AuthService {
         throw new ConflictException(MENSAJE_REGISTRO_NO_COMPLETADO);
       }
 
+      const inquilinoId = await this.identidadParaRegistrar(tx, codigoAcceso);
+
       // Escritura condicionada: dos registros simultáneos con el mismo código
       // no pueden crear la cuenta dos veces.
       const cuenta = await tx.inquilino.updateMany({
         where: {
-          id: codigoAcceso.inquilino.id,
+          id: inquilinoId,
           correo: null,
           contrasena_hash: null,
         },
@@ -279,14 +367,15 @@ export class AuthService {
       const vinculado = await this.vinculacion.vincularEnTransaccion(
         tx,
         codigoAcceso.contrato_id,
-        codigoAcceso.inquilino.id,
+        inquilinoId,
       );
       if (!vinculado) {
         throw errorCodigoNoValido();
       }
 
       return tx.inquilino.findUniqueOrThrow({
-        where: { id: codigoAcceso.inquilino.id },
+        where: { id: inquilinoId },
+        include: { aceptaciones: SELECT_ACEPTACION_VIGENTE },
       });
     });
 
@@ -297,9 +386,41 @@ export class AuthService {
     return this.crearRespuestaAutenticacionInquilino(inquilino);
   }
 
+  /**
+   * La identidad del código, salvo que su cuenta se haya cerrado (BK1 F5): revivirla le daría a quien trae el código
+   * los demás contratos de esa persona. Entonces se crea otra, con lo que dice este contrato, y solo pasa este.
+   */
+  private async identidadParaRegistrar(
+    tx: Prisma.TransactionClient,
+    codigo: {
+      contrato_id: string;
+      inquilino: { id: string; baja_en: Date | null };
+      contrato: { inquilino_nombre: string; inquilino_telefono: string };
+    },
+  ): Promise<string> {
+    if (codigo.inquilino.baja_en === null) {
+      return codigo.inquilino.id;
+    }
+    const nueva = await tx.inquilino.create({
+      data: {
+        nombre: codigo.contrato.inquilino_nombre,
+        telefono: codigo.contrato.inquilino_telefono,
+      },
+      select: { id: true },
+    });
+    await this.vinculacion.pasarALaCuenta(
+      tx,
+      codigo.contrato_id,
+      codigo.inquilino.id,
+      nueva.id,
+    );
+    return nueva.id;
+  }
+
   async iniciarSesionInquilino(dto: LoginInquilinoDto) {
     const inquilino = await this.prisma.inquilino.findUnique({
       where: { correo: normalizarCorreo(dto.correo) },
+      include: { aceptaciones: SELECT_ACEPTACION_VIGENTE },
     });
 
     if (!inquilino || !inquilino.contrasena_hash) {
@@ -326,6 +447,7 @@ export class AuthService {
     telefono: string;
     foto_cedula_nit_url: string | null;
     creado_en: Date;
+    aceptaciones: unknown[];
   }) {
     return {
       access_token: this.jwtService.sign({ id: arrendador.id }),
@@ -343,6 +465,9 @@ export class AuthService {
         ),
         creado_en: arrendador.creado_en,
       },
+      requiere_aceptar_politica: requiereAceptarPolitica(
+        arrendador.aceptaciones,
+      ),
     };
   }
 
@@ -350,8 +475,9 @@ export class AuthService {
     id: string;
     nombre: string;
     correo: string | null;
-    telefono: string;
+    telefono: string | null;
     creado_en: Date;
+    aceptaciones: unknown[];
   }) {
     return {
       access_token: this.jwtService.sign({ inquilinoId: inquilino.id }),
@@ -362,6 +488,9 @@ export class AuthService {
         telefono: inquilino.telefono,
         creado_en: inquilino.creado_en,
       },
+      requiere_aceptar_politica: requiereAceptarPolitica(
+        inquilino.aceptaciones,
+      ),
     };
   }
 }
