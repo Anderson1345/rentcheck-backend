@@ -1,6 +1,12 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { ESTADOS_OCUPACION_UNIDAD } from '../../common/panel-arrendador.util';
 import type { EstadoOcupacionUnidad } from '../../common/panel-arrendador.util';
+import {
+  DesacuerdosDelPanelDto,
+  PartesDelPanelDto,
+  ReclamosDelPanelDto,
+  ServiciosDelPanelDto,
+} from './pendientes-panel.dto';
 
 // Respuesta de GET /arrendadores/panel (B-58). Las clases solo DESCRIBEN lo que construye la función
 // pura src/common/panel-arrendador.util.ts: no cambian nada. Los decoradores van explícitos para que
@@ -361,6 +367,22 @@ export class PendientesPanelDto {
   /** Terminaciones anticipadas pedidas por el inquilino que el arrendador aún no confirma. */
   @ApiProperty({ type: () => TerminacionesPorConfirmarPanelDto })
   terminaciones_por_confirmar!: TerminacionesPorConfirmarPanelDto;
+
+  /** Desacuerdos sobre un pago o sobre el saldo de antes que nadie ha cerrado. */
+  @ApiProperty({ type: () => DesacuerdosDelPanelDto })
+  desacuerdos_abiertos!: DesacuerdosDelPanelDto;
+
+  /** Partes de un recibo que el inquilino dice que dio y falta decir si llegaron. */
+  @ApiProperty({ type: () => PartesDelPanelDto })
+  partes_por_confirmar!: PartesDelPanelDto;
+
+  /** Reclamos sobre una parte, sin responder. */
+  @ApiProperty({ type: () => ReclamosDelPanelDto })
+  reclamos_de_partes!: ReclamosDelPanelDto;
+
+  /** Servicios que el inquilino dice que pagó, sin comprobante y sin confirmar. */
+  @ApiProperty({ type: () => ServiciosDelPanelDto })
+  servicios_por_confirmar!: ServiciosDelPanelDto;
 }
 
 export class InmuebleDelMesPanelDto {

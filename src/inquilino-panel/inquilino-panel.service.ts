@@ -39,6 +39,12 @@ import { DocumentoContratoService } from '../contrato/documento-contrato.service
 import { TerminacionAnticipadaService } from '../contrato/terminacion-anticipada.service';
 import { VinculacionContratoService } from '../contrato/vinculacion-contrato.service';
 import { PrismaService } from '../prisma/prisma.service';
+import type { ContratoDeListaInquilinoDto } from './dto/contrato-lista-inquilino.dto';
+import {
+  pendientesDelContrato,
+  SELECT_PAGO_POR_RESPONDER,
+  SELECT_PENDIENTES_DEL_CONTRATO,
+} from './pendientes-contrato';
 
 const SELECT_CONTRATO_PORTAL = {
   id: true,
@@ -109,8 +115,10 @@ const SELECT_CONTRATO_LISTA = {
   terminacionAnticipadaConfirmadaEn: true,
   terminacion_fecha_efectiva: true,
   incrementos_ipc: { orderBy: { fecha_aplicacion: 'asc' } },
+  ...SELECT_PENDIENTES_DEL_CONTRATO,
   pagos: {
     select: {
+      ...SELECT_PAGO_POR_RESPONDER,
       periodo: true,
       estado: true,
       monto_centavos: true,
@@ -197,7 +205,9 @@ export class InquilinoPanelService {
    * luego los PROGRAMADOS por fecha de inicio y al final el resto, del más
    * reciente al más antiguo.
    */
-  async listarContratos(inquilinoId: string) {
+  async listarContratos(
+    inquilinoId: string,
+  ): Promise<ContratoDeListaInquilinoDto[]> {
     const contratos = await this.prisma.contrato.findMany({
       where: {
         inquilino_id: inquilinoId,
@@ -230,6 +240,7 @@ export class InquilinoPanelService {
               this.periodosDe(contrato as ContratoConCuenta, hoy),
             ).estadoPago
           : null,
+      pendientes: pendientesDelContrato(contrato),
     }));
   }
 

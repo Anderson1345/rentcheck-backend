@@ -27,6 +27,7 @@ import { EstadoCuentaDto } from '../common/dto-estado-cuenta';
 import { ParseIdPipe } from '../common/pipes/parse-id.pipe';
 import { AvisoNoRenovacionDto } from '../contrato/dto/aviso-no-renovacion.dto';
 import { ContratoInquilinoRespuestaDto } from './dto/contrato-inquilino-respuesta.dto';
+import { ContratoDeListaInquilinoDto } from './dto/contrato-lista-inquilino.dto';
 import { SolicitarTerminacionAnticipadaDto } from './dto/solicitar-terminacion-anticipada.dto';
 import { VincularContratoDto } from './dto/vincular-contrato.dto';
 import { InquilinoPanelService } from './inquilino-panel.service';
@@ -49,12 +50,9 @@ export class InquilinoPanelController {
   @ApiOperation({
     summary: 'Listar los contratos vinculados del inquilino',
     description:
-      'Solo los contratos vinculados con su código y no cancelados. Orden: el ACTIVO primero, luego los PROGRAMADOS por fecha de inicio y al final el resto, del más reciente al más antiguo. `estado_pago` solo se calcula si el contrato está ACTIVO.',
+      'Solo los contratos vinculados con su código y no cancelados. Orden: el ACTIVO primero, luego los PROGRAMADOS por fecha de inicio y al final el resto, del más reciente al más antiguo. `estado_pago` solo se calcula si el contrato está ACTIVO. `pendientes` es lo que espera al inquilino en cada contrato: pagos que anotó quien arrienda y no ha respondido, desacuerdos abiertos y partes de recibos por dar, con la cantidad y hasta 5 de cada uno.',
   })
-  @ApiOkResponse({
-    description:
-      'Lista de contratos: id, estado, fechas, unidad (id, nombre, tipo; el id sirve para crear solicitudes de mantenimiento), inmueble (dirección, ciudad) y estado_pago (al_dia, en_mora, pendiente o null).',
-  })
+  @ApiOkResponse({ type: [ContratoDeListaInquilinoDto] })
   listarContratos(@InquilinoActual() inquilinoId: string) {
     return this.inquilinoPanelService.listarContratos(inquilinoId);
   }

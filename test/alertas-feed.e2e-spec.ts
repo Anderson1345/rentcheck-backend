@@ -922,7 +922,7 @@ describe('Alertas: modelo con destinatario y feed por cursor (e2e)', () => {
       // BK1 F11 agrega la historia del arriendo y el cierre del mes.
       // BK1 F12 agrega los contratos por decidir.
       // BK1 F13 agrega el paz y salvo completo y la hoja para la empresa.
-      // BK1-C agrega la corrección del saldo de antes.
+      // BK1-C agrega la corrección del saldo de antes y los pendientes del inicio.
       expect(
         Object.values(documento.paths).reduce(
           (total, metodos) => total + Object.keys(metodos).length,
@@ -951,7 +951,7 @@ describe('Alertas: modelo con destinatario y feed por cursor (e2e)', () => {
       // BK1 F11 agrega la historia del arriendo y el cierre del mes.
       // BK1 F12 agrega los contratos por decidir.
       // BK1 F13 agrega el paz y salvo completo y la hoja para la empresa.
-      expect(Object.keys(documento.components.schemas)).toHaveLength(294);
+      expect(Object.keys(documento.components.schemas)).toHaveLength(312);
     });
   });
 });

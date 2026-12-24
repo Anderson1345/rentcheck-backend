@@ -18,6 +18,13 @@ export function estadoDeParte(
   return entregado_centavos >= valor_centavos ? 'RECIBIDA' : 'POR_DAR';
 }
 
+/** Las partes de un reparto anterior conservan su estado, pero solo vale la última versión. */
+export const esDelUltimoReparto = ({
+  reparto: { version, factura },
+}: {
+  reparto: { version: number; factura: { repartos: { version: number }[] } };
+}): boolean => factura.repartos.every((r) => r.version <= version);
+
 /** En PORCENTAJE el peso se guarda en centésimas de punto: 33,33 % son 3333. */
 export const CENTESIMAS = 100;
 export const PORCENTAJE_COMPLETO = 100 * CENTESIMAS;
