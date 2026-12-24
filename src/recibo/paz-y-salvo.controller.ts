@@ -1,11 +1,23 @@
-import { Controller, Get, Param, Post, Res, UseGuards } from '@nestjs/common';
 import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Post,
+  Res,
+  StreamableFile,
+  UseGuards,
+} from '@nestjs/common';
+import {
+  ApiBadRequestResponse,
   ApiBearerAuth,
+  ApiBody,
   ApiConflictResponse,
   ApiCreatedResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
+  ApiProduces,
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
@@ -18,6 +30,11 @@ import {
   JwtAuthGuard,
 } from '../auth/auth.module';
 import { ParseIdPipe } from '../common/pipes/parse-id.pipe';
+import {
+  EmitirPazYSalvoDto,
+  VistaPreviaPazYSalvoDto,
+} from './completo/completo.dto';
+import { HojaEmpresaService } from './hoja-empresa.service';
 import { PazYSalvoRespuestaDto } from './dto/paz-y-salvo-respuesta.dto';
 import { PazYSalvoService } from './paz-y-salvo.service';
 
@@ -29,13 +46,55 @@ const SIN_SESION = 'Falta el token, está vencido o no es del rol esperado.';
 @UseGuards(JwtAuthGuard, ArrendadorGuard)
 @ApiBearerAuth()
 export class PazYSalvoController {
-  constructor(private readonly pazYSalvo: PazYSalvoService) {}
+  constructor(
+    private readonly pazYSalvo: PazYSalvoService,
+    private readonly hojas: HojaEmpresaService,
+  ) {}
+
+  @Get(':id/hoja-empresa/pdf')
+  @ApiOperation({
+    summary: 'Hoja con los datos del arriendo para la empresa de servicios',
+    description:
+      'Solo vivienda. Se hace al pedirla y no se guarda; lo que falte queda en blanco. No reemplaza el formato de la empresa ni la garantía.',
+  })
+  @ApiProduces('application/pdf')
+  @ApiOkResponse({ schema: { type: 'string', format: 'binary' } })
+  @ApiUnauthorizedResponse({ description: SIN_SESION })
+  @ApiNotFoundResponse({ description: 'Contrato inexistente o ajeno.' })
+  @ApiConflictResponse({ description: 'SOLO_VIVIENDA' })
+  hojaEmpresa(
+    @Param('id', ParseIdPipe) id: string,
+    @ArrendadorActual() arrendadorId: string,
+  ): Promise<StreamableFile> {
+    return this.hojas.hacer(id, arrendadorId);
+  }
+
+  // Antes de la ruta con :documentoId, para que no se lea como un id.
+  @Get(':id/paz-y-salvo/vista-previa')
+  @ApiOperation({
+    summary: 'Qué diría el paz y salvo completo',
+    description:
+      'Los tres grupos y si procede. No guarda nada; lo que dice el arrendador va en null hasta emitirlo.',
+  })
+  @ApiOkResponse({ type: VistaPreviaPazYSalvoDto })
+  @ApiUnauthorizedResponse({ description: SIN_SESION })
+  @ApiNotFoundResponse({ description: 'Contrato inexistente o ajeno.' })
+  vistaPrevia(
+    @Param('id', ParseIdPipe) id: string,
+    @ArrendadorActual() arrendadorId: string,
+  ): Promise<VistaPreviaPazYSalvoDto> {
+    return this.pazYSalvo.vistaPrevia(id, arrendadorId);
+  }
 
   @Post(':id/paz-y-salvo')
   @ApiOperation({
     summary: 'Emitir el paz y salvo de cánones de un contrato (arrendador)',
     description:
       'Emite el PDF de paz y salvo con corte en el día de hoy en Bogotá (la fecha la calcula el servidor): número consecutivo propio (PS-000045), huella SHA-256 y QR a la página pública de verificación. Procede con el contrato ACTIVO, VENCIDO o TERMINADO_ANTICIPADAMENTE y sin períodos VENCIDO o PARCIAL (ni PENDIENTE con fecha límite pasada) ni EN_REVISION. Si ya hay uno vigente del mismo contrato con la misma fecha de corte, devuelve ese con 200 y no consume número; si lo crea, responde 201.',
+  })
+  @ApiBody({ type: EmitirPazYSalvoDto, required: false })
+  @ApiBadRequestResponse({
+    description: 'En COMPLETO: falta `estado_del_lugar` o `llaves_devueltas`.',
   })
   @ApiCreatedResponse({
     type: PazYSalvoRespuestaDto,
@@ -53,14 +112,19 @@ export class PazYSalvoController {
   })
   @ApiConflictResponse({
     description:
-      'PAZ_Y_SALVO_NO_PROCEDE. `detalles.motivo` es DEUDA_VENCIDA (con `cantidad` y `total_pendiente_centavos`), PAGO_EN_REVISION, DESACUERDO_ABIERTO, SALDO_ANTERIOR_PENDIENTE o ESTADO_CONTRATO.',
+      'PAZ_Y_SALVO_NO_PROCEDE. `detalles.motivo` es DEUDA_VENCIDA (con `cantidad` y `total_pendiente_centavos`), PAGO_EN_REVISION, DESACUERDO_ABIERTO, SALDO_ANTERIOR_PENDIENTE, ESTADO_CONTRATO o, en COMPLETO, PARTES_SIN_DAR. PAZ_Y_SALVO_CAMBIO: algo cambió mientras se emitía el completo.',
   })
   async emitir(
     @Param('id', ParseIdPipe) id: string,
+    @Body() pedido: EmitirPazYSalvoDto,
     @ArrendadorActual() arrendadorId: string,
     @Res({ passthrough: true }) respuesta: Response,
   ): Promise<PazYSalvoRespuestaDto> {
-    const { documento, creado } = await this.pazYSalvo.emitir(id, arrendadorId);
+    const { documento, creado } = await this.pazYSalvo.emitir(
+      id,
+      arrendadorId,
+      pedido,
+    );
     respuesta.status(creado ? 201 : 200);
     return documento;
   }

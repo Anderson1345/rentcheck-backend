@@ -1,4 +1,5 @@
 import type { ConceptoPago } from '@prisma/client';
+import type { GruposPazYSalvoDto } from './completo/completo.dto';
 import { fechaLarga, loQueCubre, montoEnPesos } from './formato-recibo';
 
 /** Lo único que la página pública puede mostrar de un recibo: nada personal. */
@@ -133,6 +134,27 @@ export interface ResultadoVerificacionPazYSalvo {
   fecha_corte: Date;
   /** SHA-256 del PDF emitido, en hexadecimal. */
   hash_sha256: string;
+  /** Solo en el completo. */
+  grupos?: GruposPazYSalvoDto | null;
+}
+
+/** Los tres grupos, siempre separados. De lo que escribió quien arrienda solo se dice que está en el documento. */
+function htmlDeGrupos({
+  con_respaldo,
+  dice_arrendador,
+  sin_comprobar,
+}: GruposPazYSalvoDto): string {
+  const lista = (renglones: { texto: string }[]) =>
+    renglones.length === 0
+      ? '<p>Nada.</p>'
+      : `<ul>${renglones.map((r) => `<li>${escaparHtml(r.texto)}</li>`).join('')}</ul>`;
+  return `<h2>Con respaldo en RentCheck</h2>
+${lista(con_respaldo)}
+<h2>Lo dice quien arrienda</h2>
+<p>Cómo recibió el lugar está escrito en el documento. RentCheck no lo comprobó. Llaves devueltas: ${dice_arrendador?.llaves_devueltas ? 'sí' : 'no'}.</p>
+<h2>Sin comprobar</h2>
+<p>El documento no dice si esto está pago o no.</p>
+${lista(sin_comprobar)}`;
 }
 
 /**
@@ -159,7 +181,9 @@ export function paginaVerificacionPazYSalvo(
     : 'Paz y salvo auténtico';
   const aviso = resultado.anulado
     ? 'Este paz y salvo fue emitido por RentCheck pero ya no es válido.'
-    : 'Este paz y salvo de cánones de arrendamiento fue emitido por RentCheck.';
+    : resultado.grupos
+      ? 'Este paz y salvo del arriendo fue emitido por RentCheck.'
+      : 'Este paz y salvo de cánones de arrendamiento fue emitido por RentCheck.';
   return documento(
     titulo,
     `<h1>${escaparHtml(titulo)}</h1>
@@ -170,6 +194,11 @@ ${estado}
 <dt>Fecha de corte</dt><dd>${escaparHtml(fechaLarga(resultado.fecha_corte))}</dd>
 <dt>Huella SHA-256 del PDF</dt><dd>${escaparHtml(resultado.hash_sha256)}</dd>
 </dl>
-<p class="nota">Para comprobar tu archivo, calcula su huella SHA-256 y compárala con la de arriba: deben ser idénticas.</p>`,
+${
+  resultado.grupos
+    ? `${htmlDeGrupos(resultado.grupos)}
+`
+    : ''
+}<p class="nota">Para comprobar tu archivo, calcula su huella SHA-256 y compárala con la de arriba: deben ser idénticas.</p>`,
   );
 }

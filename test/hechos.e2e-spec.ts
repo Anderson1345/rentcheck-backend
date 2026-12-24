@@ -950,6 +950,7 @@ describe('Registro de hechos (e2e, BK1 F1)', () => {
       'con_comprobante',
       'metodo',
       'huella',
+      'alcance',
       'peso',
       ...CAMPOS_FICHA,
     ]);

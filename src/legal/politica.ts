@@ -137,7 +137,7 @@ export const DATOS_POR_TABLA: Record<Prisma.ModelName, DatoGuardado | null> = {
     cuanto: VALOR_LEGAL,
   },
   DocumentoEmitido: {
-    que: 'Los recibos y paz y salvos en PDF, con su número y su código para comprobarlos.',
+    que: 'Los recibos y paz y salvos en PDF, con su número y su código para comprobarlos. En el completo, también lo que escribió quien arrienda sobre cómo recibió el lugar.',
     para: 'Probar lo que se pagó.',
     cuanto: VALOR_LEGAL,
   },

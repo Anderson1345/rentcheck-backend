@@ -614,6 +614,11 @@ enum TipoDocumentoEmitido {
   PAZ_Y_SALVO
 }
 
+enum AlcancePazYSalvo {
+  CANONES
+  COMPLETO
+}
+
 /// Recibo (o paz y salvo) emitido por RentCheck, con número consecutivo por (arrendador, tipo), huella SHA-256 del PDF
 /// y un código aleatorio para verificarlo en la página pública. Inmutable: nunca se borra; una anulación solo pone
 /// `anulado_en` (B-45). Un recibo por pago aprobado (`pago_id` único); el paz y salvo lleva `fecha_corte`.
@@ -633,6 +638,10 @@ model DocumentoEmitido {
   pago_id             String?              @unique @db.Uuid
   pago                Pago?                @relation(fields: [pago_id], references: [id], onDelete: Restrict)
   fecha_corte         DateTime?            @db.Date
+  /// Solo en PAZ_Y_SALVO; nulo es el de cánones de siempre (BK1 F13).
+  alcance             AlcancePazYSalvo?
+  /// Los tres grupos del COMPLETO, tal como salieron en el PDF.
+  contenido           Json?
   anulado_en          DateTime?
   hechos              Hecho[]
 

@@ -172,7 +172,8 @@ export interface DatosDeHecho {
   RECIBO_EMITIDO: { antes: null; despues: { numero: number } };
   PAZ_Y_SALVO_EMITIDO: {
     antes: null;
-    despues: { numero: number; fecha_corte: Dia | null };
+    /** `alcance` solo si es el completo (BK1 F13). */
+    despues: { numero: number; fecha_corte: Dia | null; alcance?: 'COMPLETO' };
   };
   CODIGO_ACCESO_REGENERADO: { antes: null; despues: null };
   PAGO_ANOTADO: { antes: null; despues: PagoEnHecho };

@@ -280,6 +280,21 @@ export class MiPagoDto {
   recibo!: string | null;
 }
 
+export class MiPazYSalvoDto {
+  @ApiProperty({ example: 'PS-000045' })
+  numero!: string;
+
+  @ApiProperty({ type: String, nullable: true, example: '2026-12-05' })
+  hasta!: string | null;
+
+  /** Lo que escribió quien arrienda. Solo en el completo. */
+  @ApiProperty({ type: String, nullable: true })
+  estado_del_lugar!: string | null;
+
+  @ApiProperty({ type: Boolean, nullable: true })
+  llaves_devueltas!: boolean | null;
+}
+
 export class MiVersionDto {
   @ApiProperty({ enum: RolSolicitante, enumName: 'RolSolicitante' })
   autor!: RolSolicitante;
@@ -385,6 +400,9 @@ export class MiContratoDto {
 
   @ApiProperty({ type: () => [MiPagoDto] })
   pagos!: MiPagoDto[];
+
+  @ApiProperty({ type: () => [MiPazYSalvoDto] })
+  paz_y_salvos!: MiPazYSalvoDto[];
 
   @ApiProperty({ type: () => [MiVersionDto] })
   versiones_de_desacuerdos!: MiVersionDto[];

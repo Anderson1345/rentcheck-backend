@@ -7,6 +7,7 @@ import {
 } from '@prisma/client';
 import { datosDeFicha, SELECT_DATOS_FICHA } from '../inmueble/ficha/ficha.util';
 import type { Titular } from '../legal/aceptacion-politica';
+import type { GruposPazYSalvoDto } from '../recibo/completo/completo.dto';
 import { PrismaService } from '../prisma/prisma.service';
 import { textoDelMes } from '../servicio/al-dia.util';
 import { SELECT_SERVICIO } from '../servicio/servicio-unidad.service';
@@ -115,6 +116,11 @@ const SELECT_CONTRATO = {
       documento_emitido: { select: { numero: true } },
     },
     orderBy: [{ periodo: 'asc' }, { creado_en: 'asc' }],
+  },
+  documentos_emitidos: {
+    where: { tipo: TipoDocumentoEmitido.PAZ_Y_SALVO },
+    select: { numero: true, fecha_corte: true, contenido: true },
+    orderBy: { numero: 'asc' },
   },
   desacuerdos: {
     select: {
@@ -402,6 +408,16 @@ export class MisDatosService {
             )
           : null,
       })),
+      paz_y_salvos: c.documentos_emitidos.map((d) => {
+        const dice = (d.contenido as unknown as GruposPazYSalvoDto | null)
+          ?.dice_arrendador;
+        return {
+          numero: etiquetaDocumento(TipoDocumentoEmitido.PAZ_Y_SALVO, d.numero),
+          hasta: d.fecha_corte && dia(d.fecha_corte),
+          estado_del_lugar: dice?.estado_del_lugar ?? null,
+          llaves_devueltas: dice?.llaves_devueltas ?? null,
+        };
+      }),
       versiones_de_desacuerdos: c.desacuerdos.flatMap(({ versiones }) =>
         versiones.map(({ foto_ruta, creado_en, ...version }) => ({
           ...version,

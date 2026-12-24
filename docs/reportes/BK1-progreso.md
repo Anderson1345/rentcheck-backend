@@ -21,6 +21,7 @@ Rama `feat/bk1-etapas-1-3`, desde `main` = cdd2135. Se actualiza al cerrar cada 
 | F10 SV-B2 el recibo que se reparte | cerrada | bk1-f10 |
 | F11 HA-B historia y cierre del mes | cerrada | bk1-f11 |
 | F12 CL-B contratos por decidir | cerrada | bk1-f12 |
+| F13 SV-B3 paz y salvo completo y hoja | cerrada | bk1-f13 |
 
 ## F1 · HE-B — Registro de hechos
 **Plan**
@@ -365,3 +366,28 @@ La corrida completa encontró 3 fallas: `ficha_al_crear` salía en tres respuest
 - La alerta va solo al arrendador.
 
 **Pruebas existentes modificadas:** `test/tareas-diarias.e2e-spec.ts` (una tarea más: 10 a 11; en la prueba con dos fallas, las que terminan bien pasan de 8 a 9), `test/alertas-feed.e2e-spec.ts` (166 rutas, 187 operaciones, 284 esquemas).
+
+## F13 · SV-B3 — Paz y salvo completo y hoja para la empresa
+**Plan**
+1. `DocumentoEmitido` gana `alcance` y `contenido`; lo de antes queda en null y es de cánones.
+2. `gruposDelPazYSalvo`: única regla de qué tiene respaldo. Pruebas en rojo: 9 e2e.
+3. Vista previa, emisión, PDF y página con los mismos tres grupos.
+4. Hoja para la empresa de servicios, por flujo y sin guardarla.
+
+**Cómo quedó**
+- `GET /contratos/:id/paz-y-salvo/vista-previa`; `POST /contratos/:id/paz-y-salvo` con `{ alcance: 'COMPLETO', estado_del_lugar, llaves_devueltas }`. Sin cuerpo, como lo manda la app, sale el de cánones.
+- Un mes de un servicio tiene respaldo solo si TODO lo de ese mes lo tiene. En un recibo compartido hace falta que la parte esté recibida y que haya comprobante del pago a la empresa.
+- No procede con lo de siempre y, además, con partes sin dar o sin confirmar (`PARTES_SIN_DAR`) o con un reclamo abierto (`DESACUERDO_ABIERTO`).
+- La página pública muestra los tres grupos, pero de lo que escribió quien arrienda solo dice que está en el documento.
+- `GET /contratos/:id/hoja-empresa/pdf`: solo vivienda (409 `SOLO_VIVIENDA`); lo que falta sale como una línea para llenar a mano.
+- Rotura a propósito: respaldo sin mirar el comprobante. La detectaron 1 unitaria y 2 e2e. Revertida.
+
+**Diferencias y decisiones**
+- Un recibo propio sin pagar no impide emitirlo: va en «Sin comprobar». El encargo solo nombra las partes de servicios.
+- Emitir el completo dos veces el mismo día con lo mismo devuelve el mismo documento. Si cambia un renglón o lo que escribió quien arrienda, sale otro y el anterior se conserva.
+- Si algo cambia mientras se hace el PDF: 409 `PAZ_Y_SALVO_CAMBIO`.
+- Los meses de servicios son los del arriendo, como en el tablero, no los períodos del canon: la prueba encontró que con esos salía un mes que no había llegado.
+- «Mis datos» incluye los paz y salvos con lo que escribió quien arrienda.
+- **Duda:** anular una factura después de emitir un paz y salvo completo se permite y no cambia el documento. ¿Debe avisarse o impedirse?
+
+**Pruebas existentes modificadas:** `test/hechos.e2e-spec.ts` (clave `alcance`), `test/alertas-feed.e2e-spec.ts` (168 rutas, 189 operaciones, 293 esquemas).

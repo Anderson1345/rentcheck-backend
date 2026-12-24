@@ -19,6 +19,12 @@ export type ProcedenciaPazYSalvo =
       procede: false;
       motivo: 'SALDO_ANTERIOR_PENDIENTE';
       total_pendiente_centavos: number;
+    }
+  | {
+      procede: false;
+      motivo: 'PARTES_SIN_DAR';
+      cantidad: number;
+      total_pendiente_centavos: number;
     };
 
 const ESTADOS_QUE_ADMITEN = new Set<EstadoContrato>([
@@ -36,6 +42,7 @@ const ESTADOS_QUE_ADMITEN = new Set<EstadoContrato>([
  *    También un efectivo por confirmar, que no pone el período en revisión (`pagoPorConfirmar`).
  * 4. Ningún desacuerdo abierto sobre un pago o sobre el saldo de antes → DESACUERDO_ABIERTO.
  * 5. Nada pendiente del saldo de antes → SALDO_ANTERIOR_PENDIENTE.
+ * 6. Solo en el completo (BK1 F13): ninguna parte de un recibo sin dar o sin confirmar → PARTES_SIN_DAR.
  * Los PENDIENTE con fecha límite de hoy o futura y los PAGADO no bloquean. Manda el orden de arriba.
  */
 export function evaluarProcedencia(datos: {
@@ -45,6 +52,7 @@ export function evaluarProcedencia(datos: {
   pagoPorConfirmar?: boolean;
   desacuerdoAbierto?: boolean;
   saldoAnterior?: SaldoAnterior | null;
+  partesSinDar?: { cantidad: number; total_centavos: number };
 }): ProcedenciaPazYSalvo {
   if (!ESTADOS_QUE_ADMITEN.has(datos.estadoContrato)) {
     return { procede: false, motivo: 'ESTADO_CONTRATO' };
@@ -87,6 +95,14 @@ export function evaluarProcedencia(datos: {
       procede: false,
       motivo: 'SALDO_ANTERIOR_PENDIENTE',
       total_pendiente_centavos: datos.saldoAnterior.pendiente,
+    };
+  }
+  if (datos.partesSinDar && datos.partesSinDar.cantidad > 0) {
+    return {
+      procede: false,
+      motivo: 'PARTES_SIN_DAR',
+      cantidad: datos.partesSinDar.cantidad,
+      total_pendiente_centavos: datos.partesSinDar.total_centavos,
     };
   }
   return { procede: true };
