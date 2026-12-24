@@ -16,7 +16,7 @@ import { recalcularEstadoPagoContrato } from '../common/recalcular-estado-pago';
 import { fechaFinParaEstadoCuenta } from '../common/terminacion.util';
 import {
   aplicarProrroga,
-  mesesDelTerminoInicial,
+  mesesParaProrrogar,
 } from '../contrato/aplicar-prorroga';
 import { DocumentoContratoService } from '../contrato/documento-contrato.service';
 import { registrarHecho, SISTEMA } from '../hecho/registrar-hecho';
@@ -35,6 +35,7 @@ const SELECT_PAGOS_PARA_ESTADO_CUENTA = {
   estado: true,
   monto_centavos: true,
   medio: true,
+  concepto: true,
 } as const;
 
 export interface ResultadoTarea {
@@ -454,6 +455,7 @@ export class AlertaSchedulerService {
           arrendador_id: true,
           fecha_inicio: true,
           fecha_fin: true,
+          termino_meses: true,
           unidad: { select: { nombre: true } },
           prorrogas: {
             select: { fecha_fin_anterior: true },
@@ -473,11 +475,7 @@ export class AlertaSchedulerService {
         return 0;
       }
 
-      const meses = mesesDelTerminoInicial(
-        contrato.fecha_inicio,
-        contrato.fecha_fin,
-        contrato.prorrogas[0]?.fecha_fin_anterior ?? null,
-      );
+      const meses = mesesParaProrrogar(contrato);
       let fechaFin = contrato.fecha_fin;
       let aplicadas = 0;
       while (
@@ -742,6 +740,7 @@ export class AlertaSchedulerService {
           fecha_fin: fechaFinParaEstadoCuenta(contrato),
           dia_pago: contrato.dia_pago,
           canon_centavos: contrato.canon_centavos,
+          cuentas_desde: contrato.cuentas_desde,
         },
         contrato.incrementos_ipc,
         contrato.pagos,
@@ -890,7 +889,7 @@ export class AlertaSchedulerService {
         ? contrato.incrementos_ipc.reduce((a, b) =>
             b.fecha_aplicacion.getTime() > a.fecha_aplicacion.getTime() ? b : a,
           ).fecha_aplicacion
-        : contrato.fecha_inicio;
+        : (contrato.ultimo_aumento_previo ?? contrato.fecha_inicio);
 
       const proximoAjuste = sumarMesesUTC(referencia, 12);
 

@@ -1,3 +1,4 @@
+import type { ConceptoPago } from '@prisma/client';
 import type { MedioPago } from '@prisma/client';
 import { formatearCentavosAPesos } from '../contrato/plantillas-contrato';
 import { hoyEnBogota } from '../common/hoy-bogota.util';
@@ -46,4 +47,14 @@ const MEDIO_EN_TEXTO: Record<MedioPago, string> = {
 
 export function medioEnTexto(medio: MedioPago): string {
   return MEDIO_EN_TEXTO[medio];
+}
+
+/** Qué paga un recibo, en el PDF y en la página pública: el mes, o el saldo de antes de llevar las cuentas. */
+export function loQueCubre(pago: {
+  periodo: Date;
+  concepto: ConceptoPago;
+}): string {
+  return pago.concepto === 'SALDO_ANTERIOR'
+    ? 'Saldo de antes'
+    : mesYAnio(pago.periodo);
 }

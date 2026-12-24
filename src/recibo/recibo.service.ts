@@ -40,6 +40,7 @@ const SELECT_PAGO_PARA_RECIBO = {
   monto_centavos: true,
   fecha_reportada: true,
   periodo: true,
+  concepto: true,
   medio: true,
   registrado_por: true,
   entregado_por: true,
@@ -166,6 +167,7 @@ export class ReciboService {
             inmueble_direccion: pago.contrato.unidad.inmueble.direccion,
             unidad_nombre: pago.contrato.unidad.nombre,
             periodo: pago.periodo,
+            concepto: pago.concepto,
             monto_centavos: pago.monto_centavos,
             fecha_reportada: pago.fecha_reportada,
             medio: pago.medio,
@@ -272,6 +274,7 @@ export class ReciboService {
       select: {
         id: true,
         periodo: true,
+        concepto: true,
         monto_centavos: true,
         documento_emitido: {
           select: {
@@ -289,6 +292,7 @@ export class ReciboService {
       pagos.map(async (pago) => ({
         pago_id: pago.id,
         periodo: pago.periodo,
+        concepto: pago.concepto,
         monto_centavos: pago.monto_centavos,
         recibo: pago.documento_emitido
           ? await this.aRespuesta(pago.documento_emitido)
@@ -342,6 +346,7 @@ export class ReciboService {
           select: {
             fecha_reportada: true,
             periodo: true,
+            concepto: true,
             monto_centavos: true,
           },
         },
@@ -356,6 +361,7 @@ export class ReciboService {
       fecha_pago: documento.pago.fecha_reportada,
       monto_centavos: documento.pago.monto_centavos,
       periodo: documento.pago.periodo,
+      concepto: documento.pago.concepto,
       hash_sha256: documento.hash_sha256,
     };
   }

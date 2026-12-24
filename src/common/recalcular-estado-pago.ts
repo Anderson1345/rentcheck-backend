@@ -17,6 +17,8 @@ export const SELECT_PARA_ESTADO_CUENTA = {
   dia_pago: true,
   canon_centavos: true,
   estado_pago: true,
+  cuentas_desde: true,
+  saldo_anterior_centavos: true,
   incrementos_ipc: {
     select: {
       fecha_aplicacion: true,
@@ -25,7 +27,13 @@ export const SELECT_PARA_ESTADO_CUENTA = {
     },
   },
   pagos: {
-    select: { periodo: true, estado: true, monto_centavos: true, medio: true },
+    select: {
+      periodo: true,
+      estado: true,
+      monto_centavos: true,
+      medio: true,
+      concepto: true,
+    },
   },
 } as const satisfies Prisma.ContratoSelect;
 
@@ -47,6 +55,7 @@ export function periodosDelContrato(
       fecha_fin: fechaFinParaEstadoCuenta(contrato),
       dia_pago: contrato.dia_pago,
       canon_centavos: contrato.canon_centavos,
+      cuentas_desde: contrato.cuentas_desde,
     },
     contrato.incrementos_ipc,
     contrato.pagos,

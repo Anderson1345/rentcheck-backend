@@ -53,7 +53,7 @@ export class PazYSalvoController {
   })
   @ApiConflictResponse({
     description:
-      'PAZ_Y_SALVO_NO_PROCEDE. `detalles.motivo` es DEUDA_VENCIDA (con `cantidad` y `total_pendiente_centavos`), PAGO_EN_REVISION, DESACUERDO_ABIERTO o ESTADO_CONTRATO.',
+      'PAZ_Y_SALVO_NO_PROCEDE. `detalles.motivo` es DEUDA_VENCIDA (con `cantidad` y `total_pendiente_centavos`), PAGO_EN_REVISION, DESACUERDO_ABIERTO, SALDO_ANTERIOR_PENDIENTE o ESTADO_CONTRATO.',
   })
   async emitir(
     @Param('id', ParseIdPipe) id: string,

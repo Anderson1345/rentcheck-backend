@@ -3,8 +3,17 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { EstadoPago, Prisma, RolSolicitante, TipoAlerta } from '@prisma/client';
-import { alertarAlInquilinoDelContrato } from '../alerta/crear-alerta';
+import {
+  ConceptoPago,
+  EstadoPago,
+  Prisma,
+  RolSolicitante,
+  TipoAlerta,
+} from '@prisma/client';
+import {
+  alertarAlInquilinoDelContrato,
+  vinculosDelPago,
+} from '../alerta/crear-alerta';
 import { textoPagoAnotado } from '../alerta/textos-alerta';
 import { calcularHuellaPago } from '../common/huella-idempotencia.util';
 import {
@@ -58,6 +67,7 @@ export class PagoAnotadoService {
             medio: dto.medio,
             entregado_por: dto.entregado_por,
             recibido_por: dto.recibido_por,
+            concepto: dto.concepto,
           }),
         }
       : undefined;
@@ -130,12 +140,18 @@ export class PagoAnotadoService {
     const periodo = periodoParaPago(
       contrato,
       periodosDelContrato(contrato),
-      { fecha: dto.fecha, periodo: dto.periodo },
+      {
+        fecha: dto.fecha,
+        periodo: dto.periodo,
+        concepto: dto.concepto,
+        monto_centavos: dto.monto_centavos,
+      },
       RolSolicitante.ARRENDADOR,
       elegido,
     );
 
-    const delMes = { contrato_id: contratoId, periodo };
+    const concepto = dto.concepto ?? ConceptoPago.CANON;
+    const delMes = { contrato_id: contratoId, periodo, concepto };
     const porRevisar = await cliente.pago.findFirst({
       where: { ...delMes, estado: EstadoPago.PENDIENTE },
       select: { id: true },
@@ -144,7 +160,9 @@ export class PagoAnotadoService {
       throw new ConflictException({
         codigo: 'PAGO_POR_REVISAR',
         mensaje:
-          'Ya hay un pago reportado de ese mes sin revisar. Resuélvelo primero.',
+          concepto === ConceptoPago.CANON
+            ? 'Ya hay un pago reportado de ese mes sin revisar. Resuélvelo primero.'
+            : 'Ya hay un abono al saldo de antes sin revisar. Resuélvelo primero.',
         detalles: { pago_id: porRevisar.id },
       });
     }
@@ -152,6 +170,7 @@ export class PagoAnotadoService {
       const repetido = await cliente.pago.findFirst({
         where: {
           contrato_id: contratoId,
+          concepto,
           estado: EstadoPago.APROBADO,
           monto_centavos: dto.monto_centavos,
           // Sin decir el mes, un segundo toque caería en el mes siguiente: el mismo valor y el mismo día también avisa.
@@ -198,6 +217,7 @@ export class PagoAnotadoService {
             monto_centavos: dto.monto_centavos,
             fecha_reportada: dto.fecha,
             periodo,
+            concepto: dto.concepto,
             estado: EstadoPago.APROBADO,
             resuelto_en: new Date(),
             medio: dto.medio,
@@ -220,9 +240,8 @@ export class PagoAnotadoService {
         await recalcularEstadoPagoContrato(tx, contratoId);
         await alertarAlInquilinoDelContrato(tx, contratoId, {
           tipo: TipoAlerta.PAGO_ANOTADO,
-          mensaje: textoPagoAnotado(periodo),
-          pago_id: pago.id,
-          periodo,
+          mensaje: textoPagoAnotado(pago),
+          ...vinculosDelPago(pago),
         });
         return pago.id;
       },

@@ -23,6 +23,7 @@ import {
   InquilinoGuard,
   JwtAuthGuard,
 } from '../auth/auth.module';
+import { EstadoCuentaDto } from '../common/dto-estado-cuenta';
 import { ParseIdPipe } from '../common/pipes/parse-id.pipe';
 import { AvisoNoRenovacionDto } from '../contrato/dto/aviso-no-renovacion.dto';
 import { ContratoInquilinoRespuestaDto } from './dto/contrato-inquilino-respuesta.dto';
@@ -125,6 +126,7 @@ export class InquilinoPanelController {
       'Cada período trae su `referencia` de pago ("REF-XXXXX-XXXXX"): la misma para el mismo contrato y período.',
   })
   @ApiOkResponse({
+    type: EstadoCuentaDto,
     description: 'Estado de pago derivado y períodos calculados.',
   })
   @ApiNotFoundResponse({
@@ -319,6 +321,7 @@ export class InquilinoPanelController {
     deprecated: true,
   })
   @ApiOkResponse({
+    type: EstadoCuentaDto,
     description: 'Estado de pago derivado y períodos calculados.',
   })
   @ApiNotFoundResponse({

@@ -1,9 +1,9 @@
-import type { MedioPago, RolSolicitante } from '@prisma/client';
+import type { ConceptoPago, MedioPago, RolSolicitante } from '@prisma/client';
 import {
   fechaLarga,
   fechaLargaBogota,
   medioEnTexto,
-  mesYAnio,
+  loQueCubre,
   montoEnPesos,
 } from './formato-recibo';
 import {
@@ -30,6 +30,7 @@ export interface DatosPdfRecibo {
   unidad_nombre: string;
   /** Primer día del mes que cubre el pago. */
   periodo: Date;
+  concepto: ConceptoPago;
   monto_centavos: number;
   /** Día en que se pagó, según quien lo anotó. */
   fecha_reportada: Date;
@@ -103,7 +104,7 @@ function dibujar(doc: PDFKit.PDFDocument, datos: DatosPdfRecibo): void {
     'Inmueble',
     `${datos.unidad_nombre}, ${datos.inmueble_direccion}`,
   );
-  y = fila(doc, y, 'Período que cubre', mesYAnio(datos.periodo));
+  y = fila(doc, y, 'Período que cubre', loQueCubre(datos));
   y = fila(
     doc,
     y,

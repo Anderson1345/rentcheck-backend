@@ -6,6 +6,7 @@ const AUTENTICO = {
   fecha_pago: new Date('2026-10-01T00:00:00Z'),
   monto_centavos: 150_000_000,
   periodo: new Date('2026-10-01T00:00:00Z'),
+  concepto: 'CANON' as const,
   hash_sha256: 'a'.repeat(64),
 };
 

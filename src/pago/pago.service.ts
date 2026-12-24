@@ -7,6 +7,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { firmarTolerante } from '../common/firma-tolerante';
 import {
+  ConceptoPago,
   Desacuerdo,
   EstadoPago,
   MotivoRechazoPago,
@@ -16,7 +17,10 @@ import {
   VersionDesacuerdo,
 } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
-import { alertarAlInquilinoDelContrato } from '../alerta/crear-alerta';
+import {
+  alertarAlInquilinoDelContrato,
+  vinculosDelPago,
+} from '../alerta/crear-alerta';
 import { textoPagoAprobado, textoPagoRechazado } from '../alerta/textos-alerta';
 import { basename, extname } from 'path';
 import { AlmacenamientoService } from '../almacenamiento/almacenamiento.service';
@@ -57,7 +61,12 @@ import {
   registrarHecho,
 } from '../hecho/registrar-hecho';
 import { PeriodoCuentaPago, periodoCuentaDelPago } from './periodo-cuenta.util';
-import { abrirDesacuerdo, INCLUDE_DESACUERDO } from './desacuerdo/desacuerdo';
+import { exigirAbonoPosible } from './abono-saldo';
+import {
+  abrirDesacuerdo,
+  exponerDesacuerdo,
+  INCLUDE_DESACUERDO,
+} from './desacuerdo/desacuerdo';
 import { DesacuerdoDto } from './desacuerdo/dto';
 import { SituacionPago, situacionDelPago } from './desacuerdo/situacion-pago';
 import { periodoParaPago } from './resolver-periodo-pago';
@@ -145,6 +154,7 @@ export class PagoService {
           medio: dto.medio,
           entregado_por: dto.entregado_por,
           recibido_por: dto.recibido_por,
+          concepto: dto.concepto,
         }),
       };
       const recursoId =
@@ -244,7 +254,12 @@ export class PagoService {
     const periodo = periodoParaPago(
       contrato,
       periodosDelContrato(contrato),
-      { fecha: dto.fecha_reportada, periodo: dto.periodo },
+      {
+        fecha: dto.fecha_reportada,
+        periodo: dto.periodo,
+        concepto: dto.concepto,
+        monto_centavos: dto.monto_centavos,
+      },
       RolSolicitante.INQUILINO,
       periodoElegido,
     );
@@ -269,12 +284,14 @@ export class PagoService {
           datos.periodoElegido,
         );
 
+        const concepto = datos.dto.concepto ?? ConceptoPago.CANON;
         const datosNuevoPago: Prisma.PagoUncheckedCreateInput = {
           arrendador_id: contrato.unidad.inmueble.arrendador_id,
           contrato_id: contrato.id,
           monto_centavos: datos.dto.monto_centavos,
           fecha_reportada: datos.dto.fecha_reportada,
           periodo,
+          concepto,
           comprobante_ruta: datos.rutaDestino,
           estado: EstadoPago.PENDIENTE,
           medio: datos.dto.medio,
@@ -286,6 +303,7 @@ export class PagoService {
           where: {
             contrato_id: contrato.id,
             periodo,
+            concepto,
             estado: EstadoPago.PENDIENTE,
           },
           select: { id: true },
@@ -470,7 +488,14 @@ export class PagoService {
       async (tx) => {
         const pagoExistente = await tx.pago.findFirst({
           where: { id, arrendador_id: arrendadorId },
-          select: { contrato_id: true, periodo: true, medio: true },
+          select: {
+            id: true,
+            contrato_id: true,
+            periodo: true,
+            medio: true,
+            concepto: true,
+            monto_centavos: true,
+          },
         });
 
         if (!pagoExistente) {
@@ -482,6 +507,9 @@ export class PagoService {
         exigirMotivoCorresponde(rechazo?.motivo ?? null, pagoExistente.medio);
 
         await bloquearContrato(tx, pagoExistente.contrato_id);
+        if (!rechazo) {
+          await exigirAbonoPosible(tx, pagoExistente);
+        }
         const resultado = await tx.pago.updateMany({
           where: {
             id,
@@ -521,14 +549,9 @@ export class PagoService {
         await alertarAlInquilinoDelContrato(tx, pagoExistente.contrato_id, {
           tipo: rechazo ? TipoAlerta.PAGO_RECHAZADO : TipoAlerta.PAGO_APROBADO,
           mensaje: rechazo
-            ? textoPagoRechazado(
-                pagoExistente.periodo,
-                rechazo.motivo,
-                rechazo.mensaje,
-              )
-            : textoPagoAprobado(pagoExistente.periodo),
-          pago_id: id,
-          periodo: pagoExistente.periodo,
+            ? textoPagoRechazado(pagoExistente, rechazo.motivo, rechazo.mensaje)
+            : textoPagoAprobado(pagoExistente),
+          ...vinculosDelPago(pagoExistente),
         });
 
         const resuelto = await tx.pago.findUniqueOrThrow({ where: { id } });
@@ -572,38 +595,6 @@ export class PagoService {
     );
   }
 
-  private async exponerDesacuerdo([
-    desacuerdo,
-  ]: PagoPorResponder['desacuerdos']): Promise<DesacuerdoDto | null> {
-    if (!desacuerdo) {
-      return null;
-    }
-    return {
-      id: desacuerdo.id,
-      tipo: desacuerdo.tipo,
-      abierto_por: desacuerdo.abierto_por,
-      abierto_en: desacuerdo.abierto_en,
-      resuelto_en: desacuerdo.resuelto_en,
-      resuelto_por: desacuerdo.resuelto_por,
-      resolucion: desacuerdo.resolucion,
-      versiones: await Promise.all(
-        desacuerdo.versiones.map(async (version) => ({
-          id: version.id,
-          autor: version.autor,
-          medio: version.medio,
-          texto: version.texto,
-          foto_url: await firmarTolerante(
-            this.almacenamiento,
-            version.foto_ruta,
-            this.logger,
-            `la foto de la versión ${version.id}`,
-          ),
-          creado_en: version.creado_en,
-        })),
-      ),
-    };
-  }
-
   private async exponerUrlFirmada<T extends PagoPorResponder>(
     pago: T,
   ): Promise<
@@ -629,7 +620,11 @@ export class PagoService {
           ),
         }
       : sinRuta;
-    const desacuerdo = await this.exponerDesacuerdo(desacuerdos);
+    const desacuerdo = await exponerDesacuerdo(
+      desacuerdos[0],
+      this.almacenamiento,
+      this.logger,
+    );
     return {
       ...resto,
       situacion: situacionDelPago(

@@ -352,6 +352,21 @@ export function mapearPanel(valor: unknown): Record<string, unknown> {
     },
   };
 }
+/** Lo que falta del saldo de antes (BK1 F3): no es mora ni un mes. Sin saldo pendiente no se agrega nada. */
+function saldoDeAntes(pendiente: unknown): Record<string, unknown> {
+  const centavos = numero(pendiente);
+  return centavos ? dinero('saldo_de_antes_por_pagar', centavos) : {};
+}
+
+/** Un abono al saldo de antes no es de ningún mes. */
+function periodoDePago(
+  r: Record<string, unknown>,
+): { periodo: string | null } | { periodo: null; concepto: string } {
+  return r.concepto === 'SALDO_ANTERIOR'
+    ? { periodo: null, concepto: 'SALDO_DE_ANTES' }
+    : { periodo: fechaDeDia(r.periodo) };
+}
+
 export function mapearPagos(valor: unknown): Record<string, unknown>[] {
   return comoLista(valor).map((item) => {
     const r = comoRegistro(item);
@@ -364,7 +379,7 @@ export function mapearPagos(valor: unknown): Record<string, unknown>[] {
       contratoId: texto(r.contrato_id) ?? texto(contrato.id),
       ...dinero('monto', r.monto_centavos),
       fecha: fechaDeDia(r.fecha_reportada),
-      periodo: fechaDeDia(r.periodo),
+      ...periodoDePago(r),
       ...(nombreLimpio(inquilino.nombre)
         ? { inquilino: nombreLimpio(inquilino.nombre) }
         : {}),
@@ -464,6 +479,7 @@ export function mapearEstadoCuenta(valor: unknown): Record<string, unknown> {
     periodos_pagados: pagados,
     periodos_en_revision: enRevision,
     ...dinero('saldo_en_mora', saldoEnMora),
+    ...saldoDeAntes(comoRegistro(r.saldo_anterior).pendiente),
     periodos: seleccion,
     proximo_periodo: proximo,
     ultimo_pagado: ultimoPagado,
@@ -487,7 +503,7 @@ export function mapearRecibos(valor: unknown): Record<string, unknown>[] {
     const recibo = comoRegistro(r.recibo);
     return {
       pagoId: texto(r.pago_id),
-      periodo: fechaDeDia(r.periodo),
+      ...periodoDePago(r),
       ...dinero('monto', r.monto_centavos),
       recibo: r.recibo
         ? {

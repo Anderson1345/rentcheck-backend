@@ -55,7 +55,6 @@ import {
 } from './dto';
 import { PagoDesacuerdoService } from './pago-desacuerdo.service';
 
-const FOTOS = ['image/jpeg', 'image/png'];
 const NO_ES_DEL_ARRENDADOR =
   'El pago no existe o no pertenece al arrendador autenticado.';
 const NO_ES_DEL_INQUILINO =
@@ -63,8 +62,10 @@ const NO_ES_DEL_INQUILINO =
 const SIN_DESACUERDO =
   'SIN_DESACUERDO_ABIERTO: el pago no tiene un desacuerdo abierto (o se acaba de cerrar).';
 
+const FOTOS = ['image/jpeg', 'image/png'];
+
 /** Foto opcional de una versión: las mismas reglas de toda subida. */
-const conFotoOpcional = () =>
+export const conFotoOpcional = () =>
   UseInterceptors(
     interceptorArchivo('foto', {
       storage: memoryStorage(),
@@ -82,7 +83,7 @@ const conFotoOpcional = () =>
     interceptorContenidoArchivo(FOTOS),
   );
 
-const CUERPO_VERSION = {
+export const CUERPO_VERSION = {
   schema: {
     type: 'object',
     properties: {
@@ -129,7 +130,7 @@ export class PagoAnotadoController {
   })
   @ApiConflictResponse({
     description:
-      'PAGO_POR_REVISAR (el mes tiene un reporte sin resolver; `detalles.pago_id`), POSIBLE_PAGO_DUPLICADO (ya hay uno aprobado del mismo mes y valor o, si no se dijo el mes, del mismo día y valor; `detalles.pago_id`; se repite con `confirmar_duplicado: true`), PERIODO_YA_PAGADO, SIN_PERIODOS_PENDIENTES, CONTRATO_NO_ACTIVO o SOLICITUD_EN_PROCESO.',
+      'SIN_SALDO_ANTERIOR o SUPERA_EL_SALDO (con `concepto: SALDO_ANTERIOR`; `detalles.pendiente_centavos`), PAGO_POR_REVISAR (el mes tiene un reporte sin resolver; `detalles.pago_id`), POSIBLE_PAGO_DUPLICADO (ya hay uno aprobado del mismo mes y valor o, si no se dijo el mes, del mismo día y valor; `detalles.pago_id`; se repite con `confirmar_duplicado: true`), PERIODO_YA_PAGADO, SIN_PERIODOS_PENDIENTES, CONTRATO_NO_ACTIVO o SOLICITUD_EN_PROCESO.',
   })
   @ApiUnprocessableEntityResponse({
     description:

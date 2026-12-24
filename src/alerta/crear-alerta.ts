@@ -1,3 +1,4 @@
+import type { ConceptoPago } from '@prisma/client';
 import { Prisma, RolSolicitante, TipoAlerta } from '@prisma/client';
 
 /** Lo único que necesita el helper: el cliente de Prisma o el `tx` de una transacción. */
@@ -35,6 +36,17 @@ export async function crearAlerta(db: ClienteAlerta, datos: DatosAlerta) {
     );
   }
   return await db.alerta.create({ data: datos });
+}
+
+/** Un abono al saldo de antes no es de ningún mes: su alerta no lleva `periodo`. */
+export function vinculosDelPago(pago: {
+  id: string;
+  periodo: Date;
+  concepto: ConceptoPago;
+}): { pago_id: string; periodo?: Date } {
+  return pago.concepto === 'CANON'
+    ? { pago_id: pago.id, periodo: pago.periodo }
+    : { pago_id: pago.id };
 }
 
 /**

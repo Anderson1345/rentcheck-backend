@@ -1,8 +1,6 @@
 import {
-  BadRequestException,
   ConflictException,
   Injectable,
-  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import {
@@ -13,14 +11,17 @@ import {
   RolSolicitante,
   TipoAlerta,
 } from '@prisma/client';
-import { randomUUID } from 'node:crypto';
 import {
   alertarAlArrendadorDelContrato,
   alertarAlInquilinoDelContrato,
+  vinculosDelPago,
 } from '../../alerta/crear-alerta';
-import { mesDePeriodo, textoPagoAnulado } from '../../alerta/textos-alerta';
-import { AlmacenamientoService } from '../../almacenamiento/almacenamiento.service';
-import { extensionDeComprobante } from '../../common/comprobante-tipo.util';
+import {
+  elPago,
+  type PagoQueSeNombra,
+  textoPagoAnulado,
+  tuPago,
+} from '../../alerta/textos-alerta';
 import { contratoVinculadoDelInquilino } from '../../common/contrato-vinculado-inquilino';
 import { recalcularEstadoPagoContrato } from '../../common/recalcular-estado-pago';
 import { bloquearContrato } from '../../contrato/reglas-contrato';
@@ -35,11 +36,14 @@ import {
 import { PrismaService } from '../../prisma/prisma.service';
 import { ReciboService } from '../../recibo/recibo.service';
 import { AnularPagoDto, validarMotivoAnulacion } from '../dto/anular-pago.dto';
+import { AbonoPorAprobar, exigirAbonoPosible } from '../abono-saldo';
 import { PagoService } from '../pago.service';
 import {
   abrirDesacuerdo,
+  agregarVersion,
   cerrarDesacuerdo,
   desacuerdoAbierto,
+  errorDesacuerdoYaAbierto,
   errorSinDesacuerdo,
   REGLA_DE_RESOLUCION,
 } from './desacuerdo';
@@ -48,6 +52,7 @@ import {
   RESOLUCIONES_INQUILINO,
   ResponderPagoDto,
 } from './dto';
+import { FotoVersionService } from './foto-version.service';
 
 /** Quién pide y quién es: el id sale siempre del token. */
 export interface Parte {
@@ -67,6 +72,8 @@ const SELECT_PAGO = {
   registrado_por: true,
   resuelto_en: true,
   creado_en: true,
+  concepto: true,
+  monto_centavos: true,
 } as const satisfies Prisma.PagoSelect;
 
 /** Un id que no existe: un pago inventado y uno ajeno fallan en la misma consulta, con el mismo 404. */
@@ -79,11 +86,9 @@ const NINGUN_CONTRATO = '00000000-0000-0000-0000-000000000000';
  */
 @Injectable()
 export class PagoDesacuerdoService {
-  private readonly logger = new Logger(PagoDesacuerdoService.name);
-
   constructor(
     private readonly prisma: PrismaService,
-    private readonly almacenamiento: AlmacenamientoService,
+    private readonly fotos: FotoVersionService,
     private readonly pagos: PagoService,
     private readonly recibos: ReciboService,
   ) {}
@@ -198,8 +203,8 @@ export class PagoDesacuerdoService {
           tx,
           pago.contrato_id,
           TipoAlerta.DESACUERDO_ABIERTO,
-          `En {unidad} dicen que el pago de ${mesDePeriodo(pago.periodo)} que anotaste no fue así. Mira lo que cuentan.`,
-          { pago_id: pagoId, periodo: pago.periodo },
+          `En {unidad} dicen que ${elPago(pago)} que anotaste no fue así. Mira lo que cuentan.`,
+          vinculosDelPago(pago),
         );
       }
     });
@@ -217,10 +222,7 @@ export class PagoDesacuerdoService {
         });
       }
       if (await desacuerdoAbierto(tx, pagoId)) {
-        throw new ConflictException({
-          codigo: 'DESACUERDO_YA_ABIERTO',
-          mensaje: 'Ya hay un desacuerdo abierto sobre este pago.',
-        });
+        throw errorDesacuerdoYaAbierto();
       }
       await abrirDesacuerdo(tx, {
         contrato_id: pago.contrato_id,
@@ -234,8 +236,8 @@ export class PagoDesacuerdoService {
         tx,
         pago.contrato_id,
         TipoAlerta.DESACUERDO_ABIERTO,
-        `En {unidad} no están de acuerdo con que hayas anulado el pago de ${mesDePeriodo(pago.periodo)}. Mira lo que cuentan.`,
-        { pago_id: pagoId, periodo: pago.periodo },
+        `En {unidad} no están de acuerdo con que hayas anulado ${elPago(pago)}. Mira lo que cuentan.`,
+        vinculosDelPago(pago),
       );
     });
     return this.leer(pagoId, parte);
@@ -248,61 +250,33 @@ export class PagoDesacuerdoService {
     texto: string | undefined,
     foto: Express.Multer.File | undefined,
   ) {
-    if (texto === undefined && !foto) {
-      throw new BadRequestException({
-        codigo: 'VERSION_VACIA',
-        mensaje: 'Escribe algo o adjunta una foto.',
-      });
-    }
+    this.fotos.exigirContenido(texto, foto);
     // Se comprueba antes de subir, y otra vez con el contrato bloqueado.
     const previo = await this.pagoDe(this.prisma, pagoId, parte);
     if (!(await desacuerdoAbierto(this.prisma, pagoId))) {
       throw errorSinDesacuerdo();
     }
-    const ruta = foto
-      ? `desacuerdos/${previo.contrato_id}/${randomUUID()}${extensionDeComprobante(foto.mimetype) ?? ''}`
-      : null;
-    if (foto && ruta) {
-      await this.almacenamiento.subirArchivo(foto.buffer, ruta, foto.mimetype);
-    }
-    try {
-      await this.conPagoBloqueado(pagoId, parte, async (tx, pago) => {
+    await this.fotos.conFoto(previo.contrato_id, foto, (ruta) =>
+      this.conPagoBloqueado(pagoId, parte, async (tx, pago) => {
         const desacuerdo = await desacuerdoAbierto(tx, pagoId);
         if (!desacuerdo) {
           throw errorSinDesacuerdo();
         }
-        await tx.versionDesacuerdo.create({
-          data: {
-            desacuerdo_id: desacuerdo.id,
-            autor: parte.rol,
-            medio: MedioHecho.APP,
-            texto,
-            foto_ruta: ruta,
-            creado_en: new Date(),
-          },
-        });
-        await registrarHecho(tx, {
-          tipo: 'DESACUERDO_VERSION_AGREGADA',
-          contrato_id: pago.contrato_id,
-          pago_id: pagoId,
-          quien: quienEs(parte.rol, parte.id),
-          antes: null,
-          despues: { tipo: desacuerdo.tipo, con_foto: ruta !== null },
-        });
+        await agregarVersion(
+          tx,
+          desacuerdo,
+          { autor: parte.rol, texto, foto_ruta: ruta },
+          quienEs(parte.rol, parte.id),
+        );
         await this.avisarAlOtro(
           tx,
           parte.rol,
           pago,
           TipoAlerta.DESACUERDO_NUEVA_VERSION,
-          `Hay algo nuevo en el desacuerdo sobre el pago de ${mesDePeriodo(pago.periodo)} ({unidad}).`,
+          `Hay algo nuevo en el desacuerdo sobre ${elPago(pago)} ({unidad}).`,
         );
-      });
-    } catch (error) {
-      if (ruta) {
-        await this.eliminarHuerfano(ruta);
-      }
-      throw error;
-    }
+      }),
+    );
     return this.leer(pagoId, parte);
   }
 
@@ -314,7 +288,7 @@ export class PagoDesacuerdoService {
         throw errorSinDesacuerdo();
       }
       const regla = REGLA_DE_RESOLUCION[resolucion];
-      if (regla.tipo !== abierto.tipo || regla.cede !== parte.rol) {
+      if (!regla.tipos.includes(abierto.tipo) || regla.cede !== parte.rol) {
         throw new ConflictException({
           codigo: 'RESOLUCION_NO_CORRESPONDE',
           mensaje: 'Ese desacuerdo no se puede cerrar así.',
@@ -324,7 +298,7 @@ export class PagoDesacuerdoService {
       await cerrarDesacuerdo(tx, abierto, resolucion, quien);
 
       if (resolucion === 'SI_LO_RECIBI') {
-        await this.aprobarNoRecibido(tx, pagoId, parte.id);
+        await this.aprobarNoRecibido(tx, pago, parte.id);
       }
       if (resolucion === 'SI_FUE_ASI') {
         await tx.pago.updateMany({
@@ -350,8 +324,8 @@ export class PagoDesacuerdoService {
         pago,
         TipoAlerta.DESACUERDO_RESUELTO,
         resolucion === 'SI_LO_RECIBI'
-          ? `Quien te arrienda confirmó que recibió tu pago de ${mesDePeriodo(pago.periodo)}.`
-          : `Se cerró el desacuerdo sobre el pago de ${mesDePeriodo(pago.periodo)} ({unidad}).`,
+          ? `Quien te arrienda confirmó que recibió ${tuPago(pago)}.`
+          : `Se cerró el desacuerdo sobre ${elPago(pago)} ({unidad}).`,
       );
     });
     if (resolucion === 'SI_LO_RECIBI') {
@@ -363,9 +337,11 @@ export class PagoDesacuerdoService {
   /** «Sí lo recibí»: el efectivo que se había rechazado pasa a aprobado. */
   private async aprobarNoRecibido(
     tx: ClienteDeTransaccion,
-    pagoId: string,
+    previo: AbonoPorAprobar & { id: string },
     arrendadorId: string,
   ): Promise<void> {
+    const pagoId = previo.id;
+    await exigirAbonoPosible(tx, previo);
     const { count } = await tx.pago.updateMany({
       where: { id: pagoId, estado: EstadoPago.RECHAZADO },
       data: {
@@ -459,13 +435,12 @@ export class PagoDesacuerdoService {
       await alertarAlInquilinoDelContrato(tx, pago.contrato_id, {
         tipo: TipoAlerta.PAGO_ANULADO,
         mensaje: textoPagoAnulado(
-          pago.periodo,
+          pago,
           dto.motivo,
           dto.mensaje ?? null,
           abierto === null,
         ),
-        pago_id: pagoId,
-        periodo: pago.periodo,
+        ...vinculosDelPago(pago),
       });
     });
     return this.leer(pagoId, parte);
@@ -475,11 +450,11 @@ export class PagoDesacuerdoService {
   private async avisarAlOtro(
     tx: ClienteDeTransaccion,
     actor: RolSolicitante,
-    pago: { id: string; contrato_id: string; periodo: Date },
+    pago: PagoQueSeNombra & { id: string; contrato_id: string },
     tipo: TipoAlerta,
     mensaje: string,
   ): Promise<void> {
-    const vinculos = { pago_id: pago.id, periodo: pago.periodo };
+    const vinculos = vinculosDelPago(pago);
     if (actor === RolSolicitante.INQUILINO) {
       await alertarAlArrendadorDelContrato(
         tx,
@@ -495,13 +470,5 @@ export class PagoDesacuerdoService {
       mensaje,
       ...vinculos,
     });
-  }
-
-  private async eliminarHuerfano(ruta: string): Promise<void> {
-    try {
-      await this.almacenamiento.eliminarArchivo(ruta);
-    } catch {
-      this.logger.warn('No se pudo eliminar una foto huérfana de desacuerdo.');
-    }
   }
 }

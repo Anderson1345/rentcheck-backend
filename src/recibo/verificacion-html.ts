@@ -1,4 +1,5 @@
-import { fechaLarga, mesYAnio, montoEnPesos } from './formato-recibo';
+import type { ConceptoPago } from '@prisma/client';
+import { fechaLarga, loQueCubre, montoEnPesos } from './formato-recibo';
 
 /** Lo único que la página pública puede mostrar de un recibo: nada personal. */
 export interface ResultadoVerificacion {
@@ -10,6 +11,7 @@ export interface ResultadoVerificacion {
   monto_centavos: number;
   /** Primer día del mes que cubre el pago. */
   periodo: Date;
+  concepto: ConceptoPago;
   /** SHA-256 del PDF emitido, en hexadecimal. */
   hash_sha256: string;
 }
@@ -95,7 +97,7 @@ ${estado}
 <dt>Número de recibo</dt><dd>${escaparHtml(resultado.etiqueta)}</dd>
 <dt>Fecha del pago</dt><dd>${escaparHtml(fechaLarga(resultado.fecha_pago))}</dd>
 <dt>Monto</dt><dd>${escaparHtml(montoEnPesos(resultado.monto_centavos))}</dd>
-<dt>Período que cubre</dt><dd>${escaparHtml(mesYAnio(resultado.periodo))}</dd>
+<dt>Período que cubre</dt><dd>${escaparHtml(loQueCubre(resultado))}</dd>
 <dt>Huella SHA-256 del PDF</dt><dd>${escaparHtml(resultado.hash_sha256)}</dd>
 </dl>
 <p class="nota">Este código prueba que RentCheck emitió el recibo y que no se ha cambiado. No prueba que la plata haya cambiado de manos.</p>

@@ -11,6 +11,7 @@ Rama `feat/bk1-etapas-1-3`, desde `main` = cdd2135. Se actualiza al cerrar cada 
 |---|---|---|
 | F1 HE-B registro de hechos | cerrada | bk1-f1 |
 | F2 EF-B efectivo, anotados, desacuerdos y anular | cerrada | bk1-f2 |
+| F3 AE-B arriendo que ya existe | cerrada | bk1-f3 |
 
 ## F1 · HE-B — Registro de hechos
 **Plan**
@@ -62,3 +63,34 @@ Rama `feat/bk1-etapas-1-3`, desde `main` = cdd2135. Se actualiza al cerrar cada 
 - Limpieza entre pruebas: borra desacuerdos y versiones antes de los pagos.
 
 **Rotura a propósito:** que un efectivo pendiente pusiera el mes en revisión. La detectó «sin foto queda por confirmar y no cambia la cuenta, lo recibido ni el estado del contrato».
+
+## F3 · AE-B — Registrar un arriendo que ya existe
+**Plan**
+1. Migración aditiva: origen, acuerdo, `cuentas_desde`, saldo de antes, término, último aumento; `Pago.concepto`; cédula, matrícula y mascotas opcionales.
+2. `calcularEstadoCuenta` exige `cuentas_desde` y `concepto` en el tipo: TypeScript señala a quien no los lea.
+3. `POST /contratos/existente` (con lugar nuevo o unidad), sin PDF y con código para invitar.
+4. Saldo de antes: se abona por los dos caminos de pago, se ve aparte y admite desacuerdo sin pago.
+5. `termino_meses` manda en toda prórroga y `ultimo_aumento_previo` en el aumento.
+6. Contrato aportado, identidad sin cédula y cédula después.
+
+**Cómo quedó**
+- Migración `20261224140000_bk1f3_arriendo_existente`. No cambia ni borra filas.
+- Rutas nuevas: `POST /contratos/existente`, `POST /contratos/:id/contrato-aportado`, y el desacuerdo del saldo (`…/saldo-anterior[/desacuerdo[/versiones|/resolver]]`) para las dos partes.
+- Rotura a propósito: `calcularEstadoCuenta` sin el corte de `cuentas_desde`. La detectaron 3 unitarias y 5 e2e. Revertida.
+
+**Decisiones**
+- `lugar_nuevo` crea la unidad sin estrato, matrícula ni mascotas (null: no se sabe) y el inmueble queda en la lista de siempre.
+- `termino_meses` se puede enviar. Sin él y con más de 12 meses entre inicio y fin, se guarda 12: ese arriendo ya se había prorrogado.
+- El saldo de antes solo se corrige cerrando su desacuerdo; no baja de lo ya abonado.
+- `contrato-aportado` recibe un archivo por petición, hasta 30 por contrato. Repetir el mismo archivo responde 200.
+- `genera_otrosi: false` solo sale en arriendos que ya existían; las demás respuestas no cambian.
+- El lector de comprobantes con IA no propone abonos al saldo: el concepto lo escoge la persona.
+- La cédula agregada después de vincular cambia la copia del contrato, no la cuenta de la persona.
+- El asistente dice el saldo de antes aparte de la mora (`saldo_de_antes_por_pagar_cop`).
+
+**Pruebas existentes tocadas**
+- `textos-alerta.spec.ts`: las funciones reciben el pago y no el mes. Los textos esperados son los mismos.
+- Datos de entrada con los campos nuevos (`cuentas_desde: null`, `concepto: 'CANON'`…), sin cambiar resultados: `estado-cuenta.util`, `deuda-contrato.util`, `panel-arrendador.util`, `panel-arrendador-v2.util`, `periodos-fin-contrato`, `precarga`, `morosos-del-panel`, `recibo-pdf`, `verificacion-html`.
+- `validar-contenido-archivo.spec.ts`: 10 → 11 rutas de subida (contrato aportado).
+- `datos-app-v5.e2e-spec.ts`: la lista de recibos trae además `concepto`.
+- `hechos.e2e-spec.ts`: recorre los tipos nuevos y admite sus campos.

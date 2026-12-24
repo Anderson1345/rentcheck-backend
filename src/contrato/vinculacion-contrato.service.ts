@@ -13,6 +13,19 @@ import { PrismaService } from '../prisma/prisma.service';
 import { errorCodigoNoValido } from './codigo-no-valido.exception';
 import { IntentosCodigoService } from './intentos-codigo.service';
 
+/** Una persona anotada sin cédula que todavía no tiene cuenta. */
+function esIdentidadVacia(inquilino: {
+  cedula: string | null;
+  correo: string | null;
+  contrasena_hash: string | null;
+}): boolean {
+  return (
+    inquilino.cedula === null &&
+    inquilino.correo === null &&
+    inquilino.contrasena_hash === null
+  );
+}
+
 /**
  * Vinculación del contrato por el inquilino (B0.4-A2): `vinculado_en` es nulo
  * hasta que el inquilino usa el código de acceso; el portal del inquilino solo
@@ -92,6 +105,9 @@ export class VinculacionContratoService {
         select: {
           inquilino_id: true,
           expira_en: true,
+          inquilino: {
+            select: { cedula: true, correo: true, contrasena_hash: true },
+          },
           contrato: { select: { id: true, estado: true, vinculado_en: true } },
         },
       });
@@ -99,7 +115,8 @@ export class VinculacionContratoService {
       // esté vinculado por esta cuenta (el repetido sigue siendo idempotente).
       if (
         !codigoAcceso ||
-        codigoAcceso.inquilino_id !== inquilinoId ||
+        (codigoAcceso.inquilino_id !== inquilinoId &&
+          !esIdentidadVacia(codigoAcceso.inquilino)) ||
         codigoAcceso.contrato.estado === EstadoContrato.CANCELADO ||
         (codigoAcceso.contrato.vinculado_en === null &&
           codigoAcceso.expira_en.getTime() <= Date.now())
@@ -107,6 +124,14 @@ export class VinculacionContratoService {
         throw errorCodigoNoValido();
       }
 
+      if (codigoAcceso.inquilino_id !== inquilinoId) {
+        await this.pasarALaCuenta(
+          tx,
+          codigoAcceso.contrato.id,
+          codigoAcceso.inquilino_id,
+          inquilinoId,
+        );
+      }
       await this.vincularEnTransaccion(
         tx,
         codigoAcceso.contrato.id,
@@ -158,6 +183,33 @@ export class VinculacionContratoService {
         unidad: datosUnidad,
         inmueble,
       };
+    });
+  }
+
+  /**
+   * El contrato de quien se registró sin cédula ni cuenta pasa a la cuenta de quien trae el código, que es la única
+   * prueba (BK1 F3). La identidad vacía se conserva. Si otra cuenta llegó antes, es un código ya usado.
+   */
+  private async pasarALaCuenta(
+    tx: Prisma.TransactionClient,
+    contratoId: string,
+    identidadVacia: string,
+    inquilinoId: string,
+  ): Promise<void> {
+    const { count } = await tx.contrato.updateMany({
+      where: {
+        id: contratoId,
+        inquilino_id: identidadVacia,
+        vinculado_en: null,
+      },
+      data: { inquilino_id: inquilinoId },
+    });
+    if (count === 0) {
+      throw errorCodigoNoValido();
+    }
+    await tx.codigoAcceso.updateMany({
+      where: { contrato_id: contratoId },
+      data: { inquilino_id: inquilinoId },
     });
   }
 

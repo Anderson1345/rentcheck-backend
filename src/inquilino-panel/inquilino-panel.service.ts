@@ -2,6 +2,7 @@ import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { firmarTolerante } from '../common/firma-tolerante';
 import {
+  ConceptoPago,
   EstadoContrato,
   EstadoPago,
   Momento,
@@ -25,6 +26,10 @@ import { firmarFotoOpcional, prefijoFotoUnidad } from '../common/foto-perfil';
 import { hoyEnBogota } from '../common/hoy-bogota.util';
 import { compararContratosDelInquilino } from '../common/orden-contratos-inquilino';
 import { Puntualidad, puntualidad } from '../common/puntualidad.util';
+import {
+  resumenSaldoAnterior,
+  SELECT_RESUMEN_SALDO_ANTERIOR,
+} from '../common/saldo-anterior.util';
 import { referenciaPago } from '../common/referencia-pago.util';
 import { resolverIdContratoDelInquilino } from '../common/resolver-contrato-inquilino';
 import { resumenTerminacion } from '../common/terminacion.util';
@@ -41,6 +46,8 @@ const SELECT_CONTRATO_PORTAL = {
   unidad_id: true,
   estado: true,
   canon_centavos: true,
+  ...SELECT_RESUMEN_SALDO_ANTERIOR,
+  cuentas_desde: true,
   dia_pago: true,
   forma_pago: true,
   deposito_centavos: true,
@@ -65,6 +72,7 @@ const SELECT_CONTRATO_PORTAL = {
       estado: true,
       monto_centavos: true,
       medio: true,
+      concepto: true,
       fecha_reportada: true,
       creado_en: true,
     },
@@ -77,6 +85,7 @@ const SELECT_CONTRATO_PORTAL = {
  */
 const SELECT_DETALLE_CONTRATO = {
   ...SELECT_CONTRATO_PORTAL,
+  origen: true,
   arrendador: { select: { nombre: true, telefono: true, llave_breb: true } },
   unidad: {
     select: {
@@ -92,6 +101,7 @@ const SELECT_CONTRATO_LISTA = {
   id: true,
   estado: true,
   canon_centavos: true,
+  cuentas_desde: true,
   dia_pago: true,
   fecha_inicio: true,
   fecha_fin: true,
@@ -100,7 +110,13 @@ const SELECT_CONTRATO_LISTA = {
   terminacion_fecha_efectiva: true,
   incrementos_ipc: { orderBy: { fecha_aplicacion: 'asc' } },
   pagos: {
-    select: { periodo: true, estado: true, monto_centavos: true, medio: true },
+    select: {
+      periodo: true,
+      estado: true,
+      monto_centavos: true,
+      medio: true,
+      concepto: true,
+    },
   },
   unidad: {
     select: {
@@ -246,7 +262,11 @@ export class InquilinoPanelService {
     // B-87: cuántos períodos ya vencidos se pagaron a tiempo (solo cuentan los pagos aprobados).
     const puntual = puntualidad(
       periodos,
-      contrato.pagos.filter((pago) => pago.estado === EstadoPago.APROBADO),
+      contrato.pagos.filter(
+        (pago) =>
+          pago.estado === EstadoPago.APROBADO &&
+          pago.concepto === ConceptoPago.CANON,
+      ),
       hoy,
     );
 
@@ -314,6 +334,8 @@ export class InquilinoPanelService {
       estado: contrato.estado,
       programado: contrato.estado === EstadoContrato.PROGRAMADO,
       canon_centavos: contrato.canon_centavos,
+      origen: contrato.origen,
+      saldo_anterior: resumenSaldoAnterior(contrato),
       dia_pago: contrato.dia_pago,
       forma_pago: contrato.forma_pago,
       deposito_centavos: contrato.deposito_centavos,
@@ -361,10 +383,13 @@ export class InquilinoPanelService {
       contratoId,
       SELECT_CONTRATO_PORTAL,
     );
-    return construirRespuestaEstadoCuenta(
-      this.periodosDe(contrato, hoyEnBogota()),
-      (periodo) => this.referencia(contrato.id, periodo),
-    );
+    return {
+      ...construirRespuestaEstadoCuenta(
+        this.periodosDe(contrato, hoyEnBogota()),
+        (periodo) => this.referencia(contrato.id, periodo),
+      ),
+      saldo_anterior: resumenSaldoAnterior(contrato),
+    };
   }
 
   async listarDocumentos(inquilinoId: string, contratoId: string) {

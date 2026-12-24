@@ -9,7 +9,7 @@ import {
   registrarArrendador,
   RespuestaCrearContrato,
 } from './crear-datos.helper';
-import { enDias } from './fechas.helper';
+import { enDias, primerDiaDelMes } from './fechas.helper';
 
 export interface Vinculado {
   contrato: RespuestaCrearContrato;
@@ -87,6 +87,47 @@ export class Escenario {
       },
       ...datos,
     });
+  }
+
+  /** Cuerpo de un arriendo de hace casi tres años, sin cédula, con cuentas desde este mes y en un lugar nuevo. */
+  cuerpoExistente(datos: Record<string, unknown> = {}) {
+    consecutivo += 1;
+    return {
+      lugar_nuevo: {
+        nombre: `Apto ${consecutivo}`,
+        direccion: `Calle ${consecutivo} # 1-23`,
+        ciudad: 'Tunja',
+        tipo: 'APARTAMENTO',
+      },
+      inquilino_nuevo: {
+        nombre: 'Saturnino Echavarria',
+        telefono: '3205551234',
+      },
+      canon_centavos: 1_000_000,
+      dia_pago: 5,
+      fecha_inicio: enDias(-1000),
+      acuerdo: 'DE_PALABRA',
+      cuentas_desde: primerDiaDelMes(),
+      ...datos,
+    };
+  }
+
+  existente(datos: Record<string, unknown> = {}) {
+    return this.post('/contratos/existente', this.cuerpoExistente(datos));
+  }
+
+  /** Un arriendo existente con el inquilino ya vinculado a su cuenta. */
+  async existenteVinculado(
+    datos: Record<string, unknown> = {},
+  ): Promise<Vinculado> {
+    const contrato = (await this.existente(datos).expect(201))
+      .body as RespuestaCrearContrato;
+    const inquilino = await autenticarInquilino(
+      this.app,
+      contrato.codigo_acceso?.codigo ?? '',
+      `inquilino-${consecutivo}@correo.com`,
+    );
+    return { contrato, inquilino, id: contrato.id };
   }
 
   /** Un contrato con el inquilino ya vinculado a su cuenta. */

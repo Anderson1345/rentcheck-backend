@@ -9,7 +9,8 @@ import { PrismaService } from '../prisma/prisma.service';
 export type EndpointIdempotente =
   | 'POST /pagos'
   | 'POST /solicitudes-mantenimiento'
-  | 'POST /contratos/:id/pagos';
+  | 'POST /contratos/:id/pagos'
+  | 'POST /contratos/existente';
 
 /** Dueño de la clave: el inquilino o el arrendador, exactamente uno. */
 type DuenoDeClave =

@@ -10,7 +10,8 @@ import {
   Max,
   Min,
 } from 'class-validator';
-import { MedioPago } from '@prisma/client';
+import { ApiPropertyOptional } from '@nestjs/swagger';
+import { ConceptoPago, MedioPago } from '@prisma/client';
 import { NombreCorto } from './texto-corto';
 import { NoEsFechaFutura } from '../../common/validadores-fecha';
 import {
@@ -39,6 +40,12 @@ export class CrearPagoDto {
   @Type(() => Date)
   @IsDate()
   periodo?: Date;
+
+  /** SALDO_ANTERIOR: abona al saldo de antes y `periodo` no se tiene en cuenta. Sin él, CANON. */
+  @ApiPropertyOptional({ enum: ConceptoPago, enumName: 'ConceptoPago' })
+  @IsOptional()
+  @IsEnum(ConceptoPago)
+  concepto?: ConceptoPago;
 
   /** Cómo se pagó. Con EFECTIVO el comprobante es opcional. */
   @IsOptional()

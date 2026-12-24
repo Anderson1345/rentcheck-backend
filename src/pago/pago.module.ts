@@ -10,7 +10,13 @@ import {
   PagoDesacuerdoController,
   PagoDesacuerdoInquilinoController,
 } from './desacuerdo/pago-desacuerdo.controller';
+import { FotoVersionService } from './desacuerdo/foto-version.service';
 import { PagoDesacuerdoService } from './desacuerdo/pago-desacuerdo.service';
+import {
+  SaldoAnteriorController,
+  SaldoAnteriorInquilinoController,
+} from './desacuerdo/saldo-anterior.controller';
+import { SaldoAnteriorService } from './desacuerdo/saldo-anterior.service';
 import { LectorComprobanteService } from './lector-comprobante/lector-comprobante.service';
 import { PagoAnotadoService } from './pago-anotado.service';
 import { PagoController } from './pago.controller';
@@ -29,11 +35,15 @@ import { PagoService } from './pago.service';
     PagoAnotadoController,
     PagoDesacuerdoController,
     PagoDesacuerdoInquilinoController,
+    SaldoAnteriorController,
+    SaldoAnteriorInquilinoController,
   ],
   providers: [
     PagoService,
     PagoAnotadoService,
     PagoDesacuerdoService,
+    SaldoAnteriorService,
+    FotoVersionService,
     LectorComprobanteService,
     PrismaService,
   ],

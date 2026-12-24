@@ -55,6 +55,11 @@ import {
   fechaFinParaEstadoCuenta,
   resumenTerminacion,
 } from '../common/terminacion.util';
+import {
+  resumenSaldoAnterior,
+  SELECT_PARA_SALDO_ANTERIOR,
+  SELECT_RESUMEN_SALDO_ANTERIOR,
+} from '../common/saldo-anterior.util';
 import { recalcularEstadoPagoContrato } from '../common/recalcular-estado-pago';
 import { AplicarIncrementoDto } from './dto/aplicar-incremento.dto';
 import { CrearContratoDto } from './dto/crear-contrato.dto';
@@ -69,9 +74,11 @@ import {
 } from './dto/vista-previa.dto';
 import { DocumentoContratoService } from './documento-contrato.service';
 import {
+  avisoSinOtrosi,
   bloquearUnidad,
   esColisionDeCodigoAcceso,
   estadoInicialSegunFecha,
+  identidadPorCedula,
   normalizarDeposito,
   validarDepositoSegunPlantilla,
   validarFinFuturo,
@@ -87,6 +94,8 @@ const SELECT_CONTRATO_PARA_ESTADO_CUENTA = {
   fecha_fin: true,
   dia_pago: true,
   canon_centavos: true,
+  cuentas_desde: true,
+  ...SELECT_RESUMEN_SALDO_ANTERIOR,
   incrementos_ipc: {
     select: {
       fecha_aplicacion: true,
@@ -95,7 +104,13 @@ const SELECT_CONTRATO_PARA_ESTADO_CUENTA = {
     },
   },
   pagos: {
-    select: { periodo: true, estado: true, monto_centavos: true, medio: true },
+    select: {
+      periodo: true,
+      estado: true,
+      monto_centavos: true,
+      medio: true,
+      concepto: true,
+    },
   },
 } as const satisfies Prisma.ContratoSelect;
 
@@ -201,6 +216,7 @@ export class ContratoService {
         fecha_fin,
         dia_pago: datos.dia_pago,
         canon_centavos: datos.canon_centavos,
+        cuentas_desde: null,
       },
       [],
       [],
@@ -214,7 +230,7 @@ export class ContratoService {
   }
 
   async encontrarUno(id: string, arrendadorId: string) {
-    const contrato = await this.prisma.contrato.findFirst({
+    const encontrado = await this.prisma.contrato.findFirst({
       where: {
         id,
         unidad: {
@@ -228,14 +244,22 @@ export class ContratoService {
         codigo_acceso: {
           select: { codigo: true, expira_en: true },
         },
+        pagos: SELECT_PARA_SALDO_ANTERIOR.pagos,
+        desacuerdos: SELECT_RESUMEN_SALDO_ANTERIOR.desacuerdos,
       },
     });
 
-    if (!contrato) {
+    if (!encontrado) {
       return null;
     }
+    const { pagos, desacuerdos, ...contrato } = encontrado;
     return {
       ...(await this.exponerUrlFirmada(conInquilinoDeLaCopia(contrato))),
+      saldo_anterior: resumenSaldoAnterior({
+        saldo_anterior_centavos: contrato.saldo_anterior_centavos,
+        pagos,
+        desacuerdos,
+      }),
       vinculado: contrato.vinculado_en !== null,
       aviso_no_renovacion: resumenAvisoNoRenovacion(
         contrato.aviso_no_renovacion,
@@ -270,13 +294,17 @@ export class ContratoService {
         fecha_fin: fechaFinParaEstadoCuenta(contrato),
         dia_pago: contrato.dia_pago,
         canon_centavos: contrato.canon_centavos,
+        cuentas_desde: contrato.cuentas_desde,
       },
       contrato.incrementos_ipc,
       contrato.pagos,
       hoyEnBogota(),
     );
 
-    return construirRespuestaEstadoCuenta(periodos);
+    return {
+      ...construirRespuestaEstadoCuenta(periodos),
+      saldo_anterior: resumenSaldoAnterior(contrato),
+    };
   }
 
   /**
@@ -390,7 +418,10 @@ export class ContratoService {
     });
 
     await this.documentos.generarSinPropagarErrores(id);
-    return resultado;
+    return {
+      ...resultado,
+      ...avisoSinOtrosi(resultado.contrato.origen),
+    };
   }
 
   /**
@@ -513,7 +544,10 @@ export class ContratoService {
     });
 
     await this.documentos.generarSinPropagarErrores(id);
-    return resultado;
+    return {
+      ...resultado,
+      ...avisoSinOtrosi(resultado.contrato.origen),
+    };
   }
 
   /**
@@ -633,10 +667,7 @@ export class ContratoService {
    * legada de `POST /inquilinos` (`arrendador_id` = él), los de la ficha.
    * Cualquier otro caso es "no encontrado" (igual que un id inexistente).
    */
-  private async resolverInquilinoPorId(
-    inquilinoId: string,
-    arrendadorId: string,
-  ) {
+  async resolverInquilinoPorId(inquilinoId: string, arrendadorId: string) {
     const anterior = await this.prisma.contrato.findFirst({
       where: { arrendador_id: arrendadorId, inquilino_id: inquilinoId },
       orderBy: { creado_en: 'desc' },
@@ -723,10 +754,19 @@ export class ContratoService {
       datosInquilino = normalizarYValidarDatosInquilino(dto.inquilino_nuevo);
       cedulaNueva = datosInquilino.cedula;
     } else {
-      datosInquilino = await this.resolverInquilinoPorId(
+      const { cedula, ...anterior } = await this.resolverInquilinoPorId(
         dto.inquilino_id ?? '',
         arrendadorId,
       );
+      // El contrato que hace RentCheck lleva la cédula de las dos partes.
+      if (cedula === null) {
+        throw new ConflictException({
+          codigo: 'CEDULA_INQUILINO_REQUERIDA',
+          mensaje:
+            'Falta la cédula de esta persona. Agrégala antes de hacer el contrato.',
+        });
+      }
+      datosInquilino = { ...anterior, cedula };
     }
 
     // B-41: con fecha de inicio futura el contrato nace PROGRAMADO y no
@@ -768,23 +808,11 @@ export class ContratoService {
             // Si existe se reutiliza SIN modificar su nombre ni su teléfono.
             let inquilinoId = dto.inquilino_id ?? '';
             if (cedulaNueva !== null) {
-              await tx.inquilino.createMany({
-                data: [
-                  {
-                    nombre: datosInquilino.nombre,
-                    cedula: cedulaNueva,
-                    telefono: datosInquilino.telefono,
-                    arrendador_id: null,
-                  },
-                ],
-                skipDuplicates: true,
+              inquilinoId = await identidadPorCedula(tx, {
+                nombre: datosInquilino.nombre,
+                cedula: cedulaNueva,
+                telefono: datosInquilino.telefono,
               });
-              inquilinoId = (
-                await tx.inquilino.findUniqueOrThrow({
-                  where: { cedula: cedulaNueva },
-                  select: { id: true },
-                })
-              ).id;
             }
 
             const contrato = await tx.contrato.create({

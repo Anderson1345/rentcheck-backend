@@ -19,7 +19,7 @@ import {
   registrarArrendador,
   RespuestaCrearContrato,
 } from './helpers/crear-datos.helper';
-import { enDias } from './helpers/fechas.helper';
+import { enDias, primerDiaDelMes } from './helpers/fechas.helper';
 
 const NOMBRE_ARRENDADOR = 'Rosalba Quintanilla';
 const NOMBRE_INQUILINO = 'Fermin Zubizarreta';
@@ -484,6 +484,65 @@ describe('Registro de hechos (e2e, BK1 F1)', () => {
     ]);
   });
 
+  it('BK1 F3: arriendo existente, saldo de antes y contrato aportado', async () => {
+    const creado = await post('/contratos/existente', token, {
+      lugar_nuevo: {
+        nombre: 'Apto F3',
+        direccion: DIRECCION,
+        ciudad: 'Tunja',
+        tipo: 'APARTAMENTO',
+      },
+      inquilino_nuevo: { nombre: NOMBRE_INQUILINO, telefono: TELEFONO },
+      canon_centavos: 1_000_000,
+      dia_pago: 5,
+      fecha_inicio: enDias(-900),
+      acuerdo: 'ESCRITO',
+      cuentas_desde: primerDiaDelMes(),
+      saldo_anterior_centavos: 500_000,
+    }).expect(HttpStatus.CREATED);
+    const contratoId = id(creado);
+    const inquilino = await autenticarInquilino(
+      app,
+      (creado.body as { codigo_acceso: { codigo: string } }).codigo_acceso
+        .codigo,
+      'hechos-f3@correo.com',
+    );
+    await request(servidor())
+      .post(`/contratos/${contratoId}/contrato-aportado`)
+      .set(como(token))
+      .attach('archivo', archivoDePrueba('png'), {
+        filename: 'pagina.png',
+        contentType: 'image/png',
+      })
+      .expect(HttpStatus.CREATED);
+    await post(
+      `/inquilino/contratos/${contratoId}/saldo-anterior/desacuerdo`,
+      inquilino,
+      { texto: MOTIVO_LIBRE },
+    ).expect(HttpStatus.CREATED);
+    await post(
+      `/contratos/${contratoId}/saldo-anterior/desacuerdo/resolver`,
+      token,
+      { saldo_anterior_centavos: 300_000 },
+    ).expect(HttpStatus.OK);
+    await post(`/contratos/${contratoId}/pagos`, token, {
+      monto_centavos: 300_000,
+      fecha: enDias(0),
+      medio: 'EFECTIVO',
+      concepto: 'SALDO_ANTERIOR',
+    }).expect(HttpStatus.CREATED);
+    expect(await tiposDe(contratoId)).toEqual([
+      'CONTRATO_CREADO',
+      'CONTRATO_VINCULADO',
+      'CONTRATO_APORTADO',
+      'DESACUERDO_ABIERTO',
+      'DESACUERDO_RESUELTO',
+      'SALDO_ANTERIOR_CORREGIDO',
+      'PAGO_ANOTADO',
+      'RECIBO_EMITIDO',
+    ]);
+  });
+
   it('doble toque: la misma clave dos veces, y aprobar contra no aprobar, dejan un hecho', async () => {
     const { contrato, inquilino, id: contratoId } = await vinculado();
     const [a, b] = await Promise.all([
@@ -649,6 +708,11 @@ describe('Registro de hechos (e2e, BK1 F1)', () => {
       'respuesta',
       'con_foto',
       'resolucion',
+      'concepto',
+      'origen',
+      'cuentas_desde',
+      'saldo_anterior_centavos',
+      'version',
     ]);
     const cuentas = await prisma.inquilino.findMany();
     const codigos = await prisma.codigoAcceso.findMany();
@@ -662,7 +726,7 @@ describe('Registro de hechos (e2e, BK1 F1)', () => {
       '@correo.com',
       'Efectivo en la casa',
       '/',
-      ...cuentas.map((c) => c.cedula),
+      ...cuentas.flatMap((c) => c.cedula ?? []),
       ...codigos.map((c) => c.codigo),
     ];
     for (const hecho of hechos) {

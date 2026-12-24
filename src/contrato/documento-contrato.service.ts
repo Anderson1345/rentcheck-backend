@@ -1,21 +1,26 @@
 import {
+  ConflictException,
   Injectable,
   InternalServerErrorException,
   Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { firmarTolerante } from '../common/firma-tolerante';
-import { Prisma, TipoDocumentoContrato } from '@prisma/client';
-import { createHash } from 'crypto';
+import { OrigenContrato, Prisma, TipoDocumentoContrato } from '@prisma/client';
+import { createHash, randomUUID } from 'crypto';
 import { AlmacenamientoService } from '../almacenamiento/almacenamiento.service';
+import { extensionDeComprobante } from '../common/comprobante-tipo.util';
+import { elArrendador, registrarHecho } from '../hecho/registrar-hecho';
 import { PrismaService } from '../prisma/prisma.service';
 import { construirTextoContrato } from './plantillas-contrato';
 import { construirTextoOtrosi } from './plantillas-otrosi';
 import { generarPdfContrato } from './pdf-contrato';
+import { avisoSinOtrosi, bloquearContrato } from './reglas-contrato';
 import { terminosOriginales } from './terminos-originales';
 
 const SELECT_CONTRATO_PARA_DOCUMENTOS = {
   id: true,
+  origen: true,
   tipo_plantilla: true,
   canon_centavos: true,
   deposito_centavos: true,
@@ -95,6 +100,19 @@ export interface ResultadoGeneracion {
   /** Error que detuvo la generación; los documentos previos se conservaron. */
   fallo: unknown;
 }
+
+/** Lo que se devuelve de un documento (la ruta se cambia por la URL firmada). */
+const SELECT_DOCUMENTO = {
+  id: true,
+  tipo: true,
+  version: true,
+  ruta: true,
+  hash_sha256: true,
+  generado_en: true,
+} as const satisfies Prisma.DocumentoContratoSelect;
+
+/** Fotos de un contrato escrito a mano: de sobra para cualquiera, y un tope para el bucket. */
+export const MAXIMO_PAGINAS_APORTADAS = 30;
 
 const INTENTOS_DE_VERSION = 5;
 const ESPERAS_POR_CARRERA_MS = [200, 400, 800];
@@ -308,7 +326,7 @@ export class DocumentoContratoService {
   ): DocumentoPendiente[] {
     const inquilino = {
       nombre: contrato.inquilino_nombre,
-      cedula: contrato.inquilino_cedula,
+      cedula: contrato.inquilino_cedula ?? '[cédula pendiente de registrar]',
     };
     const datosBase = {
       arrendador: contrato.arrendador,
@@ -430,6 +448,11 @@ export class DocumentoContratoService {
       throw new NotFoundException('Contrato no encontrado.');
     }
 
+    // Un arriendo que ya existía no tiene contrato ni otrosíes de RentCheck (BK1 F3).
+    if (contrato.origen === OrigenContrato.YA_EXISTIA) {
+      return { generados: [], ya_existian: 0, fallo: null };
+    }
+
     const pendientes = this.construirPendientes(contrato);
     const esperados =
       1 + contrato.incrementos_ipc.length + contrato.prorrogas.length;
@@ -489,21 +512,25 @@ export class DocumentoContratoService {
   private async encontrarContratoDelArrendador(
     contratoId: string,
     arrendadorId: string,
-  ): Promise<void> {
+  ): Promise<{ origen: OrigenContrato }> {
     const contrato = await this.prisma.contrato.findFirst({
       where: {
         id: contratoId,
         unidad: { inmueble: { arrendador_id: arrendadorId } },
       },
-      select: { id: true },
+      select: { origen: true },
     });
     if (!contrato) {
       throw new NotFoundException('Contrato no encontrado.');
     }
+    return contrato;
   }
 
   async regenerar(contratoId: string, arrendadorId: string) {
-    await this.encontrarContratoDelArrendador(contratoId, arrendadorId);
+    const { origen } = await this.encontrarContratoDelArrendador(
+      contratoId,
+      arrendadorId,
+    );
 
     const { generados, ya_existian, fallo } =
       await this.generarFaltantes(contratoId);
@@ -515,7 +542,100 @@ export class DocumentoContratoService {
         detalles: { generados },
       });
     }
-    return { generados, ya_existian };
+    return {
+      generados,
+      ya_existian,
+      ...avisoSinOtrosi(origen),
+    };
+  }
+
+  /**
+   * Una página del contrato escrito (foto o PDF) que sube el arrendador de un arriendo que ya existía: una fila por
+   * archivo, con su huella y sin sobrescribir nada. La misma página otra vez devuelve la que ya estaba.
+   */
+  async aportar(
+    contratoId: string,
+    arrendadorId: string,
+    archivo: Express.Multer.File,
+  ) {
+    const { origen } = await this.encontrarContratoDelArrendador(
+      contratoId,
+      arrendadorId,
+    );
+    if (origen !== OrigenContrato.YA_EXISTIA) {
+      throw new ConflictException({
+        codigo: 'CONTRATO_NO_ADMITE_APORTADO',
+        mensaje:
+          'Este contrato lo hizo RentCheck: su documento ya está guardado.',
+      });
+    }
+    const hash = createHash('sha256').update(archivo.buffer).digest('hex');
+    const guardada = () =>
+      this.prisma.documentoContrato.findFirst({
+        where: { ...aportados, hash_sha256: hash },
+        select: SELECT_DOCUMENTO,
+      });
+    const aportados = {
+      contrato_id: contratoId,
+      tipo: TipoDocumentoContrato.CONTRATO_APORTADO,
+    };
+    const repetida = await guardada();
+    if (repetida) {
+      return { documento: await this.resumir(repetida), creado: false };
+    }
+
+    // La ruta no se repite aunque dos páginas pidan la misma versión a la vez.
+    const ruta = `contratos/${contratoId}/${aportados.tipo}-${randomUUID()}${extensionDeComprobante(archivo.mimetype) ?? ''}`;
+    await this.almacenamiento.subirArchivo(
+      archivo.buffer,
+      ruta,
+      archivo.mimetype,
+      false,
+    );
+    try {
+      const creada = await this.prisma.$transaction(async (tx) => {
+        await bloquearContrato(tx, contratoId);
+        const paginas = await tx.documentoContrato.findMany({
+          where: { contrato_id: contratoId },
+          select: { tipo: true, version: true, hash_sha256: true },
+        });
+        const anteriores = paginas.filter((p) => p.tipo === aportados.tipo);
+        if (anteriores.some((p) => p.hash_sha256 === hash)) {
+          return null;
+        }
+        if (anteriores.length >= MAXIMO_PAGINAS_APORTADAS) {
+          throw new ConflictException({
+            codigo: 'DEMASIADAS_PAGINAS',
+            mensaje: `Un contrato admite hasta ${MAXIMO_PAGINAS_APORTADAS} páginas.`,
+          });
+        }
+        const version = Math.max(0, ...paginas.map((p) => p.version)) + 1;
+        const fila = await tx.documentoContrato.create({
+          data: { ...aportados, version, ruta, hash_sha256: hash },
+          select: SELECT_DOCUMENTO,
+        });
+        await registrarHecho(tx, {
+          tipo: 'CONTRATO_APORTADO',
+          contrato_id: contratoId,
+          quien: elArrendador(arrendadorId),
+          antes: null,
+          despues: { version },
+        });
+        return fila;
+      });
+      if (creada) {
+        return { documento: await this.resumir(creada), creado: true };
+      }
+    } catch (error) {
+      await this.eliminarArchivoHuérfano(ruta);
+      throw error;
+    }
+    await this.eliminarArchivoHuérfano(ruta);
+    const otra = await guardada();
+    if (!otra) {
+      throw new NotFoundException('Contrato no encontrado.');
+    }
+    return { documento: await this.resumir(otra), creado: false };
   }
 
   private async firmarRuta(ruta: string): Promise<string | null> {
@@ -542,14 +662,7 @@ export class DocumentoContratoService {
     const documentos = await this.prisma.documentoContrato.findMany({
       where: { contrato_id: contratoId },
       orderBy: { version: 'asc' },
-      select: {
-        id: true,
-        tipo: true,
-        version: true,
-        ruta: true,
-        hash_sha256: true,
-        generado_en: true,
-      },
+      select: SELECT_DOCUMENTO,
     });
 
     return Promise.all(documentos.map((documento) => this.resumir(documento)));
@@ -579,14 +692,7 @@ export class DocumentoContratoService {
           tipo: TipoDocumentoContrato.CONTRATO_ORIGINAL,
         },
         orderBy: { version: 'desc' },
-        select: {
-          id: true,
-          tipo: true,
-          version: true,
-          ruta: true,
-          hash_sha256: true,
-          generado_en: true,
-        },
+        select: SELECT_DOCUMENTO,
       });
       return original ? await this.resumir(original) : null;
     } catch (error) {

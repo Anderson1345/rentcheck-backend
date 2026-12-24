@@ -1,4 +1,5 @@
 import {
+  ConceptoPago,
   EstadoContrato,
   EstadoPago,
   EstadoSolicitudMantenimiento,
@@ -6,6 +7,7 @@ import {
   Momento,
   MotivoAnulacionPago,
   MotivoRechazoPago,
+  OrigenContrato,
   ResolucionDesacuerdo,
   RespuestaInquilinoPago,
   TipoDesacuerdo,
@@ -29,6 +31,8 @@ export interface PagoEnHecho {
   periodo: Dia;
   fecha_reportada: Dia;
   medio: MedioPago | null;
+  /** Solo si no paga un mes. */
+  concepto?: ConceptoPago;
 }
 
 export function pagoEnHecho(pago: {
@@ -37,6 +41,7 @@ export function pagoEnHecho(pago: {
   periodo: Date;
   fecha_reportada: Date;
   medio: MedioPago | null;
+  concepto: ConceptoPago;
 }): PagoEnHecho {
   return {
     estado: pago.estado,
@@ -44,6 +49,7 @@ export function pagoEnHecho(pago: {
     periodo: diaDeHecho(pago.periodo),
     fecha_reportada: diaDeHecho(pago.fecha_reportada),
     medio: pago.medio,
+    ...(pago.concepto === 'CANON' ? {} : { concepto: pago.concepto }),
   };
 }
 
@@ -83,7 +89,12 @@ export interface DatosDeHecho {
   };
   CONTRATO_CREADO: {
     antes: null;
-    despues: Required<TerminosEnHecho>;
+    /** Lo opcional, solo en un arriendo que ya existía. */
+    despues: Required<TerminosEnHecho> & {
+      origen?: OrigenContrato;
+      cuentas_desde?: Dia;
+      saldo_anterior_centavos?: number | null;
+    };
   };
   CONTRATO_VINCULADO: { antes: null; despues: null };
   /** `campos` nombra lo que cambió; los valores solo van para montos, días y estado. */
@@ -151,6 +162,11 @@ export interface DatosDeHecho {
     antes: { tipo: TipoDesacuerdo };
     despues: { resolucion: ResolucionDesacuerdo };
   };
+  SALDO_ANTERIOR_CORREGIDO: {
+    antes: { saldo_anterior_centavos: number | null };
+    despues: { saldo_anterior_centavos: number };
+  };
+  CONTRATO_APORTADO: { antes: null; despues: { version: number } };
 }
 
 // Falla al compilar si el enum de la base tiene un tipo sin describir, o al revés.
@@ -197,6 +213,8 @@ export const VISIBLE_PARA_INQUILINO: Record<TipoHecho, boolean> = {
   DESACUERDO_ABIERTO: true,
   DESACUERDO_VERSION_AGREGADA: true,
   DESACUERDO_RESUELTO: true,
+  SALDO_ANTERIOR_CORREGIDO: true,
+  CONTRATO_APORTADO: true,
 };
 
 export const TIPOS_VISIBLES_PARA_INQUILINO: TipoHecho[] = Object.values(

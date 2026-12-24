@@ -10,7 +10,8 @@ import { PrismaService } from '../prisma/prisma.service';
 export interface InquilinoSeguro {
   id: string;
   nombre: string;
-  cedula: string;
+  /** null si se registró sin cédula. */
+  cedula: string | null;
   telefono: string;
   correo: string | null;
   vinculado: boolean;

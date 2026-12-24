@@ -20,6 +20,7 @@ const contrato = (
   fecha_fin: dia(fin),
   dia_pago: diaPago,
   canon_centavos: 1_000_000,
+  cuentas_desde: null,
 });
 
 const limites = (c: DatosContratoParaEstadoCuenta) =>
@@ -126,6 +127,7 @@ describe('períodos hasta la fecha de fin (B-92, Contexto 5.15)', () => {
       estado: 'APROBADO' as const,
       monto_centavos: p.canon_vigente_centavos,
       medio: null,
+      concepto: 'CANON' as const,
     }));
     const periodos = calcularEstadoCuenta(c, [], pagos, LEJOS);
     expect(periodos).toHaveLength(12);

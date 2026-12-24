@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import {
+  ConceptoPago,
   EstadoContrato,
   EstadoPago,
   MedioHecho,
@@ -88,8 +89,9 @@ export class UnidadDePagoDto {
   @ApiProperty({ type: Number, nullable: true })
   ocupantes_maximos!: number | null;
 
-  @ApiProperty()
-  acepta_mascotas!: boolean;
+  /** null si no se ha dicho. */
+  @ApiProperty({ type: Boolean, nullable: true })
+  acepta_mascotas!: boolean | null;
 
   @ApiProperty({ enum: UsoPermitido, enumName: 'UsoPermitido' })
   uso_permitido!: UsoPermitido;
@@ -113,8 +115,9 @@ export class InquilinoDePagoDto {
   @ApiProperty()
   nombre!: string;
 
-  @ApiProperty()
-  cedula!: string;
+  /** null si el arriendo se registró sin cédula. */
+  @ApiProperty({ type: String, nullable: true })
+  cedula!: string | null;
 
   @ApiProperty()
   telefono!: string;
@@ -183,6 +186,10 @@ export class PagoCreadoDto {
   /** Primer día del mes que cubre (medianoche UTC). */
   @ApiProperty({ type: String, format: 'date-time' })
   periodo!: Date;
+
+  /** SALDO_ANTERIOR: abona al saldo de antes, no a un mes (`periodo` no se muestra y `periodo_cuenta` es null). */
+  @ApiProperty({ enum: ConceptoPago, enumName: 'ConceptoPago' })
+  concepto!: ConceptoPago;
 
   @ApiProperty({ enum: EstadoPago, enumName: 'EstadoPago' })
   estado!: EstadoPago;

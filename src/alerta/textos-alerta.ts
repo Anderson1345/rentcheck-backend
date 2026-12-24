@@ -1,3 +1,4 @@
+import type { ConceptoPago } from '@prisma/client';
 import { MotivoAnulacionPago, MotivoRechazoPago } from '@prisma/client';
 
 // Textos de las alertas que llevan datos del pago. El resto de las alertas arma su texto en el
@@ -40,8 +41,29 @@ export function mesDePeriodo(periodo: Date): string {
   });
 }
 
-export function textoPagoAprobado(periodo: Date): string {
-  return `Tu pago de ${mesDePeriodo(periodo)} fue aprobado.`;
+/** Lo que hace falta para nombrar un pago en un aviso. */
+export interface PagoQueSeNombra {
+  periodo: Date;
+  concepto: ConceptoPago;
+}
+
+/** `el pago de abril de 2031`, o `el abono al saldo de antes` si no paga un mes. */
+export function elPago({ periodo, concepto }: PagoQueSeNombra): string {
+  return concepto === 'SALDO_ANTERIOR'
+    ? 'el abono al saldo de antes'
+    : `el pago de ${mesDePeriodo(periodo)}`;
+}
+
+export function tuPago(pago: PagoQueSeNombra): string {
+  return elPago(pago).replace(/^el /, 'tu ');
+}
+
+function empezando(texto: string): string {
+  return texto.charAt(0).toUpperCase() + texto.slice(1);
+}
+
+export function textoPagoAprobado(pago: PagoQueSeNombra): string {
+  return `${empezando(tuPago(pago))} fue aprobado.`;
 }
 
 /**
@@ -49,11 +71,11 @@ export function textoPagoAprobado(periodo: Date): string {
  * del arrendador (hasta 200 caracteres) se agrega tal cual, sin recortarlo ni escaparlo.
  */
 export function textoPagoRechazado(
-  periodo: Date,
+  pago: PagoQueSeNombra,
   motivo: MotivoRechazoPago | null,
   mensaje: string | null,
 ): string {
-  const base = `Tu pago de ${mesDePeriodo(periodo)} fue rechazado`;
+  const base = `${empezando(tuPago(pago))} fue rechazado`;
   const conMotivo = motivo ? `${base}: ${MOTIVO_HUMANO[motivo]}.` : `${base}.`;
   return mensaje
     ? `${conMotivo} Mensaje del arrendador: ${mensaje}`
@@ -61,19 +83,19 @@ export function textoPagoRechazado(
 }
 
 /** El arrendador anotó un pago: el inquilino puede decir si está bien. */
-export function textoPagoAnotado(periodo: Date): string {
-  return `Quien te arrienda anotó tu pago de ${mesDePeriodo(periodo)}. Revísalo y di si está bien.`;
+export function textoPagoAnotado(pago: PagoQueSeNombra): string {
+  return `Quien te arrienda anotó ${tuPago(pago)}. Revísalo y di si está bien.`;
 }
 
 /** Pago anulado; `puedeResponder` si el inquilino no lo había puesto ya en duda. */
 export function textoPagoAnulado(
-  periodo: Date,
+  pago: PagoQueSeNombra,
   motivo: MotivoAnulacionPago,
   mensaje: string | null,
   puedeResponder: boolean,
 ): string {
   return [
-    `Tu pago de ${mesDePeriodo(periodo)} fue anulado: ${MOTIVO_ANULACION_HUMANO[motivo]}.`,
+    `${empezando(tuPago(pago))} fue anulado: ${MOTIVO_ANULACION_HUMANO[motivo]}.`,
     ...(mensaje ? [`Mensaje del arrendador: ${mensaje}`] : []),
     ...(puedeResponder
       ? ['Si no estás de acuerdo, puedes decirlo en el pago.']

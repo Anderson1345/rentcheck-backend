@@ -18,6 +18,7 @@ import {
 } from '../common/deuda-contrato.util';
 import { firmarTolerante } from '../common/firma-tolerante';
 import { hoyEnBogota } from '../common/hoy-bogota.util';
+import { saldoAnteriorDe } from '../common/saldo-anterior.util';
 import { bloquearContrato } from '../contrato/reglas-contrato';
 import { diaDeHecho } from '../hecho/hecho.tipos';
 import { elArrendador, registrarHecho } from '../hecho/registrar-hecho';
@@ -42,7 +43,8 @@ const MENSAJE_NO_PROCEDE = {
   PAGO_EN_REVISION:
     'Hay un pago en revisión: apruébalo o recházalo antes de emitir el paz y salvo.',
   DESACUERDO_ABIERTO:
-    'Hay un desacuerdo abierto sobre un pago: ciérrenlo antes de emitir el paz y salvo.',
+    'Hay un desacuerdo abierto: ciérrenlo antes de emitir el paz y salvo.',
+  SALDO_ANTERIOR_PENDIENTE: 'Todavía queda saldo de antes por pagar.',
 } as const;
 
 /**
@@ -107,6 +109,7 @@ export class PazYSalvoService {
       where: { id: contratoId },
       select: {
         ...SELECT_PARA_CUENTA,
+        saldo_anterior_centavos: true,
         _count: { select: { desacuerdos: { where: { resuelto_en: null } } } },
       },
     });
@@ -118,6 +121,7 @@ export class PazYSalvoService {
         (p) => p.estado === EstadoPago.PENDIENTE,
       ),
       desacuerdoAbierto: contrato._count.desacuerdos > 0,
+      saldoAnterior: saldoAnteriorDe(contrato),
     });
     if (procedencia.procede) {
       return;

@@ -1,3 +1,4 @@
+import { ConceptoPago } from '@prisma/client';
 import { ApiProperty } from '@nestjs/swagger';
 
 /** Recibo de un pago aprobado, con su huella y el enlace público de verificación. */
@@ -55,6 +56,10 @@ export class PagoConReciboDto {
     description: 'Primer día del mes que cubre el pago.',
   })
   periodo!: Date;
+
+  /** SALDO_ANTERIOR: abonó al saldo de antes, no a un mes. */
+  @ApiProperty({ enum: ConceptoPago, enumName: 'ConceptoPago' })
+  concepto!: ConceptoPago;
 
   @ApiProperty({ example: 150000000 })
   monto_centavos!: number;

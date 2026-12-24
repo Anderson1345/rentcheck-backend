@@ -310,6 +310,7 @@ describe('Datos para la app v5 (e2e, IA2-BV5 F4)', () => {
         {
           pago_id: aprobado,
           periodo: `${enDias(0).slice(0, 7)}-01T00:00:00.000Z`,
+          concepto: 'CANON',
           monto_centavos: 1_000,
           recibo: null,
         },

@@ -18,6 +18,27 @@ export function mesesDelTerminoInicial(
 }
 
 /**
+ * Meses que alarga una prórroga si no se piden otros (automática, manual y vista previa). `termino_meses` manda: en
+ * un arriendo que ya existía, restar inicio y fin daría los años que lleva, no lo pactado (BK1 F3).
+ */
+export function mesesParaProrrogar(contrato: {
+  termino_meses: number | null;
+  fecha_inicio: Date;
+  fecha_fin: Date;
+  /** La primera prórroga, si hubo. */
+  prorrogas: { fecha_fin_anterior: Date }[];
+}): number {
+  return (
+    contrato.termino_meses ??
+    mesesDelTerminoInicial(
+      contrato.fecha_inicio,
+      contrato.fecha_fin,
+      contrato.prorrogas[0]?.fecha_fin_anterior ?? null,
+    )
+  );
+}
+
+/**
  * Fecha de fin tras prorrogar `meses` meses desde la fecha de fin actual. La usan la prórroga
  * (manual o automática) y la vista previa de la manual, para que no puedan diferir.
  */

@@ -2,10 +2,12 @@ import { ApiProperty } from '@nestjs/swagger';
 import {
   EstadoContrato,
   Momento,
+  OrigenContrato,
   RolSolicitante,
   TipoDocumentoContrato,
   TipoUnidad,
 } from '@prisma/client';
+import { SaldoAnteriorDto } from '../../common/dto-saldo-anterior';
 
 // Respuesta de `GET /inquilino/contratos/:id` (y del alias obsoleto `GET /inquilino/mi-contrato`). Las
 // clases solo DESCRIBEN lo que ya devuelve `InquilinoPanelService.obtenerContrato`: no cambian nada.
@@ -201,6 +203,14 @@ export class ContratoInquilinoRespuestaDto {
 
   @ApiProperty()
   canon_centavos!: number;
+
+  /** YA_EXISTIA: el arriendo es anterior a RentCheck. */
+  @ApiProperty({ enum: OrigenContrato, enumName: 'OrigenContrato' })
+  origen!: OrigenContrato;
+
+  /** Lo que se debía antes de llevar las cuentas aquí; null si no hay. */
+  @ApiProperty({ type: () => SaldoAnteriorDto, nullable: true })
+  saldo_anterior!: SaldoAnteriorDto | null;
 
   @ApiProperty()
   dia_pago!: number;

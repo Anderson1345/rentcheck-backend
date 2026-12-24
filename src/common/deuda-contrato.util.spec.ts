@@ -78,6 +78,7 @@ describe('proximoPeriodoPorPagar', () => {
     fecha_fin: dia('2027-06-09'),
     dia_pago: 31,
     canon_centavos: 100,
+    cuentas_desde: null,
     terminacionAnticipadaConfirmadaEn: null,
     terminacion_fecha_efectiva: null,
     incrementos_ipc: [],
@@ -94,6 +95,7 @@ describe('proximoPeriodoPorPagar', () => {
       estado: 'APROBADO' as const,
       monto_centavos: 100,
       medio: null,
+      concepto: 'CANON' as const,
     })),
   });
 
@@ -110,6 +112,7 @@ describe('proximoPeriodoPorPagar', () => {
     const c = contrato({
       ...pagado('2027-01'),
       canon_centavos: 150,
+      cuentas_desde: null,
       incrementos_ipc: [
         {
           fecha_aplicacion: dia('2027-02-15'),

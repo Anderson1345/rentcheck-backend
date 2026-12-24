@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { MedioPago } from '@prisma/client';
+import { ConceptoPago, MedioPago } from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
   IsBoolean,
@@ -38,6 +38,12 @@ export class AnotarPagoDto {
   @Type(() => Date)
   @IsDate()
   periodo?: Date;
+
+  /** SALDO_ANTERIOR: abona al saldo de antes y `periodo` no se tiene en cuenta. Sin él, CANON. */
+  @ApiPropertyOptional({ enum: ConceptoPago, enumName: 'ConceptoPago' })
+  @IsOptional()
+  @IsEnum(ConceptoPago)
+  concepto?: ConceptoPago;
 
   @ApiProperty({ enum: MedioPago, enumName: 'MedioPago' })
   @IsEnum(MedioPago)

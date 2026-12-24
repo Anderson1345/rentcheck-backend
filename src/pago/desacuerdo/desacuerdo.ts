@@ -1,4 +1,4 @@
-import { ConflictException } from '@nestjs/common';
+import { ConflictException, Logger } from '@nestjs/common';
 import {
   Desacuerdo,
   MedioHecho,
@@ -6,12 +6,16 @@ import {
   ResolucionDesacuerdo,
   RolSolicitante,
   TipoDesacuerdo,
+  VersionDesacuerdo,
 } from '@prisma/client';
+import { AlmacenamientoService } from '../../almacenamiento/almacenamiento.service';
+import { firmarTolerante } from '../../common/firma-tolerante';
 import {
   ClienteDeTransaccion,
   QuienHizo,
   registrarHecho,
 } from '../../hecho/registrar-hecho';
+import type { DesacuerdoDto } from './dto';
 
 /** El desacuerdo más reciente de un pago (abierto o cerrado) con sus versiones, de la primera a la última. */
 export const INCLUDE_DESACUERDO = {
@@ -25,20 +29,32 @@ export const INCLUDE_DESACUERDO = {
 /** Qué desacuerdo cierra cada resolución y quién es la parte que cede. Nadie puede ceder por la otra. */
 export const REGLA_DE_RESOLUCION: Record<
   ResolucionDesacuerdo,
-  { tipo: TipoDesacuerdo; cede: RolSolicitante }
+  { tipos: TipoDesacuerdo[]; cede: RolSolicitante }
 > = {
-  SI_LO_RECIBI: { tipo: 'NO_LO_RECIBI', cede: 'ARRENDADOR' },
-  ME_EQUIVOQUE: { tipo: 'NO_LO_RECIBI', cede: 'INQUILINO' },
-  SI_FUE_ASI: { tipo: 'NO_LO_ENTREGUE', cede: 'INQUILINO' },
+  SI_LO_RECIBI: { tipos: ['NO_LO_RECIBI'], cede: 'ARRENDADOR' },
+  ME_EQUIVOQUE: { tipos: ['NO_LO_RECIBI'], cede: 'INQUILINO' },
+  SI_FUE_ASI: { tipos: ['NO_LO_ENTREGUE'], cede: 'INQUILINO' },
   // Solo la escribe `anular`.
-  PAGO_ANULADO: { tipo: 'NO_LO_ENTREGUE', cede: 'ARRENDADOR' },
-  ESTA_BIEN: { tipo: 'NO_DEBIO_ANULARSE', cede: 'INQUILINO' },
+  PAGO_ANULADO: { tipos: ['NO_LO_ENTREGUE'], cede: 'ARRENDADOR' },
+  ESTA_BIEN: {
+    tipos: ['NO_DEBIO_ANULARSE', 'SALDO_NO_ES_ASI'],
+    cede: 'INQUILINO',
+  },
+  // Solo la escribe la corrección del saldo de antes.
+  SALDO_CORREGIDO: { tipos: ['SALDO_NO_ES_ASI'], cede: 'ARRENDADOR' },
 };
 
 export function errorSinDesacuerdo() {
   return new ConflictException({
     codigo: 'SIN_DESACUERDO_ABIERTO',
-    mensaje: 'Este pago no tiene un desacuerdo abierto.',
+    mensaje: 'No hay un desacuerdo abierto.',
+  });
+}
+
+export function errorDesacuerdoYaAbierto() {
+  return new ConflictException({
+    codigo: 'DESACUERDO_YA_ABIERTO',
+    mensaje: 'Ya hay un desacuerdo abierto sobre esto.',
   });
 }
 
@@ -49,6 +65,16 @@ export function desacuerdoAbierto(
 ): Promise<Desacuerdo | null> {
   return tx.desacuerdo.findFirst({
     where: { pago_id: pagoId, resuelto_en: null },
+  });
+}
+
+/** El desacuerdo abierto sobre el saldo de antes de un contrato (el único que no es de un pago). */
+export function desacuerdoDeSaldoAbierto(
+  tx: Pick<Prisma.TransactionClient, 'desacuerdo'>,
+  contratoId: string,
+): Promise<Desacuerdo | null> {
+  return tx.desacuerdo.findFirst({
+    where: { contrato_id: contratoId, pago_id: null, resuelto_en: null },
   });
 }
 
@@ -73,7 +99,8 @@ export async function abrirDesacuerdo(
   tx: ClienteDeTransaccion,
   datos: {
     contrato_id: string;
-    pago_id: string;
+    /** null: es sobre el saldo de antes. */
+    pago_id: string | null;
     tipo: TipoDesacuerdo;
     abierto_por: RolSolicitante;
     quien: QuienHizo;
@@ -102,11 +129,71 @@ export async function abrirDesacuerdo(
   await registrarHecho(tx, {
     tipo: 'DESACUERDO_ABIERTO',
     contrato_id: datos.contrato_id,
-    pago_id: datos.pago_id,
+    pago_id: datos.pago_id ?? undefined,
     quien: datos.quien,
     antes: null,
     despues: { tipo: datos.tipo },
   });
+}
+
+/** Agrega lo que cuenta una parte a un desacuerdo abierto y registra el hecho. Lo ya contado no se toca. */
+export async function agregarVersion(
+  tx: ClienteDeTransaccion,
+  desacuerdo: Desacuerdo,
+  version: NuevaVersion,
+  quien: QuienHizo,
+): Promise<void> {
+  await tx.versionDesacuerdo.create({
+    data: {
+      ...version,
+      desacuerdo_id: desacuerdo.id,
+      medio: medioDe(quien),
+      creado_en: new Date(),
+    },
+  });
+  await registrarHecho(tx, {
+    tipo: 'DESACUERDO_VERSION_AGREGADA',
+    contrato_id: desacuerdo.contrato_id,
+    pago_id: desacuerdo.pago_id ?? undefined,
+    quien,
+    antes: null,
+    despues: { tipo: desacuerdo.tipo, con_foto: Boolean(version.foto_ruta) },
+  });
+}
+
+/** Forma pública de un desacuerdo: las fotos con URL firmada, nunca la ruta. */
+export async function exponerDesacuerdo(
+  desacuerdo: (Desacuerdo & { versiones: VersionDesacuerdo[] }) | undefined,
+  almacenamiento: AlmacenamientoService,
+  logger: Logger,
+): Promise<DesacuerdoDto | null> {
+  if (!desacuerdo) {
+    return null;
+  }
+  return {
+    id: desacuerdo.id,
+    tipo: desacuerdo.tipo,
+    abierto_por: desacuerdo.abierto_por,
+    abierto_en: desacuerdo.abierto_en,
+    resuelto_en: desacuerdo.resuelto_en,
+    resuelto_por: desacuerdo.resuelto_por,
+    resolucion: desacuerdo.resolucion,
+    versiones: await Promise.all(
+      desacuerdo.versiones.map(async (version) => ({
+        id: version.id,
+        autor: version.autor,
+        medio: version.medio,
+        texto: version.texto,
+        foto_url: await firmarTolerante(
+          almacenamiento,
+          version.foto_ruta,
+          logger,
+          `la foto de la versión ${version.id}`,
+        ),
+        creado_en: version.creado_en,
+      })),
+    ),
+  };
 }
 
 /** Cierra un desacuerdo abierto (escritura condicionada) y registra el hecho. */

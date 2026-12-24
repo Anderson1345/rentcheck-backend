@@ -86,6 +86,7 @@ export class LecturasAsistenteService {
         ...SELECT_PARA_CUENTA,
         id: true,
         creado_en: true,
+        saldo_anterior_centavos: true,
         unidad: SELECT_LUGAR,
         pagos: {
           select: {
@@ -93,6 +94,7 @@ export class LecturasAsistenteService {
             estado: true,
             monto_centavos: true,
             medio: true,
+            concepto: true,
             fecha_reportada: true,
             creado_en: true,
           },

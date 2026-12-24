@@ -1,4 +1,5 @@
 import {
+  type ConceptoPago,
   EstadoContrato,
   type EstadoPago,
   EstadoSolicitudMantenimiento,
@@ -52,6 +53,7 @@ export interface PagoParaPanel {
   estado: EstadoPago;
   monto_centavos: number;
   medio: MedioPago | null;
+  concepto: ConceptoPago;
   /** Día en que pagó (`@db.Date`): la base de los ingresos. */
   fecha_reportada: Date;
 }
@@ -71,6 +73,8 @@ export interface ContratoParaPanel extends DatosTerminacion {
   fecha_inicio: Date;
   dia_pago: number;
   canon_centavos: number;
+  cuentas_desde: Date | null;
+  ultimo_aumento_previo: Date | null;
   incrementos_ipc: DatosIncrementoParaEstadoCuenta[];
   /** Solo PENDIENTE y APROBADO: son los únicos que cuentan para períodos e ingresos. */
   pagos: PagoParaPanel[];
@@ -280,6 +284,7 @@ function periodosDe(
       fecha_fin: fechaFinParaEstadoCuenta(contrato),
       dia_pago: contrato.dia_pago,
       canon_centavos: contrato.canon_centavos,
+      cuentas_desde: contrato.cuentas_desde,
     },
     contrato.incrementos_ipc,
     contrato.pagos,
@@ -444,6 +449,7 @@ export function construirPanel(
                   (pago) =>
                     pago.estado === 'PENDIENTE' &&
                     pago.medio !== 'EFECTIVO' &&
+                    pago.concepto === 'CANON' &&
                     claveMes(pago.periodo) === claveMes(periodo.periodo),
                 )
                 .reduce((suma, pago) => suma + pago.monto_centavos, 0)
@@ -657,7 +663,7 @@ export function construirPanel(
               ultima === null || i.fecha_aplicacion.getTime() > ultima.getTime()
                 ? i.fecha_aplicacion
                 : ultima,
-            null,
+            c.ultimo_aumento_previo,
           ),
         ),
         contrato: c,

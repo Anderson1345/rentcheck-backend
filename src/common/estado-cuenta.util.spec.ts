@@ -14,6 +14,7 @@ describe('calcularEstadoCuenta', () => {
       fecha_fin: new Date(Date.UTC(2027, 8, 19)),
       dia_pago: 5,
       canon_centavos: 1_000_000,
+      cuentas_desde: null,
     };
     const hoy = new Date(Date.UTC(2026, 8, 21)); // 2026-09-21
 
@@ -31,6 +32,7 @@ describe('calcularEstadoCuenta', () => {
       fecha_fin: new Date(Date.UTC(2027, 8, 19)),
       dia_pago: 5,
       canon_centavos: 1_000_000,
+      cuentas_desde: null,
     };
     const pagos: DatosPagoParaEstadoCuenta[] = [
       {
@@ -38,6 +40,7 @@ describe('calcularEstadoCuenta', () => {
         estado: 'APROBADO',
         monto_centavos: 1_000_000,
         medio: null,
+        concepto: 'CANON',
       },
     ];
     const hoy = new Date(Date.UTC(2026, 9, 4)); // 2026-10-04, antes de la fecha límite (10-05)
@@ -55,6 +58,7 @@ describe('calcularEstadoCuenta', () => {
       fecha_fin: new Date(Date.UTC(2027, 0, 14)),
       dia_pago: 31,
       canon_centavos: 1_000_000,
+      cuentas_desde: null,
     };
     const hoy = new Date(Date.UTC(2026, 3, 1)); // 2026-04-01
 
@@ -71,6 +75,7 @@ describe('calcularEstadoCuenta', () => {
       fecha_fin: new Date(Date.UTC(2027, 0, 9)),
       dia_pago: 10,
       canon_centavos: 1_000_000,
+      cuentas_desde: null,
     };
     const pagos: DatosPagoParaEstadoCuenta[] = [
       {
@@ -78,6 +83,7 @@ describe('calcularEstadoCuenta', () => {
         estado: 'APROBADO',
         monto_centavos: 400_000,
         medio: null,
+        concepto: 'CANON',
       },
     ];
     const hoy = new Date(Date.UTC(2026, 0, 15)); // posterior a fecha_limite (01-10) + 1 día
@@ -96,6 +102,7 @@ describe('calcularEstadoCuenta', () => {
       fecha_fin: new Date(Date.UTC(2027, 0, 4)),
       dia_pago: 5,
       canon_centavos: 1_100_000, // canon vigente hoy (ya con el incremento)
+      cuentas_desde: null,
     };
     const incrementos: DatosIncrementoParaEstadoCuenta[] = [
       {
@@ -127,6 +134,7 @@ describe('calcularEstadoCuenta', () => {
       fecha_fin: new Date(Date.UTC(2026, 10, 15)), // 2026-11-15
       dia_pago: 5,
       canon_centavos: 1_000_000,
+      cuentas_desde: null,
     };
     const hoy = new Date(Date.UTC(2027, 0, 1)); // muy posterior, para no cortar por "hoy"
 
@@ -151,6 +159,7 @@ describe('calcularEstadoCuenta', () => {
       fecha_fin: new Date(Date.UTC(2027, 0, 1)),
       dia_pago: 1,
       canon_centavos: 1_300_000, // canon vigente hoy (tras el incremento de julio)
+      cuentas_desde: null,
     };
     // Orden deliberadamente desordenado: ni el primero ni el último del
     // arreglo son el "más reciente aplicable" en todos los casos.
@@ -197,11 +206,13 @@ describe('calcularEstadoCuenta', () => {
       fecha_fin: new Date(Date.UTC(2027, 0, 9)),
       dia_pago: 10,
       canon_centavos: 1_000_000,
+      cuentas_desde: null,
     };
     const enero = {
       periodo: new Date(Date.UTC(2026, 0, 1)),
       monto_centavos: 1_000_000,
       medio: 'EFECTIVO',
+      concepto: 'CANON',
     } as const;
     const estadoCon = (
       estado: 'PENDIENTE' | 'APROBADO' | 'ANULADO',
@@ -225,6 +236,7 @@ describe('calcularEstadoCuenta', () => {
       fecha_fin: new Date(Date.UTC(2027, 0, 9)),
       dia_pago: 10,
       canon_centavos: 1_000_000,
+      cuentas_desde: null,
     };
     const pagos: DatosPagoParaEstadoCuenta[] = [
       {
@@ -232,6 +244,7 @@ describe('calcularEstadoCuenta', () => {
         estado: 'PENDIENTE',
         monto_centavos: 1_000_000,
         medio: null,
+        concepto: 'CANON',
       },
     ];
     const hoy = new Date(Date.UTC(2026, 1, 20)); // muy posterior a la fecha límite
@@ -249,6 +262,7 @@ describe('calcularEstadoCuenta', () => {
       fecha_fin: new Date(Date.UTC(2026, 11, 31)),
       dia_pago: 1,
       canon_centavos: 1_000_000,
+      cuentas_desde: null,
     };
     const hoy = new Date(Date.UTC(2026, 0, 1)); // mismo día del inicio
 
@@ -266,6 +280,7 @@ describe('calcularEstadoCuenta: canon vigente por período (B-49)', () => {
       fecha_fin: new Date(Date.UTC(2027, 0, 1)),
       dia_pago: 1,
       canon_centavos: canonVigenteHoy,
+      cuentas_desde: null,
     };
   }
   const hoy = new Date(Date.UTC(2026, 5, 15)); // 2026-06-15 → 7 períodos (límites 1-ene .. 1-jul)
@@ -351,6 +366,7 @@ describe('calcularEstadoCuenta: canon vigente por período (B-49)', () => {
         estado: 'APROBADO',
         monto_centavos: 1_000_000,
         medio: null,
+        concepto: 'CANON',
       },
     ];
 
@@ -411,5 +427,63 @@ describe('derivarEstadoPagoContrato', () => {
       periodo({ estado: 'PARCIAL' }),
     ];
     expect(derivarEstadoPagoContrato(periodos)).toBe('EN_MORA');
+  });
+
+  describe('un arriendo que ya existía (BK1 F3)', () => {
+    const contrato = {
+      fecha_inicio: new Date('2024-03-10T00:00:00Z'),
+      fecha_fin: new Date('2027-03-09T00:00:00Z'),
+      dia_pago: 5,
+      canon_centavos: 1_000_000,
+    };
+    const hoy = new Date('2026-06-20T00:00:00Z');
+    const junio = new Date('2026-06-01T00:00:00Z');
+    const pago = {
+      periodo: junio,
+      estado: 'APROBADO' as const,
+      monto_centavos: 1_000_000,
+      medio: null,
+    };
+
+    it('los meses anteriores a cuentas_desde no se generan y los demás son los mismos', () => {
+      const todos = calcularEstadoCuenta(
+        { ...contrato, cuentas_desde: null },
+        [],
+        [],
+        hoy,
+      );
+      const desdeJunio = calcularEstadoCuenta(
+        { ...contrato, cuentas_desde: junio },
+        [],
+        [],
+        hoy,
+      );
+      expect(todos.length).toBeGreaterThan(24);
+      expect(desdeJunio.length).toBeGreaterThan(0);
+      expect(desdeJunio).toEqual(todos.filter((p) => p.periodo >= junio));
+    });
+
+    it('con cuentas desde el mes entrante todavía no debe nada', () => {
+      const periodos = calcularEstadoCuenta(
+        { ...contrato, cuentas_desde: new Date('2026-07-01T00:00:00Z') },
+        [],
+        [],
+        hoy,
+      );
+      expect(derivarEstadoPagoContrato(periodos)).not.toBe('EN_MORA');
+      expect(periodos.every((p) => p.periodo > junio)).toBe(true);
+    });
+
+    it('un abono al saldo de antes no paga ningún mes, aunque diga el mismo mes', () => {
+      const conConcepto = (concepto: 'CANON' | 'SALDO_ANTERIOR') =>
+        calcularEstadoCuenta(
+          { ...contrato, cuentas_desde: junio },
+          [],
+          [{ ...pago, concepto }],
+          hoy,
+        )[0].estado;
+      expect(conConcepto('CANON')).toBe('PAGADO');
+      expect(conConcepto('SALDO_ANTERIOR')).toBe('VENCIDO');
+    });
   });
 });

@@ -18,6 +18,7 @@ function datos(extra: Partial<DatosPdfRecibo> = {}): DatosPdfRecibo {
     inmueble_direccion: 'Calle 45 # 12-30',
     unidad_nombre: 'Apto 302',
     periodo: new Date('2026-10-01T00:00:00Z'),
+    concepto: 'CANON',
     monto_centavos: 150_000_000,
     fecha_reportada: new Date('2026-10-01T00:00:00Z'),
     medio: null,

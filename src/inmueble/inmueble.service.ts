@@ -18,6 +18,7 @@ import { existsSync } from 'fs';
 import { basename, extname, join } from 'path';
 import { PassThrough } from 'stream';
 import { AlmacenamientoService } from '../almacenamiento/almacenamiento.service';
+import { extensionDeRuta } from '../common/extension-de-ruta.util';
 import {
   borrarFotoPropia,
   conFotoPrincipalFirmada,
@@ -843,7 +844,7 @@ export class InmuebleService {
           agregar(
             documento.ruta,
             carpetaContrato,
-            `v${documento.version}-${documento.tipo}.pdf`,
+            `v${documento.version}-${documento.tipo}${extensionDeRuta(documento.ruta) ?? '.pdf'}`,
           );
         }
         // Contrato sin historial de documentos: se conserva la ruta heredada.

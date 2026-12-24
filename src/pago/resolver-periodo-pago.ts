@@ -1,6 +1,16 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
-import { EstadoContrato, RolSolicitante } from '@prisma/client';
+import {
+  ConceptoPago,
+  EstadoContrato,
+  EstadoPago,
+  RolSolicitante,
+} from '@prisma/client';
 import type { PeriodoEstadoCuenta } from '../common/estado-cuenta.util';
+import {
+  exigirQueQuepaEnElSaldo,
+  mesDelSaldoAnterior,
+  saldoAnteriorDe,
+} from '../common/saldo-anterior.util';
 
 function mismoMesUTC(a: Date, b: Date): boolean {
   return (
@@ -115,11 +125,27 @@ export function resolverPeriodoDePago(
  * inicio y el período se puede pagar. Es la misma para el reporte del inquilino y para lo que anota el arrendador.
  * Con `elegido` (el período resuelto antes de bloquear el contrato) el pago nunca se corre a otro mes: si ese ya
  * no se puede pagar, falla.
+ * Un abono al saldo de antes no elige mes: no pasa de lo que falta y se admite aunque el contrato ya haya terminado.
  */
 export function periodoParaPago(
-  contrato: { estado: EstadoContrato; fecha_inicio: Date },
+  contrato: {
+    estado: EstadoContrato;
+    fecha_inicio: Date;
+    cuentas_desde: Date | null;
+    saldo_anterior_centavos: number | null;
+    pagos: {
+      concepto: ConceptoPago;
+      estado: EstadoPago;
+      monto_centavos: number;
+    }[];
+  },
   periodos: PeriodoEstadoCuenta[],
-  pago: { fecha: Date; periodo?: Date },
+  pago: {
+    fecha: Date;
+    periodo?: Date;
+    concepto?: ConceptoPago;
+    monto_centavos: number;
+  },
   quien: RolSolicitante,
   elegido?: Date,
 ): Date {
@@ -130,6 +156,10 @@ export function periodoParaPago(
       mensaje:
         'La fecha reportada no puede ser anterior a la fecha de inicio del contrato.',
     });
+  }
+  if (pago.concepto === ConceptoPago.SALDO_ANTERIOR) {
+    exigirQueQuepaEnElSaldo(saldoAnteriorDe(contrato), pago.monto_centavos);
+    return mesDelSaldoAnterior(contrato.cuentas_desde ?? contrato.fecha_inicio);
   }
   const { periodo } = resolverPeriodoDePago(
     periodos,

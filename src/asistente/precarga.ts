@@ -1,4 +1,5 @@
 import {
+  type ConceptoPago,
   EstadoContrato,
   type EstadoPago,
   type MedioPago,
@@ -9,6 +10,7 @@ import {
   proximoPeriodoPorPagar,
   resumirDeuda,
 } from '../common/deuda-contrato.util';
+import { saldoAnteriorDe } from '../common/saldo-anterior.util';
 import { compararContratosDelInquilino } from '../common/orden-contratos-inquilino';
 import {
   crearAccion,
@@ -220,11 +222,13 @@ export function armarPrecargaArrendador(
 export interface ContratoParaPrecarga extends ContratoParaCuenta {
   id: string;
   creado_en: Date;
+  saldo_anterior_centavos: number | null;
   pagos: {
     periodo: Date;
     estado: EstadoPago;
     monto_centavos: number;
     medio: MedioPago | null;
+    concepto: ConceptoPago;
     fecha_reportada: Date;
     creado_en: Date;
   }[];
@@ -261,7 +265,13 @@ export function armarPrecargaInquilino(
     });
     // Uno REEMPLAZADO ya no cuenta (lo sustituyó otro del mismo período) y uno ANULADO tampoco.
     const ultimo = c.pagos
-      .filter((p) => p.estado !== 'REEMPLAZADO' && p.estado !== 'ANULADO')
+      .filter(
+        (p) =>
+          p.estado !== 'REEMPLAZADO' &&
+          p.estado !== 'ANULADO' &&
+          // Un abono al saldo de antes no es de ningún mes.
+          p.concepto === 'CANON',
+      )
       .sort(
         (a, b) =>
           b.fecha_reportada.getTime() - a.fecha_reportada.getTime() ||
@@ -274,6 +284,10 @@ export function armarPrecargaInquilino(
       estado: c.estado,
       ...pesos('saldo_en_mora', deuda.total_pendiente_centavos),
       periodos_en_mora: deuda.cantidad,
+      // No es mora ni un mes: va aparte, y solo si falta algo.
+      ...(saldoAnteriorDe(c)?.pendiente
+        ? pesos('saldo_de_antes_por_pagar', saldoAnteriorDe(c)?.pendiente)
+        : {}),
       proximo_periodo: proximo
         ? {
             periodo: fechaDeDia(proximo.periodo),

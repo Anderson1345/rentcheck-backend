@@ -42,7 +42,8 @@ model Inmueble {
   direccion              String
   ciudad                 String
   estrato                Int?
-  matricula_inmobiliaria String
+  /// Nula en un lugar creado al registrar un arriendo que ya existe (BK1 F3).
+  matricula_inmobiliaria String?
   foto_portada_ruta      String?
   /// Avalúo catastral en centavos (RP06-A). BigInt: $400.000.000 son 40.000.000.000 centavos y no caben en Int de 32 bits. La API siempre lo expone como number.
   avaluo_catastral_centavos BigInt?
@@ -81,7 +82,8 @@ model Unidad {
   numero_banos          Int?
   canon_base_centavos   Int
   ocupantes_maximos     Int?
-  acepta_mascotas       Boolean
+  /// Nulo si no se ha dicho (BK1 F3).
+  acepta_mascotas       Boolean?
   uso_permitido         UsoPermitido
   foto_principal_url    String?
   creado_en             DateTime    @default(now())
@@ -98,7 +100,8 @@ model Inquilino {
   arrendador_id     String?     @db.Uuid
   arrendador        Arrendador? @relation(fields: [arrendador_id], references: [id])
   nombre            String
-  cedula            String      @unique
+  /// Nula si nadie la ha dicho (BK1 F3): dos personas sin cédula NO son la misma.
+  cedula            String?     @unique
   telefono          String
   correo            String?     @unique
   contrasena_hash   String?
@@ -149,7 +152,8 @@ model Contrato {
   inquilino             Inquilino             @relation(fields: [inquilino_id], references: [id])
   /// Copia de lo que el arrendador escribió del inquilino (nunca se lee del perfil global).
   inquilino_nombre      String
-  inquilino_cedula      String
+  /// Nula solo en un arriendo registrado sin cédula (BK1 F3).
+  inquilino_cedula      String?
   inquilino_telefono    String
   tipo_plantilla        TipoPlantillaContrato
   canon_centavos        Int
@@ -187,6 +191,33 @@ model Contrato {
   documentos_emitidos   DocumentoEmitido[]
   hechos                Hecho[]
   desacuerdos           Desacuerdo[]
+  /// YA_EXISTIA: el arriendo es anterior a RentCheck. No genera contrato, otrosí ni PDF (BK1 F3).
+  origen                OrigenContrato        @default(CREADO_EN_RENTCHECK)
+  acuerdo               AcuerdoContrato?
+  /// Primer mes que lleva RentCheck (día 1). Los meses anteriores no se generan ni se deben.
+  cuentas_desde         DateTime?             @db.Date
+  /// Lo que se debía antes de `cuentas_desde`. No es un mes ni pone el contrato en mora.
+  saldo_anterior_centavos Int?
+  /// Si está, manda en toda prórroga en vez de restar inicio y fin.
+  termino_meses         Int?
+  /// Último aumento hecho antes de usar RentCheck: desde ahí se cuentan los 12 meses del siguiente.
+  ultimo_aumento_previo DateTime?             @db.Date
+}
+
+enum OrigenContrato {
+  CREADO_EN_RENTCHECK
+  YA_EXISTIA
+}
+
+enum AcuerdoContrato {
+  DE_PALABRA
+  ESCRITO
+}
+
+/// Qué paga un pago: un mes o el saldo de antes de usar RentCheck.
+enum ConceptoPago {
+  CANON
+  SALDO_ANTERIOR
 }
 
 
@@ -230,6 +261,8 @@ enum TipoDocumentoContrato {
   CONTRATO_ORIGINAL
   OTROSI_INCREMENTO
   OTROSI_PRORROGA
+  /// Foto o PDF del contrato escrito que subió el arrendador (BK1 F3).
+  CONTRATO_APORTADO
 }
 
 /// Historial inmutable de documentos legales de un contrato: el original y un
@@ -363,6 +396,8 @@ model Pago {
   medio           MedioPago?
   /// Quién lo escribió: el inquilino lo reportó o el arrendador lo anotó.
   registrado_por  RolSolicitante @default(INQUILINO)
+  /// SALDO_ANTERIOR no es de ningún mes: su `periodo` es el mes anterior a `Contrato.cuentas_desde` (BK1 F3).
+  concepto        ConceptoPago   @default(CANON)
   /// Quién entregó y quién recibió la plata, si se escribió: a veces es un familiar (hasta 80 caracteres).
   entregado_por   String?
   recibido_por    String?
@@ -390,6 +425,8 @@ enum TipoDesacuerdo {
   NO_LO_ENTREGUE
   /// El arrendador anuló un pago y el inquilino no está de acuerdo.
   NO_DEBIO_ANULARSE
+  /// El inquilino no está de acuerdo con el saldo de antes (sin pago; BK1 F3).
+  SALDO_NO_ES_ASI
 }
 
 /// Cómo se cerró un desacuerdo: siempre porque cedió quien podía hacerlo.
@@ -399,6 +436,7 @@ enum ResolucionDesacuerdo {
   SI_FUE_ASI
   PAGO_ANULADO
   ESTA_BIEN
+  SALDO_CORREGIDO
 }
 
 /// Las dos partes no cuentan lo mismo (BK1 F2). RentCheck guarda las versiones; no decide. A lo sumo uno abierto por
@@ -692,6 +730,8 @@ enum TipoHecho {
   DESACUERDO_ABIERTO
   DESACUERDO_VERSION_AGREGADA
   DESACUERDO_RESUELTO
+  SALDO_ANTERIOR_CORREGIDO
+  CONTRATO_APORTADO
 }
 
 enum ActorHecho {

@@ -30,6 +30,8 @@ function contrato(extra: Partial<ContratoParaPanel> = {}): ContratoParaPanel {
     fecha_fin: d('2027-08-31'),
     dia_pago: 5,
     canon_centavos: MILLON,
+    cuentas_desde: null,
+    ultimo_aumento_previo: null,
     terminacionAnticipadaSolicitada: false,
     terminacionAnticipadaSolicitadaPor: null,
     terminacionAnticipadaSolicitadaEn: null,
@@ -54,6 +56,7 @@ function pago(
     estado,
     monto_centavos: monto,
     medio: null,
+    concepto: 'CANON',
     fecha_reportada: d(fechaReportada),
   };
 }
@@ -127,6 +130,8 @@ describe('morosos (quién me debe)', () => {
           unidad_id: `u${i}`,
           fecha_inicio: d(`2026-${String(mesInicio).padStart(2, '0')}-01`),
           canon_centavos: MILLON + (i < 6 ? 0 : 500_000),
+          cuentas_desde: null,
+          ultimo_aumento_previo: null,
         }),
       );
     }
