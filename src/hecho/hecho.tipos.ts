@@ -282,6 +282,8 @@ export interface DatosDeHecho {
     antes: null;
     despues: DeUnaParte & { resolucion: ResolucionReclamo };
   };
+  /** El mes `AAAA-MM` y la huella SHA-256 del resumen que vio. */
+  CIERRE_ACEPTADO: { antes: null; despues: { mes: string; huella: string } };
 }
 
 // Falla al compilar si el enum de la base tiene un tipo sin describir, o al revés.
@@ -351,6 +353,7 @@ export const VISIBLE_PARA_INQUILINO: Record<TipoHecho, boolean> = {
   PARTE_NO_RECIBIDA: true,
   PARTE_RECLAMADA: true,
   RECLAMO_RESUELTO: true,
+  CIERRE_ACEPTADO: true,
 };
 
 export const TIPOS_VISIBLES_PARA_INQUILINO: TipoHecho[] = Object.values(

@@ -657,6 +657,15 @@ describe('Registro de hechos (e2e, BK1 F1)', () => {
     ).toBe(1);
   });
 
+  it('BK1 F11: aceptar el resumen de un mes', async () => {
+    const { id: contratoId } = await vinculado();
+    const cierre = `/contratos/${contratoId}/meses/${primerDiaDelMes(-1).slice(0, 7)}/cierre`;
+    const { huella } = (await leer(cierre, token).expect(HttpStatus.OK))
+      .body as { huella: string };
+    await post(`${cierre}/conforme`, token, { huella }).expect(HttpStatus.OK);
+    expect((await tiposDe(contratoId)).slice(-1)).toEqual(['CIERRE_ACEPTADO']);
+  });
+
   it('BK1 F5: cerrar la cuenta', async () => {
     const { inquilino, id: contratoId } = await vinculado();
     await post('/cuenta/baja', inquilino, {
@@ -940,6 +949,7 @@ describe('Registro de hechos (e2e, BK1 F1)', () => {
       'compartida',
       'con_comprobante',
       'metodo',
+      'huella',
       'peso',
       ...CAMPOS_FICHA,
     ]);

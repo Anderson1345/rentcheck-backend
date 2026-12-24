@@ -903,6 +903,7 @@ enum TipoHecho {
   PARTE_NO_RECIBIDA
   PARTE_RECLAMADA
   RECLAMO_RESUELTO
+  CIERRE_ACEPTADO
 }
 
 enum ActorHecho {

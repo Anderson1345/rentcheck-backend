@@ -19,6 +19,7 @@ Rama `feat/bk1-etapas-1-3`, desde `main` = cdd2135. Se actualiza al cerrar cada 
 | F8 IA3-B asistente estable y 12 meses | cerrada | bk1-f8 |
 | F9 SV-B1 servicios y administración | cerrada | bk1-f9 |
 | F10 SV-B2 el recibo que se reparte | cerrada | bk1-f10 |
+| F11 HA-B historia y cierre del mes | cerrada | bk1-f11 |
 
 ## F1 · HE-B — Registro de hechos
 **Plan**
@@ -316,3 +317,28 @@ La corrida completa encontró 3 fallas: `ficha_al_crear` salía en tres respuest
 - Al anular una factura repartida, quienes tenían parte reciben aviso y queda en su historia.
 
 **Pruebas existentes modificadas:** `test/hechos.e2e-spec.ts` (8 tipos nuevos), `test/alertas-feed.e2e-spec.ts` (155 rutas, 176 operaciones, 267 esquemas), `src/common/validar-contenido-archivo.spec.ts` (12 a 13 rutas de subida: foto del reclamo), `test/helpers/limpiar-bd.ts` (tablas nuevas) y `test/avisos-celular.e2e-spec.ts`: registrar un celular despacha en segundo plano con la hora real y, después de las 3 p. m., se cruzaba con la hora simulada de la prueba. Ahora espera a que termine; no cambió nada de lo que comprueba.
+
+## F11 · HA-B — Historia del arriendo y cierre del mes
+**Plan**
+1. Sin tablas nuevas: solo el valor `CIERRE_ACEPTADO` en `TipoHecho`.
+2. Una frase y un filtro por cada tipo de hecho; un tipo nuevo no compila sin los dos.
+3. Reconstruir desde las tablas lo que no tiene hecho y agrupar pagos seguidos a tiempo. Pruebas en rojo: 10 e2e.
+4. Cierre de un mes terminado, con huella y conforme de cada parte.
+5. PDF de los dos, por flujo y sin guardarlos.
+
+**Cómo quedó**
+- `GET /contratos/:id/historia` (filtro `grupo`, `limite`, `cursor`) y `/historia/pdf`; `GET /contratos/:id/meses/:mes/cierre`, `/cierre/pdf` y `POST .../cierre/conforme`. Las mismas del inquilino, bajo `/inquilino/contratos/:id`.
+- Lo reconstruido lleva `reconstruido: true`, con `actor` y `ocurrido_en` en null: solo se da el día.
+- Aceptar dos veces lo mismo deja un solo hecho. Si algo cambia, el estado pasa a `CAMBIO` y sale «Cambió después de que lo aceptaron.». No bloquea nada.
+- Roturas a propósito: (1) el conforme no mira la huella; la detectó «anular un pago después de aceptarlo hace visible el cambio». (2) Se reconstruye un pago que ya tiene hecho: al principio **ninguna prueba la vio**. Se agregó «un arriendo con todos sus hechos no reconstruye nada», que sí la detecta. Revertidas.
+
+**Diferencias y decisiones**
+- El servidor arma la historia completa en cada consulta y entrega una parte: un arriendo tiene pocos cientos de entradas.
+- Se agrupan dos o más meses seguidos a tiempo y sin novedad. Un pago tarde, no aprobado, anulado o en desacuerdo sale con todo lo suyo.
+- El cierre muestra los arreglos como estaban al terminar el mes: que uno se resuelva después no lo cambia.
+- El cierre de un mes incluye los pagos de ese mes aunque se hayan hecho después.
+- Una solicitud vieja no guarda su contrato: se asigna al arriendo que estaba en curso cuando se pidió.
+- El hecho de una foto de inventario no dice cuál foto es: si hay menos hechos que fotos, se reconstruyen las más viejas.
+- Códigos: 400 `MES_SIN_TERMINAR`, 409 `CIERRE_CAMBIO`.
+
+**Pruebas existentes modificadas:** `test/hechos.e2e-spec.ts` (tipo nuevo y clave `huella`), `test/alertas-feed.e2e-spec.ts` (165 rutas, 186 operaciones, 281 esquemas).
