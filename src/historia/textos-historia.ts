@@ -53,8 +53,19 @@ export const TEXTO_DE_HECHO: {
   DESACUERDO_VERSION_AGREGADA: ({ despues }) =>
     `Se agregó una versión al desacuerdo${despues.con_foto ? ', con foto' : ''}.`,
   DESACUERDO_RESUELTO: () => 'Se cerró el desacuerdo.',
-  SALDO_ANTERIOR_CORREGIDO: ({ despues }) =>
-    `El saldo de antes quedó en ${montoEnPesos(despues.saldo_anterior_centavos)}.`,
+  SALDO_ANTERIOR_CORREGIDO: ({ antes, despues }) => {
+    const desde =
+      despues.cuentas_desde &&
+      `Las cuentas empiezan en ${mes(despues.cuentas_desde)}.`;
+    if (
+      desde &&
+      antes.saldo_anterior_centavos === despues.saldo_anterior_centavos
+    ) {
+      return desde;
+    }
+    const saldo = `El saldo de antes quedó en ${montoEnPesos(despues.saldo_anterior_centavos ?? 0)}.`;
+    return desde ? `${saldo} ${desde}` : saldo;
+  },
   CIERRE_ACEPTADO: ({ despues }) =>
     `Se dio por bueno el resumen de ${mes(despues.mes)}.`,
   ENLACE_CREADO: ({ despues }) =>

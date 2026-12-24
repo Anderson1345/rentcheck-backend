@@ -4,6 +4,7 @@ import {
   Controller,
   HttpStatus,
   Param,
+  Patch,
   Post,
   Res,
   UnsupportedMediaTypeException,
@@ -50,6 +51,7 @@ import {
 } from './documento-contrato.service';
 import {
   ArriendoExistenteRespuestaDto,
+  CorregirSaldoAnteriorDto,
   RegistrarExistenteDto,
 } from './dto/arriendo-existente.dto';
 
@@ -107,6 +109,28 @@ export class ArriendoExistenteController {
       respuesta.setHeader('Idempotent-Replayed', 'true');
     }
     return contrato;
+  }
+
+  @Patch(':id/saldo-anterior')
+  @ApiOperation({
+    summary: 'Corregir el saldo de antes y desde cuándo van las cuentas',
+    description:
+      'Solo en un arriendo que ya existía, en cualquier estado, mientras el inquilino no haya entrado a su cuenta y el contrato no tenga ningún pago. Con las reglas de `POST /contratos/existente`: se envía uno de los dos campos o los dos, y un saldo de 0 es que no se debía nada. Recalcula la cuenta. Después de vincularse, un saldo equivocado se arregla con un desacuerdo.',
+  })
+  @ApiOkResponse({ type: ArriendoExistenteRespuestaDto })
+  @ApiBadRequestResponse({
+    description: 'VALIDACION, SIN_CAMPOS o CUENTAS_DESDE_INVALIDA.',
+  })
+  @ApiNotFoundResponse({
+    description: 'El contrato no existe o no es del arrendador.',
+  })
+  @ApiConflictResponse({ description: 'SALDO_NO_EDITABLE.' })
+  corregirSaldo(
+    @Param('id', ParseIdPipe) id: string,
+    @Body() dto: CorregirSaldoAnteriorDto,
+    @ArrendadorActual() arrendadorId: string,
+  ) {
+    return this.arriendos.corregirSaldo(id, arrendadorId, dto);
   }
 
   @Post(':id/contrato-aportado')

@@ -696,4 +696,161 @@ describe('Arriendo que ya existe (e2e, BK1 F3)', () => {
     await autenticarInquilino(app, codigoDe(contrato), 'sin-cedula@correo.com');
     expect((await enBase(contrato.id)).vinculado_en).not.toBeNull();
   });
+
+  describe('corregir el saldo y desde cuándo van las cuentas (BK1-C)', () => {
+    const corregir = (id: unknown, datos: Json, token = e.token) =>
+      e.patch(`/contratos/${String(id)}/saldo-anterior`, datos, token);
+    const hechosDe = (id: unknown) =>
+      prisma.hecho.findMany({
+        where: { contrato_id: String(id), tipo: 'SALDO_ANTERIOR_CORREGIDO' },
+        orderBy: { secuencia: 'asc' },
+      });
+    const noEditable = async (id: unknown) => {
+      const antes = await enBase(id);
+      expect(
+        codigo(
+          await corregir(id, { saldo_anterior_centavos: 77_000 }).expect(409),
+        ),
+      ).toBe('SALDO_NO_EDITABLE');
+      expect(await enBase(id)).toEqual(antes);
+      expect(await hechosDe(id)).toEqual([]);
+    };
+
+    it('cambia los dos, recalcula la cuenta y deja un hecho con antes y después; repetirlo no hace nada', async () => {
+      const contrato = await crear({ saldo_anterior_centavos: 800_000 });
+      const datos = {
+        saldo_anterior_centavos: 300_000,
+        cuentas_desde: primerDiaDelMes(-2),
+      };
+      for (let i = 0; i < 2; i += 1) {
+        const respuesta = cuerpo(
+          await corregir(contrato.id, datos).expect(200),
+        );
+        expect(respuesta).toMatchObject({
+          id: contrato.id,
+          saldo_anterior: { inicial: 300_000, pagado: 0, pendiente: 300_000 },
+          supera_tope: false,
+        });
+        expect(dia(respuesta.cuentas_desde)).toBe(primerDiaDelMes(-2));
+      }
+      const { periodos, saldo_anterior } = await cuenta(contrato.id);
+      expect(dia(periodos[0].periodo)).toBe(primerDiaDelMes(-2));
+      expect(saldo_anterior).toMatchObject({ pendiente: 300_000 });
+      expect((await enBase(contrato.id)).estado_pago).toBe('EN_MORA');
+      expect(
+        (await hechosDe(contrato.id)).map((h) => [h.antes, h.despues]),
+      ).toEqual([
+        [
+          {
+            saldo_anterior_centavos: 800_000,
+            cuentas_desde: primerDiaDelMes(),
+          },
+          {
+            saldo_anterior_centavos: 300_000,
+            cuentas_desde: primerDiaDelMes(-2),
+          },
+        ],
+      ]);
+    });
+
+    it('se puede uno solo; un saldo de 0 es que no había', async () => {
+      const contrato = await crear({ saldo_anterior_centavos: 800_000 });
+      await corregir(contrato.id, { saldo_anterior_centavos: 0 }).expect(200);
+      expect((await enBase(contrato.id)).saldo_anterior_centavos).toBeNull();
+      const con = cuerpo(
+        await corregir(contrato.id, {
+          cuentas_desde: primerDiaDelMes(1),
+        }).expect(200),
+      );
+      expect(con.saldo_anterior).toBeNull();
+      const textos = (
+        cuerpo(
+          await e.get(`/contratos/${String(contrato.id)}/historia`).expect(200),
+        ).items as { texto: string }[]
+      ).map((h) => h.texto);
+      expect(textos).toContain('El saldo de antes quedó en $0.');
+      expect(textos.some((t) => /^Las cuentas empiezan en /.test(t))).toBe(
+        true,
+      );
+    });
+
+    it('con las validaciones de creación', async () => {
+      const { id } = await crear({ fecha_inicio: enDias(-70) });
+      const mal = async (datos: Json) =>
+        codigo(await corregir(id, datos).expect(400));
+      expect(await mal({})).toBe('SIN_CAMPOS');
+      expect(await mal({ saldo_anterior_centavos: -1 })).toBe('VALIDACION');
+      expect(await mal({ saldo_anterior_centavos: 900_000_000_000 })).toBe(
+        'VALIDACION',
+      );
+      for (const cuentas_desde of [
+        primerDiaDelMes(2),
+        primerDiaDelMes(-12),
+        primerDiaDelMes().replace(/01$/, '02'),
+      ]) {
+        expect(await mal({ cuentas_desde })).toBe('CUENTAS_DESDE_INVALIDA');
+      }
+      expect(await hechosDe(id)).toEqual([]);
+    });
+
+    it('no se puede vinculado, con cualquier pago (también anulado) ni en un contrato hecho en RentCheck', async () => {
+      const vinculado = await e.existenteVinculado();
+      await noEditable(vinculado.id);
+
+      const conPago = await crear();
+      const pago = idDe(await anotar(conPago.id).expect(201));
+      await e
+        .post(`/pagos/${pago}/anular`, { motivo: 'PAGO_REPETIDO' })
+        .expect(200);
+      await noEditable(conPago.id);
+
+      await noEditable((await e.contrato()).id);
+    });
+
+    it('sí se puede en cualquier estado, y solo quien arrienda', async () => {
+      const { id } = await crear();
+      for (const estado of [
+        'VENCIDO',
+        'TERMINADO_ANTICIPADAMENTE',
+        'CANCELADO',
+      ] as const) {
+        await prisma.contrato.update({
+          where: { id: String(id) },
+          data: { estado },
+        });
+        const saldo_anterior_centavos = 10_000 + estado.length;
+        await corregir(id, { saldo_anterior_centavos }).expect(200);
+        expect(await enBase(id)).toMatchObject({
+          estado,
+          saldo_anterior_centavos,
+        });
+      }
+      const datos = { saldo_anterior_centavos: 1 };
+      await corregir(id, datos, otro.token).expect(404);
+      const v = await e.existenteVinculado();
+      await corregir(id, datos, v.inquilino).expect(401);
+    });
+
+    it('si el inquilino entra al mismo tiempo, gana uno solo y nada queda a medias', async () => {
+      const contrato = await crear();
+      const [entrada, correccion] = await Promise.all([
+        autenticarInquilino(
+          app,
+          codigoDe(contrato),
+          `carrera-saldo-${Date.now()}@correo.com`,
+        ),
+        corregir(contrato.id, { saldo_anterior_centavos: 55_000 }),
+      ]);
+      expect(entrada).toBeTruthy();
+      const quedo = await enBase(contrato.id);
+      expect(quedo.vinculado_en).not.toBeNull();
+      expect([200, 409]).toContain(correccion.status);
+      expect(quedo.saldo_anterior_centavos).toBe(
+        correccion.status === 200 ? 55_000 : null,
+      );
+      expect(await hechosDe(contrato.id)).toHaveLength(
+        correccion.status === 200 ? 1 : 0,
+      );
+    });
+  });
 });

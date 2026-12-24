@@ -1,4 +1,10 @@
-import { ApiProperty, ApiPropertyOptional, OmitType } from '@nestjs/swagger';
+import {
+  ApiProperty,
+  ApiPropertyOptional,
+  OmitType,
+  PartialType,
+  PickType,
+} from '@nestjs/swagger';
 import { AcuerdoContrato, TipoUnidad } from '@prisma/client';
 import { Transform, Type } from 'class-transformer';
 import {
@@ -181,6 +187,14 @@ export class RegistrarExistenteDto {
   @Max(MAX_CENTAVOS_INT, { message: MENSAJE_MAX_CENTAVOS_INT })
   deposito_centavos?: number;
 }
+
+/** Uno de los dos, o los dos, con las mismas reglas de al registrar. Un saldo de 0 es que no se debía nada. */
+export class CorregirSaldoAnteriorDto extends PartialType(
+  PickType(RegistrarExistenteDto, [
+    'saldo_anterior_centavos',
+    'cuentas_desde',
+  ] as const),
+) {}
 
 export class UnidadDeContratoDetalleDto extends OmitType(UnidadDePagoDto, [
   'inmueble',

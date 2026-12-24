@@ -96,6 +96,12 @@ interface CambioDeEstadoContrato {
   despues: { estado: EstadoContrato };
 }
 
+/** `cuentas_desde`, solo si cambió. */
+interface SaldoDeAntesEnHecho {
+  saldo_anterior_centavos: number | null;
+  cuentas_desde?: Dia;
+}
+
 /**
  * Forma de `antes` y `despues` de cada tipo de hecho. Solo estados, valores en centavos, fechas de día y
  * motivos de catálogo: NUNCA nombres, cédulas, teléfonos, correos, direcciones, textos escritos por personas,
@@ -196,8 +202,8 @@ export interface DatosDeHecho {
     despues: { resolucion: ResolucionDesacuerdo };
   };
   SALDO_ANTERIOR_CORREGIDO: {
-    antes: { saldo_anterior_centavos: number | null };
-    despues: { saldo_anterior_centavos: number };
+    antes: SaldoDeAntesEnHecho;
+    despues: SaldoDeAntesEnHecho;
   };
   CONTRATO_APORTADO: { antes: null; despues: { version: number } };
   /** Nunca el código ni la dirección. */

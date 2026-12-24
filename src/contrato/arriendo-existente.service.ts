@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   InternalServerErrorException,
   NotFoundException,
@@ -19,6 +20,7 @@ import {
 } from '../common/fechas-contrato.util';
 import { hoyEnBogota } from '../common/hoy-bogota.util';
 import { calcularHuellaDeCuerpo } from '../common/huella-idempotencia.util';
+import { recalcularEstadoPagoContrato } from '../common/recalcular-estado-pago';
 import {
   fechaExpiracionCodigo,
   generarCodigoAcceso,
@@ -35,9 +37,13 @@ import { PrismaService } from '../prisma/prisma.service';
 import { supera } from '../tope-canon/exigir-confirmacion-tope';
 import { TopeCanonService } from '../tope-canon/tope-canon.service';
 import { ContratoService } from './contrato.service';
-import { RegistrarExistenteDto } from './dto/arriendo-existente.dto';
+import {
+  CorregirSaldoAnteriorDto,
+  RegistrarExistenteDto,
+} from './dto/arriendo-existente.dto';
 import { plantillaEsperadaParaUnidad } from './plantilla-unidad';
 import {
+  bloquearContrato,
   bloquearUnidad,
   conReintentoDeCodigo,
   identidadPorCedula,
@@ -132,6 +138,89 @@ export class ArriendoExistenteService {
       throw error;
     }
     return this.responder(id, arrendadorId, false);
+  }
+
+  /**
+   * El saldo de antes y desde cuándo van las cuentas, mientras nadie se haya vinculado ni haya pagos: después, un saldo
+   * equivocado se arregla con un desacuerdo. Vale en cualquier estado del contrato (BK1-C).
+   */
+  async corregirSaldo(
+    id: string,
+    arrendadorId: string,
+    dto: CorregirSaldoAnteriorDto,
+  ) {
+    const saldo = dto.saldo_anterior_centavos;
+    const desde = dto.cuentas_desde && soloDia(dto.cuentas_desde);
+    if (saldo == null && desde == null) {
+      throw new BadRequestException({
+        codigo: 'SIN_CAMPOS',
+        mensaje: 'Envía saldo_anterior_centavos, cuentas_desde o los dos.',
+      });
+    }
+    const hoy = hoyEnBogota();
+    await this.prisma.$transaction(
+      async (tx) => {
+        await bloquearContrato(tx, id);
+        const contrato = await tx.contrato.findFirst({
+          where: { id, arrendador_id: arrendadorId },
+          select: {
+            origen: true,
+            vinculado_en: true,
+            fecha_inicio: true,
+            cuentas_desde: true,
+            saldo_anterior_centavos: true,
+            _count: { select: { pagos: true } },
+          },
+        });
+        if (!contrato) {
+          throw new NotFoundException('Contrato no encontrado.');
+        }
+        const { cuentas_desde: desdeAntes, saldo_anterior_centavos: antes } =
+          contrato;
+        if (
+          contrato.origen !== OrigenContrato.YA_EXISTIA ||
+          desdeAntes === null ||
+          contrato.vinculado_en !== null ||
+          contrato._count.pagos > 0
+        ) {
+          throw new ConflictException({
+            codigo: 'SALDO_NO_EDITABLE',
+            mensaje:
+              'Solo se corrige en un arriendo que ya existía, mientras no tenga pagos ni el inquilino haya entrado a su cuenta.',
+          });
+        }
+        if (desde) validarCuentasDesde(desde, contrato.fecha_inicio, hoy);
+        const nuevo = saldo == null ? antes : saldo || null;
+        const cambiaDesde =
+          desde != null && desde.getTime() !== desdeAntes.getTime();
+        if (nuevo === antes && !cambiaDesde) return;
+
+        await tx.contrato.update({
+          where: { id },
+          data: {
+            saldo_anterior_centavos: nuevo,
+            ...(cambiaDesde && { cuentas_desde: desde }),
+          },
+          select: { id: true },
+        });
+        await registrarHecho(tx, {
+          tipo: 'SALDO_ANTERIOR_CORREGIDO',
+          contrato_id: id,
+          quien: elArrendador(arrendadorId),
+          antes: {
+            saldo_anterior_centavos: antes,
+            ...(cambiaDesde && { cuentas_desde: diaDeHecho(desdeAntes) }),
+          },
+          despues: {
+            saldo_anterior_centavos: nuevo,
+            ...(cambiaDesde && { cuentas_desde: diaDeHecho(desde) }),
+          },
+        });
+        await recalcularEstadoPagoContrato(tx, id, hoy);
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
+    );
+    return (await this.responder(id, arrendadorId, false)).contrato;
   }
 
   /** Lo que se puede revisar sin la base. */
