@@ -42,6 +42,17 @@ describe('paginaEnlace', () => {
     expect(html).not.toContain('Quintanilla');
   });
 
+  it('junto al PDF avisa que trae nombres y la dirección; sin PDF no', () => {
+    const aviso =
+      '<p class="nota">El PDF trae nombres y la dirección. No lo reenvíes a otras personas.</p>';
+    expect(paginaEnlace(datos)).toContain(
+      `Descargar el recibo (PDF)</a>\n${aviso}`,
+    );
+    expect(paginaEnlace({ ...datos, con_pdf: false })).not.toContain(
+      'No lo reenvíes',
+    );
+  });
+
   it('un abono al saldo de antes no dice un mes', () => {
     const html = paginaEnlace({
       ...datos,

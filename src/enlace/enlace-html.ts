@@ -127,7 +127,8 @@ export function paginaEnlace(
     `<dl>
 ${fila('Valor', montoEnPesos(pago.monto_centavos))}${fila('Qué cubre', loQueCubre(pago))}${fila('Fecha del pago', fechaLarga(pago.fecha_reportada))}${fila('Medio', pago.medio && medioEnTexto(pago.medio))}${fila('Quién recibió', quienRecibio)}${fila('Quién paga el arriendo', primerNombre(inquilino))}${fila('Quién arrienda', primerNombre(arrendador))}</dl>`,
     datos.con_pdf
-      ? `<a class="boton claro" href="/e/${escaparHtml(codigo)}/recibo.pdf">Descargar el recibo (PDF)</a>`
+      ? `<a class="boton claro" href="/e/${escaparHtml(codigo)}/recibo.pdf">Descargar el recibo (PDF)</a>
+<p class="nota">El PDF trae nombres y la dirección. No lo reenvíes a otras personas.</p>`
       : '',
     datos.respondido
       ? `<p><strong>${datos.respondido.desde_enlace ? 'Se respondió desde el enlace' : 'Se respondió desde la cuenta de RentCheck'}: «${RESPUESTA[datos.respondido.respuesta]}»</strong></p>
