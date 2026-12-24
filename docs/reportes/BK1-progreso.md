@@ -391,3 +391,8 @@ La corrida completa encontró 3 fallas: `ficha_al_crear` salía en tres respuest
 - **Duda:** anular una factura después de emitir un paz y salvo completo se permite y no cambia el documento. ¿Debe avisarse o impedirse?
 
 **Pruebas existentes modificadas:** `test/hechos.e2e-spec.ts` (clave `alcance`), `test/alertas-feed.e2e-spec.ts` (168 rutas, 189 operaciones, 293 esquemas).
+
+## Cierre del bloque C
+- Todas las e2e: 86 archivos, 1.137 pruebas, sin fallas. Unitarias: 124 archivos, 1.563 pruebas.
+- La prueba manual mostró «de el agua» en la historia y en los avisos del reparto. Corregido en `296a795` con `conDe` (`textos-reparto.ts`) y su prueba.
+- Reporte: `BK1-C.md`. Las 13 fases están cerradas; no queda nada pendiente de código en este encargo.
