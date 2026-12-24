@@ -124,6 +124,11 @@ const SELECT_INMUEBLE_RESUMEN = {
   creado_en: true,
 } as const satisfies Prisma.InmuebleSelect;
 
+/** Columnas del contrato que son solo para adentro: no salen en ninguna respuesta. */
+const NO_SALE = {
+  ficha_al_crear: true,
+} as const satisfies Prisma.ContratoOmit;
+
 @Injectable()
 export class ContratoService {
   private readonly logger = new Logger(ContratoService.name);
@@ -176,6 +181,7 @@ export class ContratoService {
           inmueble: { arrendador_id: arrendadorId },
         },
       },
+      omit: NO_SALE,
       include: {
         unidad: {
           select: {
@@ -238,6 +244,7 @@ export class ContratoService {
           inmueble: { arrendador_id: arrendadorId },
         },
       },
+      omit: NO_SALE,
       include: {
         unidad: true,
         incrementos_ipc: true,
@@ -908,6 +915,7 @@ export class ContratoService {
 
     const creado = await this.prisma.contrato.findUniqueOrThrow({
       where: { id: contratoConfirmado.id },
+      omit: NO_SALE,
       include: {
         codigo_acceso: true,
         unidad: {

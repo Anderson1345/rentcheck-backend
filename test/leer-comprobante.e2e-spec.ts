@@ -521,12 +521,6 @@ describe('Lector de comprobantes (e2e, RP19-A)', () => {
       const r = await leer().expect(HttpStatus.SERVICE_UNAVAILABLE);
       expect((r.body as CuerpoError).codigo).toBe('IA_NO_DISPONIBLE');
     });
-
-    it('proveedor ocupado con espera larga: 429 IA_PROVEEDOR_OCUPADO', async () => {
-      canal.fallar(TAREA, new ErrorProveedorIa('CUOTA', 'limitado', 30000));
-      const r = await leer().expect(HttpStatus.TOO_MANY_REQUESTS);
-      expect((r.body as CuerpoError).codigo).toBe('IA_PROVEEDOR_OCUPADO');
-    });
   });
 
   describe('la imagen y lo leído nunca van a logs, UsoIa ni errores', () => {
@@ -611,5 +605,17 @@ describe('Lector de comprobantes (e2e, RP19-A)', () => {
         process.env.IA_PROVEEDOR = proveedor;
       }
     }, 60000);
+  });
+
+  // Va de último: la pausa que pide el proveedor vale para todas las personas y sigue corriendo (BK1 F8).
+  describe('proveedor ocupado con espera larga', () => {
+    it('429 IA_PROVEEDOR_OCUPADO, y mientras dure la pausa no se le insiste', async () => {
+      canal.fallar(TAREA, new ErrorProveedorIa('CUOTA', 'limitado', 30000));
+      for (let i = 0; i < 2; i += 1) {
+        const r = await leer().expect(HttpStatus.TOO_MANY_REQUESTS);
+        expect((r.body as CuerpoError).codigo).toBe('IA_PROVEEDOR_OCUPADO');
+      }
+      expect(canal.llamadas).toHaveLength(1);
+    });
   });
 });

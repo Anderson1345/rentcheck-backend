@@ -407,6 +407,16 @@ describe('Ficha única de la unidad (BK1 F6)', () => {
       expect(await leer()).toEqual(antes);
     });
 
+    it('la ficha de ese día es solo para adentro: ninguna respuesta del contrato la trae', async () => {
+      const creado = await contratoAqui();
+      const lista = await e.get('/contratos').expect(200);
+      const detalle = await e.get(`/contratos/${creado.id}`).expect(200);
+      for (const cuerpo of [creado, lista.body, detalle.body] as unknown[]) {
+        expect(JSON.stringify(cuerpo)).toContain(creado.id);
+        expect(JSON.stringify(cuerpo)).not.toContain('ficha_al_crear');
+      }
+    });
+
     it('el arriendo que ya existía también guarda la ficha de ese día', async () => {
       await cambiar({ piso: 7 }).expect(200);
       const id = idDe(
