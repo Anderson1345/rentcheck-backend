@@ -206,6 +206,13 @@ export class NoParticipaDto {
   /** SIN_ARRIENDO: nadie vivía ahí ese mes. NO_SE_REPARTE: ese mes el servicio se pagaba de otra forma. */
   @ApiProperty({ enum: MOTIVOS_NO_PARTICIPA })
   motivo!: (typeof MOTIVOS_NO_PARTICIPA)[number];
+
+  /**
+   * Si quien arrienda paga lo de esa unidad: sin arriendo, por porcentaje y por partes iguales. Su peso ya va sumado en
+   * la parte de quien arrienda.
+   */
+  @ApiProperty()
+  la_asume_quien_arrienda!: boolean;
 }
 
 export class VistaPreviaRepartoDto {
@@ -233,7 +240,7 @@ export class VistaPreviaRepartoDto {
   @ApiProperty({ type: () => [ParteVistaPreviaDto] })
   partes!: ParteVistaPreviaDto[];
 
-  /** Están en la regla y este mes no participan: su peso se reparte entre los demás. */
+  /** Están en la regla y este mes no participan. */
   @ApiProperty({ type: () => [NoParticipaDto] })
   no_participan!: NoParticipaDto[];
 }

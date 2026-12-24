@@ -347,30 +347,183 @@ describe('El recibo que se reparte (BK1 F10)', () => {
       await e.get(`/facturas-servicio/${id}/reparto`).expect(404);
     });
 
-    it('una unidad sin arriendo ese mes no participa', async () => {
-      const sola = await unidadNueva('Apto Vacío');
-      await guardarRegla({
-        ...regla('PERSONAS', [
-          [ana, 3],
-          [beto, 5],
-        ]),
+    describe('una unidad sin arriendo ese mes', () => {
+      let sola: string;
+      beforeEach(async () => {
+        sola = await unidadNueva('Apto Vacío');
+      });
+      const conVacia = (
+        metodo: string,
+        pesos: [Vecino | null, number][],
+        vacia: number,
+      ) => ({
+        ...regla(metodo, pesos),
         participantes: [
-          ...participantes([
-            [ana, 3],
-            [beto, 5],
-          ]),
-          { unidad_id: sola, peso: 2 },
+          ...participantes(pesos),
+          { unidad_id: sola, peso: vacia },
         ],
-      }).expect(200);
-      const vista = await previa(await factura());
-      expect(vista.no_participan).toEqual([
-        { unidad: 'Apto Vacío', motivo: 'SIN_ARRIENDO' },
-      ]);
-      expect(vista.partes.map((p) => p.valor_centavos)).toEqual([
-        4_500_000, 7_500_000,
-      ]);
-      // Nunca tuvo arriendo: se puede eliminar aunque esté en la regla.
-      await e.eliminar(`/inmuebles/${inmuebleId}/unidades/${sola}`).expect(200);
+      });
+      const resumen = ({ partes }: VistaPreviaRepartoDto) =>
+        partes.map((p) => [p.unidad, p.peso, p.valor_centavos]);
+      const vacio = (asume: boolean) => [
+        {
+          unidad: 'Apto Vacío',
+          motivo: 'SIN_ARRIENDO',
+          la_asume_quien_arrienda: asume,
+        },
+      ];
+
+      it('por personas no cuenta: ahí no vive nadie', async () => {
+        // La de 4 está vacía: la de 3 paga todo.
+        await guardarRegla(conVacia('PERSONAS', [[ana, 3]], 4)).expect(200);
+        const vista = await previa(await factura());
+        expect(vista.no_participan).toEqual(vacio(false));
+        expect(resumen(vista)).toEqual([[ana.nombreUnidad, 3, 12_000_000]]);
+        // Nunca tuvo arriendo: se puede eliminar aunque esté en la regla.
+        await e
+          .eliminar(`/inmuebles/${inmuebleId}/unidades/${sola}`)
+          .expect(200);
+      });
+
+      it('50 y 50: la otra paga 50 y quien arrienda, 50; quien vive ahí lo ve sin saber cuál unidad', async () => {
+        await guardarRegla(conVacia('PORCENTAJE', [[ana, 50]], 50)).expect(200);
+        const id = await factura();
+        const vista = await previa(id);
+        expect(vista.no_participan).toEqual(vacio(true));
+        expect(resumen(vista)).toEqual([
+          [ana.nombreUnidad, 50, 6_000_000],
+          [null, 50, 6_000_000],
+        ]);
+        await enviar(id);
+        const mias = await e
+          .get(`/inquilino/contratos/${ana.id}/partes`, ana.token)
+          .expect(200);
+        expect(cuerpo<MiParteDto[]>(mias)[0]).toMatchObject({
+          peso: 50,
+          valor_centavos: 6_000_000,
+          calculo: '50 % de $120.000 son $60.000.',
+          participantes: [
+            { quien: 'TU', peso: 50 },
+            { quien: 'QUIEN_ARRIENDA', peso: 50 },
+          ],
+        });
+        expect(mias.text).not.toContain('Apto Vacío');
+        expect(mias.text).not.toContain(sola);
+      });
+
+      it('partes iguales: se suma a la que quien arrienda ya tenía', async () => {
+        await guardarRegla(
+          conVacia(
+            'PARTES_IGUALES',
+            [
+              [ana, 1],
+              [beto, 1],
+              [null, 1],
+            ],
+            1,
+          ),
+        ).expect(200);
+        const vista = await previa(await factura());
+        expect(vista.no_participan).toEqual(vacio(true));
+        expect(resumen(vista)).toEqual([
+          [ana.nombreUnidad, 1, 3_000_000],
+          [beto.nombreUnidad, 1, 3_000_000],
+          [null, 2, 6_000_000],
+        ]);
+      });
+
+      it('si ese mes el servicio no se repartía, sigue sin contar en ningún método', async () => {
+        const id = await factura();
+        for (const metodo of ['PORCENTAJE', 'PARTES_IGUALES', 'PERSONAS']) {
+          await entorno.prisma.servicioUnidad.updateMany({
+            where: { unidad_id: beto.unidadId },
+            data: { modo: 'SE_REPARTE' },
+          });
+          await guardarRegla(
+            regla(metodo, [
+              [ana, 50],
+              [beto, 50],
+            ]),
+          ).expect(200);
+          await entorno.prisma.servicioUnidad.updateMany({
+            where: { unidad_id: beto.unidadId },
+            data: { modo: 'QUIEN_VIVE_AHI' },
+          });
+          const vista = await previa(id);
+          expect(vista.no_participan).toEqual([
+            {
+              unidad: beto.nombreUnidad,
+              motivo: 'NO_SE_REPARTE',
+              la_asume_quien_arrienda: false,
+            },
+          ]);
+          expect(vista.partes.map((p) => p.valor_centavos)).toEqual([
+            12_000_000,
+          ]);
+        }
+      });
+
+      it('un reparto de antes no cambia solo, y su reclamo se puede responder', async () => {
+        await guardarRegla(conVacia('PORCENTAJE', [[ana, 50]], 50)).expect(200);
+        const ids = [await factura(), await factura(9_000_000)];
+        for (const id of ids) {
+          await enviar(id);
+          // Como quedaba antes: la otra unidad pagaba todo y quien arrienda no salía.
+          const { id: reparto } =
+            await entorno.prisma.repartoFactura.findFirstOrThrow({
+              where: { factura_id: id },
+            });
+          await entorno.prisma.parteFactura.deleteMany({
+            where: { reparto_id: reparto, contrato_id: null },
+          });
+          const { valor_centavos } =
+            await entorno.prisma.facturaServicio.findUniqueOrThrow({
+              where: { id },
+            });
+          await entorno.prisma.parteFactura.updateMany({
+            where: { reparto_id: reparto },
+            data: { valor_centavos },
+          });
+          await entorno.prisma.repartoFactura.update({
+            where: { id: reparto },
+            data: { huella: `de-antes-${id}` },
+          });
+        }
+        const viejas = await partesDe(ana);
+        expect(viejas.map((p) => p.valor_centavos).sort()).toEqual([
+          12_000_000, 9_000_000,
+        ]);
+        for (const p of viejas) {
+          await comoInquilino(ana, p.id, 'reclamo', {
+            motivo: 'VALOR_NO_COINCIDE',
+          }).expect(200);
+        }
+        const [aceptar, rechazar] = ids;
+        const reclamoDe = async (id: string) =>
+          deQuien(await ver(id), ana).reclamos[0].id;
+
+        const { huella, cambia } = await previa(aceptar);
+        expect(cambia).toBe(true);
+        const nuevo = cuerpo<RepartoDto>(
+          await e
+            .post(`/reclamos-parte/${await reclamoDe(aceptar)}/aceptar`, {
+              huella,
+            })
+            .expect(200),
+        );
+        expect(deQuien(nuevo, ana).valor_centavos).toBe(6_000_000);
+        expect(deQuien(nuevo, null).valor_centavos).toBe(6_000_000);
+
+        const igual = cuerpo<RepartoDto>(
+          await e
+            .post(`/reclamos-parte/${await reclamoDe(rechazar)}/rechazar`, {
+              explicacion: 'Así se había acordado.',
+            })
+            .expect(200),
+        );
+        expect(igual.version).toBe(1);
+        expect(deQuien(igual, ana).valor_centavos).toBe(9_000_000);
+      });
     });
 
     it('sin regla lo dice, y una factura de una sola unidad no se reparte', async () => {

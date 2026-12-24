@@ -33,6 +33,46 @@ export function pesoParaMostrar(metodo: MetodoReparto, peso: number): number {
   return metodo === 'PORCENTAJE' ? peso / CENTESIMAS : peso;
 }
 
+/** Va de último en los empates, después de cualquier unidad (sus claves son uuid). */
+export const CLAVE_ARRENDADOR = 'z';
+
+export interface Participante {
+  clave: string;
+  /** `null`: es quien arrienda. */
+  contrato_id: string | null;
+  unidad: string | null;
+  peso: number;
+}
+
+/**
+ * Una unidad sin arriendo ese mes (BK1-C): lo suyo lo asume quien arrienda, para que las demás no paguen de más. Por
+ * personas no hay nada que asumir: ahí no vive nadie.
+ */
+export function asumeQuienArrienda(
+  metodo: MetodoReparto,
+  peso: number,
+): boolean {
+  return metodo !== 'PERSONAS' && peso > 0;
+}
+
+/** Suma a quien arrienda el peso de las unidades vacías; si no participaba, entra con ese peso. */
+export function conLoAsumido(
+  participan: readonly Participante[],
+  asumido: number,
+): Participante[] {
+  if (asumido === 0) return [...participan];
+  const propio = participan.find((p) => p.contrato_id === null);
+  return [
+    ...participan.filter((p) => p !== propio),
+    {
+      clave: CLAVE_ARRENDADOR,
+      contrato_id: null,
+      unidad: null,
+      peso: (propio?.peso ?? 0) + asumido,
+    },
+  ];
+}
+
 export interface ContratoDelMes {
   id: string;
   fecha_inicio: Date;

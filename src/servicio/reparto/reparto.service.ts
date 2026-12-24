@@ -53,7 +53,15 @@ import {
   RepartoDto,
   VistaPreviaRepartoDto,
 } from './dto/reparto.dto';
-import { contratoDelMes, estadoDeParte, pesoParaMostrar } from './parte.util';
+import {
+  asumeQuienArrienda,
+  CLAVE_ARRENDADOR,
+  conLoAsumido,
+  contratoDelMes,
+  estadoDeParte,
+  Participante,
+  pesoParaMostrar,
+} from './parte.util';
 import {
   PesoDeUnidad,
   pesosValidos,
@@ -72,9 +80,6 @@ import {
   textoReclamo,
   textoReclamoResuelto,
 } from './textos-reparto';
-
-/** Va de último en los empates, después de cualquier unidad (sus claves son uuid). */
-const CLAVE_ARRENDADOR = 'z';
 
 const SELECT_RECLAMO = {
   id: true,
@@ -619,12 +624,11 @@ export class RepartoService {
       },
     });
     const no_participan: NoParticipaDto[] = [];
-    const participan: (Omit<ParteCalculada, 'valor_centavos' | 'anterior'> & {
-      clave: string;
-    })[] = [];
+    const conArriendo: Participante[] = [];
+    let asumido = 0;
     for (const { unidad_id, peso } of pesos) {
       if (unidad_id === null) {
-        participan.push({
+        conArriendo.push({
           clave: CLAVE_ARRENDADOR,
           contrato_id: null,
           unidad: null,
@@ -643,19 +647,23 @@ export class RepartoService {
         filaEnMes(unidad.servicios, factura.servicio, factura.mes)?.modo ===
         ModoServicio.SE_REPARTE;
       if (!contrato || !seReparte) {
+        const asume = !contrato && asumeQuienArrienda(metodo, peso);
+        if (asume) asumido += peso;
         no_participan.push({
           unidad: unidad.nombre,
           motivo: contrato ? 'NO_SE_REPARTE' : 'SIN_ARRIENDO',
+          la_asume_quien_arrienda: asume,
         });
         continue;
       }
-      participan.push({
+      conArriendo.push({
         clave: unidad_id,
         contrato_id: contrato.id,
         unidad: unidad.nombre,
         peso,
       });
     }
+    const participan = conLoAsumido(conArriendo, asumido);
     if (!participan.some((p) => p.contrato_id && p.peso > 0)) {
       throw new ConflictException({
         codigo: 'SIN_PARTICIPANTES',
