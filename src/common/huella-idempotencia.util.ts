@@ -1,3 +1,4 @@
+import type { MedioPago } from '@prisma/client';
 import { createHash } from 'crypto';
 
 function sha256Hex(contenido: Buffer | string): string {
@@ -13,7 +14,10 @@ export interface DatosHuellaPago {
   monto_centavos: number;
   fecha_reportada: Date;
   periodo?: Date | null;
-  comprobante: Buffer;
+  comprobante: Buffer | null;
+  medio?: MedioPago;
+  entregado_por?: string;
+  recibido_por?: string;
 }
 
 export interface DatosHuellaSolicitud {
@@ -30,7 +34,11 @@ export function calcularHuellaPago(datos: DatosHuellaPago): string {
     monto_centavos: datos.monto_centavos,
     fecha_reportada: fechaISO(datos.fecha_reportada),
     periodo: datos.periodo ? fechaISO(datos.periodo) : null,
-    comprobante: sha256Hex(datos.comprobante),
+    comprobante: datos.comprobante ? sha256Hex(datos.comprobante) : null,
+    // JSON.stringify omite lo que no llegó: la huella de un reporte sin estos campos es la misma de siempre.
+    medio: datos.medio,
+    entregado_por: datos.entregado_por,
+    recibido_por: datos.recibido_por,
   });
   return sha256Hex(canonico);
 }

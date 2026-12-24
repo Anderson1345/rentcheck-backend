@@ -1,4 +1,8 @@
-import { EstadoContrato, type EstadoPago } from '@prisma/client';
+import {
+  EstadoContrato,
+  type EstadoPago,
+  type MedioPago,
+} from '@prisma/client';
 import {
   type ContratoParaCuenta,
   periodosDeContrato,
@@ -220,6 +224,7 @@ export interface ContratoParaPrecarga extends ContratoParaCuenta {
     periodo: Date;
     estado: EstadoPago;
     monto_centavos: number;
+    medio: MedioPago | null;
     fecha_reportada: Date;
     creado_en: Date;
   }[];
@@ -254,9 +259,9 @@ export function armarPrecargaInquilino(
         ? { monto_centavos: montoProximo, fecha_limite: proximo.fecha_limite }
         : null,
     });
-    // Uno REEMPLAZADO ya no cuenta: lo sustituyó otro del mismo período.
+    // Uno REEMPLAZADO ya no cuenta (lo sustituyó otro del mismo período) y uno ANULADO tampoco.
     const ultimo = c.pagos
-      .filter((p) => p.estado !== 'REEMPLAZADO')
+      .filter((p) => p.estado !== 'REEMPLAZADO' && p.estado !== 'ANULADO')
       .sort(
         (a, b) =>
           b.fecha_reportada.getTime() - a.fecha_reportada.getTime() ||

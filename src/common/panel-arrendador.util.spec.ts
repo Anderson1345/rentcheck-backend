@@ -53,6 +53,7 @@ function pago(
     periodo: d(periodo),
     estado,
     monto_centavos: monto,
+    medio: null,
     fecha_reportada: d(fechaReportada),
   };
 }

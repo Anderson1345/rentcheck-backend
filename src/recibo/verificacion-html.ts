@@ -98,6 +98,7 @@ ${estado}
 <dt>Período que cubre</dt><dd>${escaparHtml(mesYAnio(resultado.periodo))}</dd>
 <dt>Huella SHA-256 del PDF</dt><dd>${escaparHtml(resultado.hash_sha256)}</dd>
 </dl>
+<p class="nota">Este código prueba que RentCheck emitió el recibo y que no se ha cambiado. No prueba que la plata haya cambiado de manos.</p>
 <p class="nota">Para comprobar tu archivo, calcula su huella SHA-256 y compárala con la de arriba: deben ser idénticas.</p>`,
   );
 }

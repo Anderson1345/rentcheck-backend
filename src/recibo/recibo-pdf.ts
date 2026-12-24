@@ -1,6 +1,8 @@
+import type { MedioPago, RolSolicitante } from '@prisma/client';
 import {
   fechaLarga,
   fechaLargaBogota,
+  medioEnTexto,
   mesYAnio,
   montoEnPesos,
 } from './formato-recibo';
@@ -29,14 +31,24 @@ export interface DatosPdfRecibo {
   /** Primer día del mes que cubre el pago. */
   periodo: Date;
   monto_centavos: number;
-  /** Día en que el inquilino dice que pagó. */
+  /** Día en que se pagó, según quien lo anotó. */
   fecha_reportada: Date;
+  /** null si no se dijo: la fila no sale. */
+  medio: MedioPago | null;
+  anotado_por: RolSolicitante;
+  entregado_por: string | null;
+  recibido_por: string | null;
   url_verificacion: string;
 }
 
-const LEYENDA =
-  'Constancia generada por RentCheck del pago reportado por el inquilino y aprobado por el arrendador. ' +
-  'No es factura electrónica ni documento equivalente.';
+const LEYENDA: Record<RolSolicitante, string> = {
+  INQUILINO:
+    'Constancia generada por RentCheck del pago reportado por el inquilino y aprobado por el arrendador. ' +
+    'No es factura electrónica ni documento equivalente.',
+  ARRENDADOR:
+    'Constancia generada por RentCheck del pago que anotó el arrendador. ' +
+    'No es factura electrónica ni documento equivalente.',
+};
 
 /**
  * Recibo de pago en PDF (A4, una página): encabezado con la etiqueta, los datos del pago, el código QR
@@ -95,9 +107,22 @@ function dibujar(doc: PDFKit.PDFDocument, datos: DatosPdfRecibo): void {
   y = fila(
     doc,
     y,
-    'Fecha en que el inquilino reportó el pago',
+    datos.anotado_por === 'ARRENDADOR'
+      ? 'Fecha del pago'
+      : 'Fecha en que el inquilino reportó el pago',
     fechaLarga(datos.fecha_reportada),
   );
+  const anotado = `Lo anotó ${datos.anotado_por === 'ARRENDADOR' ? 'el arrendador' : 'el inquilino'}`;
+  y = datos.medio
+    ? fila(doc, y, 'Medio de pago', `${medioEnTexto(datos.medio)}. ${anotado}.`)
+    : fila(doc, y, 'Registro', `${anotado}.`);
+  const manos = [
+    ...(datos.entregado_por ? [`Entregó ${datos.entregado_por}.`] : []),
+    ...(datos.recibido_por ? [`Recibió ${datos.recibido_por}.`] : []),
+  ];
+  if (manos.length > 0) {
+    y = fila(doc, y, 'Quién entregó y quién recibió', manos.join(' '));
+  }
   y = fila(doc, y, 'Monto recibido', montoEnPesos(datos.monto_centavos), true);
 
   // Código QR y cómo verificarlo.
@@ -137,5 +162,5 @@ function dibujar(doc: PDFKit.PDFDocument, datos: DatosPdfRecibo): void {
     .font('Helvetica')
     .fontSize(8.5)
     .fillColor(COLOR_SECUNDARIO)
-    .text(LEYENDA, MARGEN, y, { width: ANCHO });
+    .text(LEYENDA[datos.anotado_por], MARGEN, y, { width: ANCHO });
 }

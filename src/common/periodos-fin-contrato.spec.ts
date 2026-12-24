@@ -125,6 +125,7 @@ describe('períodos hasta la fecha de fin (B-92, Contexto 5.15)', () => {
       periodo: p.periodo,
       estado: 'APROBADO' as const,
       monto_centavos: p.canon_vigente_centavos,
+      medio: null,
     }));
     const periodos = calcularEstadoCuenta(c, [], pagos, LEJOS);
     expect(periodos).toHaveLength(12);

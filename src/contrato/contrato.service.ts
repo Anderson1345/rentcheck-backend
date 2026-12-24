@@ -94,7 +94,9 @@ const SELECT_CONTRATO_PARA_ESTADO_CUENTA = {
       canon_nuevo_centavos: true,
     },
   },
-  pagos: { select: { periodo: true, estado: true, monto_centavos: true } },
+  pagos: {
+    select: { periodo: true, estado: true, monto_centavos: true, medio: true },
+  },
 } as const satisfies Prisma.ContratoSelect;
 
 const SELECT_INMUEBLE_RESUMEN = {

@@ -79,6 +79,7 @@ Los archivos de docs/ son copias de solo lectura: no los modifiques; si encuentr
 - Un cuerpo que debe rechazar campos de más usa `CuerpoEstrictoPipe` (`src/common/pipes/cuerpo-estricto.pipe.ts`), con el parámetro tipado como interfaz.
 - Cuotas de IA por defecto: 120 por usuario y 800 globales por día de Bogotá (configurables por variable de entorno); el global se mantiene por debajo de 1.000, el límite gratuito diario del proveedor.
 - Hechos (BK1 F1): todo cambio nuevo registra su hecho con `registrarHecho(tx, ...)` (`src/hecho/`), en la MISMA transacción y solo si su escritura condicionada aplicó. La base rechaza cambiarlos o borrarlos. Un tipo nuevo se agrega en `TipoHecho`, `DatosDeHecho` (forma de `antes` y `despues`) y `VISIBLE_PARA_INQUILINO`. Nunca llevan datos personales, textos escritos por personas, códigos, rutas ni URL.
+- Pagos (BK1 F2): lo que suma en la cuenta es `Pago.estado` = APROBADO; `situacion` (`situacionDelPago`) es solo lo que se le dice a la persona. Todo lector de pagos para la cuenta selecciona `medio`: un EFECTIVO pendiente no pone el período en revisión. Un pago aprobado no se corrige: se anula (ANULADO, y su `DocumentoEmitido` queda con `anulado_en`). Los desacuerdos pasan por `abrirDesacuerdo`/`cerrarDesacuerdo` (`src/pago/desacuerdo`): uno abierto por pago, las versiones solo se agregan, cierra quien cede (`REGLA_DE_RESOLUCION`) y ningún texto dice quién tiene la razón.
 
 ## Verificación antes de reportar
 npx prisma generate && npx tsc --noEmit && npm run lint && npm run test:e2e

@@ -79,12 +79,13 @@ const contrato = (
 });
 const pago = (
   periodo: string,
-  estado: 'APROBADO' | 'PENDIENTE' | 'REEMPLAZADO',
+  estado: 'APROBADO' | 'PENDIENTE' | 'REEMPLAZADO' | 'ANULADO',
   fecha = periodo,
 ) => ({
   periodo: dia(periodo),
   estado,
   monto_centavos: 1_000_000_00,
+  medio: null,
   fecha_reportada: dia(fecha),
   creado_en: dia(fecha),
 });
@@ -223,6 +224,21 @@ describe('RESUMEN_INICIAL del inquilino', () => {
         fecha: '2026-10-04',
         estado: 'APROBADO',
       },
+    });
+  });
+
+  it('un pago anulado no es el último pago ni baja la deuda', () => {
+    const c = primero([
+      contrato({
+        pagos: [
+          pago('2026-10-01', 'APROBADO', '2026-10-04'),
+          pago('2026-11-01', 'ANULADO', '2026-11-04'),
+        ],
+      }),
+    ]);
+    expect(c).toMatchObject({
+      saldo_en_mora_cop: '$2.000.000',
+      ultimo_pago: { periodo: '2026-10-01', estado: 'APROBADO' },
     });
   });
 

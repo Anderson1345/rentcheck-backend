@@ -4,7 +4,12 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { DocumentoEmitido, Prisma, TipoDocumentoEmitido } from '@prisma/client';
+import {
+  DocumentoEmitido,
+  EstadoPago,
+  Prisma,
+  TipoDocumentoEmitido,
+} from '@prisma/client';
 import { AlmacenamientoService } from '../almacenamiento/almacenamiento.service';
 import { contratoVinculadoDelInquilino } from '../common/contrato-vinculado-inquilino';
 import {
@@ -13,6 +18,7 @@ import {
 } from '../common/deuda-contrato.util';
 import { firmarTolerante } from '../common/firma-tolerante';
 import { hoyEnBogota } from '../common/hoy-bogota.util';
+import { bloquearContrato } from '../contrato/reglas-contrato';
 import { diaDeHecho } from '../hecho/hecho.tipos';
 import { elArrendador, registrarHecho } from '../hecho/registrar-hecho';
 import { PrismaService } from '../prisma/prisma.service';
@@ -35,6 +41,8 @@ const MENSAJE_NO_PROCEDE = {
   DEUDA_VENCIDA: 'El contrato tiene cánones vencidos sin pagar.',
   PAGO_EN_REVISION:
     'Hay un pago en revisión: apruébalo o recházalo antes de emitir el paz y salvo.',
+  DESACUERDO_ABIERTO:
+    'Hay un desacuerdo abierto sobre un pago: ciérrenlo antes de emitir el paz y salvo.',
 } as const;
 
 /**
@@ -61,6 +69,10 @@ export class PazYSalvoService {
    */
   insertarFila(datos: Prisma.DocumentoEmitidoUncheckedCreateInput) {
     return this.prisma.$transaction(async (tx) => {
+      // Mientras se armaba el PDF pudo cambiar un pago (anularse, o abrirse un desacuerdo): se comprueba otra vez con
+      // el contrato bloqueado.
+      await bloquearContrato(tx, datos.contrato_id);
+      await this.exigirProcedencia(tx, datos.contrato_id, hoyEnBogota());
       const creadas = await tx.documentoEmitido.createMany({
         data: [datos],
         skipDuplicates: true,
@@ -82,6 +94,46 @@ export class PazYSalvoService {
         });
       }
       return creadas;
+    });
+  }
+
+  /** 409 PAZ_Y_SALVO_NO_PROCEDE con el motivo en `detalles` si el contrato no está a paz y salvo. */
+  private async exigirProcedencia(
+    cliente: Prisma.TransactionClient,
+    contratoId: string,
+    hoy: Date,
+  ): Promise<void> {
+    const contrato = await cliente.contrato.findUniqueOrThrow({
+      where: { id: contratoId },
+      select: {
+        ...SELECT_PARA_CUENTA,
+        _count: { select: { desacuerdos: { where: { resuelto_en: null } } } },
+      },
+    });
+    const procedencia = evaluarProcedencia({
+      estadoContrato: contrato.estado,
+      periodos: periodosDeContrato(contrato, hoy),
+      hoy,
+      pagoPorConfirmar: contrato.pagos.some(
+        (p) => p.estado === EstadoPago.PENDIENTE,
+      ),
+      desacuerdoAbierto: contrato._count.desacuerdos > 0,
+    });
+    if (procedencia.procede) {
+      return;
+    }
+    const detalles =
+      procedencia.motivo === 'DEUDA_VENCIDA'
+        ? {
+            motivo: procedencia.motivo,
+            cantidad: procedencia.cantidad,
+            total_pendiente_centavos: procedencia.total_pendiente_centavos,
+          }
+        : { motivo: procedencia.motivo };
+    throw new ConflictException({
+      codigo: 'PAZ_Y_SALVO_NO_PROCEDE',
+      mensaje: MENSAJE_NO_PROCEDE[procedencia.motivo],
+      detalles,
     });
   }
 
@@ -135,7 +187,6 @@ export class PazYSalvoService {
     const contrato = await this.prisma.contrato.findFirst({
       where: { id: contratoId, arrendador_id: arrendadorId },
       select: {
-        ...SELECT_PARA_CUENTA,
         id: true,
         inquilino_nombre: true,
         arrendador: { select: { nombre: true } },
@@ -154,26 +205,7 @@ export class PazYSalvoService {
       return { documento: await this.aRespuesta(yaEmitido), creado: false };
     }
 
-    const procedencia = evaluarProcedencia({
-      estadoContrato: contrato.estado,
-      periodos: periodosDeContrato(contrato, hoy),
-      hoy,
-    });
-    if (!procedencia.procede) {
-      const detalles =
-        procedencia.motivo === 'DEUDA_VENCIDA'
-          ? {
-              motivo: procedencia.motivo,
-              cantidad: procedencia.cantidad,
-              total_pendiente_centavos: procedencia.total_pendiente_centavos,
-            }
-          : { motivo: procedencia.motivo };
-      throw new ConflictException({
-        codigo: 'PAZ_Y_SALVO_NO_PROCEDE',
-        mensaje: MENSAJE_NO_PROCEDE[procedencia.motivo],
-        detalles,
-      });
-    }
+    await this.exigirProcedencia(this.prisma, contrato.id, hoy);
 
     const { documento, creado } = await this.cola.ejecutar(arrendadorId, () =>
       emitirNumerado({

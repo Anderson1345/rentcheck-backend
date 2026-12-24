@@ -37,6 +37,7 @@ describe('calcularEstadoCuenta', () => {
         periodo: new Date(Date.UTC(2026, 9, 1)),
         estado: 'APROBADO',
         monto_centavos: 1_000_000,
+        medio: null,
       },
     ];
     const hoy = new Date(Date.UTC(2026, 9, 4)); // 2026-10-04, antes de la fecha límite (10-05)
@@ -76,6 +77,7 @@ describe('calcularEstadoCuenta', () => {
         periodo: new Date(Date.UTC(2026, 0, 1)),
         estado: 'APROBADO',
         monto_centavos: 400_000,
+        medio: null,
       },
     ];
     const hoy = new Date(Date.UTC(2026, 0, 15)); // posterior a fecha_limite (01-10) + 1 día
@@ -189,6 +191,34 @@ describe('calcularEstadoCuenta', () => {
     expect(periodos[7].canon_vigente_centavos).toBe(1_300_000);
   });
 
+  it('un EFECTIVO por confirmar no pone el período en revisión: sigue vencido, o pendiente si aún no vence', () => {
+    const contrato: DatosContratoParaEstadoCuenta = {
+      fecha_inicio: new Date(Date.UTC(2026, 0, 10)),
+      fecha_fin: new Date(Date.UTC(2027, 0, 9)),
+      dia_pago: 10,
+      canon_centavos: 1_000_000,
+    };
+    const enero = {
+      periodo: new Date(Date.UTC(2026, 0, 1)),
+      monto_centavos: 1_000_000,
+      medio: 'EFECTIVO',
+    } as const;
+    const estadoCon = (
+      estado: 'PENDIENTE' | 'APROBADO' | 'ANULADO',
+      dia: number,
+    ) =>
+      calcularEstadoCuenta(
+        contrato,
+        [],
+        [{ ...enero, estado }],
+        new Date(Date.UTC(2026, 0, dia)),
+      )[0].estado;
+    expect(estadoCon('PENDIENTE', 20)).toBe('VENCIDO');
+    expect(estadoCon('PENDIENTE', 10)).toBe('PENDIENTE');
+    expect(estadoCon('APROBADO', 20)).toBe('PAGADO');
+    expect(estadoCon('ANULADO', 20)).toBe('VENCIDO');
+  });
+
   it('un pago PENDIENTE (sin aprobar) en un período ya vencido: EN_REVISION, no VENCIDO', () => {
     const contrato: DatosContratoParaEstadoCuenta = {
       fecha_inicio: new Date(Date.UTC(2026, 0, 10)), // 2026-01-10
@@ -201,6 +231,7 @@ describe('calcularEstadoCuenta', () => {
         periodo: new Date(Date.UTC(2026, 0, 1)),
         estado: 'PENDIENTE',
         monto_centavos: 1_000_000,
+        medio: null,
       },
     ];
     const hoy = new Date(Date.UTC(2026, 1, 20)); // muy posterior a la fecha límite
@@ -319,6 +350,7 @@ describe('calcularEstadoCuenta: canon vigente por período (B-49)', () => {
         periodo: new Date(Date.UTC(2026, 0, 1)),
         estado: 'APROBADO',
         monto_centavos: 1_000_000,
+        medio: null,
       },
     ];
 

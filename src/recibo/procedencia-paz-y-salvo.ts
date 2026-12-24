@@ -12,7 +12,8 @@ export type ProcedenciaPazYSalvo =
       /** Dinero siempre en centavos. */
       total_pendiente_centavos: number;
     }
-  | { procede: false; motivo: 'PAGO_EN_REVISION' };
+  | { procede: false; motivo: 'PAGO_EN_REVISION' }
+  | { procede: false; motivo: 'DESACUERDO_ABIERTO' };
 
 const ESTADOS_QUE_ADMITEN = new Set<EstadoContrato>([
   EstadoContrato.ACTIVO,
@@ -26,12 +27,16 @@ const ESTADOS_QUE_ADMITEN = new Set<EstadoContrato>([
  * 2. Ningún período en mora: VENCIDO o PARCIAL (la regla de `resumirDeuda`) ni PENDIENTE con fecha límite
  *    anterior a hoy (si el cálculo aún no lo marcó) → DEUDA_VENCIDA, con cantidad y total pendiente.
  * 3. Ningún período EN_REVISION: un comprobante sin resolver impide certificar → PAGO_EN_REVISION.
+ *    También un efectivo por confirmar, que no pone el período en revisión (`pagoPorConfirmar`).
+ * 4. Ningún desacuerdo abierto sobre un pago del contrato → DESACUERDO_ABIERTO.
  * Los PENDIENTE con fecha límite de hoy o futura y los PAGADO no bloquean. Manda el orden de arriba.
  */
 export function evaluarProcedencia(datos: {
   estadoContrato: EstadoContrato;
   periodos: PeriodoEstadoCuenta[];
   hoy: Date;
+  pagoPorConfirmar?: boolean;
+  desacuerdoAbierto?: boolean;
 }): ProcedenciaPazYSalvo {
   if (!ESTADOS_QUE_ADMITEN.has(datos.estadoContrato)) {
     return { procede: false, motivo: 'ESTADO_CONTRATO' };
@@ -60,8 +65,14 @@ export function evaluarProcedencia(datos: {
     };
   }
 
-  if (datos.periodos.some((p) => p.estado === 'EN_REVISION')) {
+  if (
+    datos.pagoPorConfirmar ||
+    datos.periodos.some((p) => p.estado === 'EN_REVISION')
+  ) {
     return { procede: false, motivo: 'PAGO_EN_REVISION' };
+  }
+  if (datos.desacuerdoAbierto) {
+    return { procede: false, motivo: 'DESACUERDO_ABIERTO' };
   }
   return { procede: true };
 }

@@ -2,11 +2,21 @@ import { ApiProperty } from '@nestjs/swagger';
 import {
   EstadoContrato,
   EstadoPago,
+  MedioHecho,
+  MedioPago,
+  MotivoAnulacionPago,
   MotivoRechazoPago,
+  RespuestaInquilinoPago,
+  RolSolicitante,
   TipoPlantillaContrato,
   TipoUnidad,
   UsoPermitido,
 } from '@prisma/client';
+import { DesacuerdoDto } from '../desacuerdo/dto';
+import {
+  SITUACIONES_PAGO,
+  type SituacionPago,
+} from '../desacuerdo/situacion-pago';
 
 // Respuestas de los endpoints de pagos (B-57, parte de pagos). Las clases solo DESCRIBEN lo que ya
 // devuelve el servicio (src/pago/pago.service.ts, INCLUDE_PAGO y exponerUrlFirmada): no cambian
@@ -201,6 +211,60 @@ export class PagoCreadoDto {
    */
   @ApiProperty({ type: String, format: 'date-time', nullable: true })
   resuelto_en!: Date | null;
+
+  /**
+   * Lo que se le dice a la persona. EN_DESACUERDO manda sobre los demás mientras el desacuerdo siga abierto, pero no
+   * cambia la cuenta: para sumar se mira `estado`.
+   */
+  @ApiProperty({ enum: SITUACIONES_PAGO, enumName: 'SituacionPago' })
+  situacion!: SituacionPago;
+
+  /** null si no se dijo (todos los pagos anteriores a esta función). */
+  @ApiProperty({ enum: MedioPago, enumName: 'MedioPago', nullable: true })
+  medio!: MedioPago | null;
+
+  /** INQUILINO: lo reportó. ARRENDADOR: lo anotó y nació aprobado. */
+  @ApiProperty({ enum: RolSolicitante, enumName: 'RolSolicitante' })
+  quien_anoto!: RolSolicitante;
+
+  @ApiProperty({ type: String, nullable: true })
+  entregado_por!: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  recibido_por!: string | null;
+
+  /** Qué respondió el inquilino a un pago que anotó el arrendador; null si no ha respondido. */
+  @ApiProperty({
+    enum: RespuestaInquilinoPago,
+    enumName: 'RespuestaInquilinoPago',
+    nullable: true,
+  })
+  respuesta_inquilino!: RespuestaInquilinoPago | null;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  respondido_en!: Date | null;
+
+  /** APP: desde su cuenta. ENLACE: se respondió desde un enlace privado, no desde la cuenta. */
+  @ApiProperty({ enum: MedioHecho, enumName: 'MedioHecho', nullable: true })
+  respondido_medio!: MedioHecho | null;
+
+  /** Solo los pagos ANULADO traen valor. */
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  anulado_en!: Date | null;
+
+  @ApiProperty({
+    enum: MotivoAnulacionPago,
+    enumName: 'MotivoAnulacionPago',
+    nullable: true,
+  })
+  motivo_anulacion!: MotivoAnulacionPago | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  mensaje_anulacion!: string | null;
+
+  /** El desacuerdo más reciente del pago, abierto o cerrado, con lo que contó cada parte; null si nunca hubo. */
+  @ApiProperty({ type: () => DesacuerdoDto, nullable: true })
+  desacuerdo!: DesacuerdoDto | null;
 
   @ApiProperty({ type: String, format: 'date-time' })
   creado_en!: Date;

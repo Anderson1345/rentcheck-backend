@@ -2,8 +2,13 @@ import {
   EstadoContrato,
   EstadoPago,
   EstadoSolicitudMantenimiento,
+  MedioPago,
   Momento,
+  MotivoAnulacionPago,
   MotivoRechazoPago,
+  ResolucionDesacuerdo,
+  RespuestaInquilinoPago,
+  TipoDesacuerdo,
   TipoHecho,
   TipoProrroga,
   UrgenciaMantenimiento,
@@ -23,6 +28,23 @@ export interface PagoEnHecho {
   monto_centavos: number;
   periodo: Dia;
   fecha_reportada: Dia;
+  medio: MedioPago | null;
+}
+
+export function pagoEnHecho(pago: {
+  estado: EstadoPago;
+  monto_centavos: number;
+  periodo: Date;
+  fecha_reportada: Date;
+  medio: MedioPago | null;
+}): PagoEnHecho {
+  return {
+    estado: pago.estado,
+    monto_centavos: pago.monto_centavos,
+    periodo: diaDeHecho(pago.periodo),
+    fecha_reportada: diaDeHecho(pago.fecha_reportada),
+    medio: pago.medio,
+  };
 }
 
 /** Términos del contrato que se pueden registrar con su valor (los textos libres solo se nombran en `campos`). */
@@ -110,6 +132,25 @@ export interface DatosDeHecho {
     despues: { numero: number; fecha_corte: Dia | null };
   };
   CODIGO_ACCESO_REGENERADO: { antes: null; despues: null };
+  PAGO_ANOTADO: { antes: null; despues: PagoEnHecho };
+  PAGO_RESPONDIDO: {
+    antes: { respuesta: RespuestaInquilinoPago | null };
+    despues: { respuesta: RespuestaInquilinoPago };
+  };
+  PAGO_ANULADO: {
+    antes: { estado: EstadoPago };
+    despues: PagoEnHecho & { motivo: MotivoAnulacionPago };
+  };
+  DESACUERDO_ABIERTO: { antes: null; despues: { tipo: TipoDesacuerdo } };
+  /** El texto y la foto quedan en la versión: aquí solo si traía foto. */
+  DESACUERDO_VERSION_AGREGADA: {
+    antes: null;
+    despues: { tipo: TipoDesacuerdo; con_foto: boolean };
+  };
+  DESACUERDO_RESUELTO: {
+    antes: { tipo: TipoDesacuerdo };
+    despues: { resolucion: ResolucionDesacuerdo };
+  };
 }
 
 // Falla al compilar si el enum de la base tiene un tipo sin describir, o al revés.
@@ -150,6 +191,12 @@ export const VISIBLE_PARA_INQUILINO: Record<TipoHecho, boolean> = {
   RECIBO_EMITIDO: true,
   PAZ_Y_SALVO_EMITIDO: true,
   CODIGO_ACCESO_REGENERADO: false,
+  PAGO_ANOTADO: true,
+  PAGO_RESPONDIDO: true,
+  PAGO_ANULADO: true,
+  DESACUERDO_ABIERTO: true,
+  DESACUERDO_VERSION_AGREGADA: true,
+  DESACUERDO_RESUELTO: true,
 };
 
 export const TIPOS_VISIBLES_PARA_INQUILINO: TipoHecho[] = Object.values(

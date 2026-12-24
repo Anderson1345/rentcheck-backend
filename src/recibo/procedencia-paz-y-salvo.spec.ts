@@ -150,6 +150,23 @@ describe('evaluarProcedencia del paz y salvo', () => {
     ).toEqual({ procede: false, motivo: 'PAGO_EN_REVISION' });
   });
 
+  it('sin deuda: un efectivo por confirmar es PAGO_EN_REVISION y un desacuerdo abierto, DESACUERDO_ABIERTO', () => {
+    const base = {
+      estadoContrato: EstadoContrato.ACTIVO,
+      periodos: [periodo(9, 'PAGADO')],
+      hoy: HOY,
+    };
+    expect(evaluarProcedencia({ ...base, pagoPorConfirmar: true })).toEqual({
+      procede: false,
+      motivo: 'PAGO_EN_REVISION',
+    });
+    expect(evaluarProcedencia({ ...base, desacuerdoAbierto: true })).toEqual({
+      procede: false,
+      motivo: 'DESACUERDO_ABIERTO',
+    });
+    expect(evaluarProcedencia(base)).toEqual({ procede: true });
+  });
+
   it('con deuda y revisión a la vez manda la deuda, y suma VENCIDO, PARCIAL y PENDIENTE vencido', () => {
     expect(
       evaluarProcedencia({

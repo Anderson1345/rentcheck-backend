@@ -1,4 +1,4 @@
-import { MotivoRechazoPago } from '@prisma/client';
+import { MotivoAnulacionPago, MotivoRechazoPago } from '@prisma/client';
 
 // Textos de las alertas que llevan datos del pago. El resto de las alertas arma su texto en el
 // servicio donde ocurre el evento, con `fechaDeAlerta` para cualquier fecha.
@@ -19,6 +19,16 @@ const MOTIVO_HUMANO: Record<MotivoRechazoPago, string> = {
   [MotivoRechazoPago.PAGO_NO_VISIBLE]: 'no se ve el pago en el comprobante',
   [MotivoRechazoPago.COMPROBANTE_ILEGIBLE]: 'el comprobante es ilegible',
   [MotivoRechazoPago.OTRO]: 'otro motivo',
+  [MotivoRechazoPago.EFECTIVO_NO_RECIBIDO]:
+    'quien te arrienda dice que no recibió el efectivo',
+};
+
+const MOTIVO_ANULACION_HUMANO: Record<MotivoAnulacionPago, string> = {
+  [MotivoAnulacionPago.VALOR_EQUIVOCADO]: 'el valor estaba equivocado',
+  [MotivoAnulacionPago.MES_EQUIVOCADO]: 'el mes estaba equivocado',
+  [MotivoAnulacionPago.PAGO_REPETIDO]: 'el pago estaba repetido',
+  [MotivoAnulacionPago.NO_SE_RECIBIO]: 'la plata no se recibió',
+  [MotivoAnulacionPago.OTRO]: 'otro motivo',
 };
 
 /** Mes y año del período en español (`abril de 2031`); el período es un día calendario en UTC. */
@@ -48,4 +58,25 @@ export function textoPagoRechazado(
   return mensaje
     ? `${conMotivo} Mensaje del arrendador: ${mensaje}`
     : conMotivo;
+}
+
+/** El arrendador anotó un pago: el inquilino puede decir si está bien. */
+export function textoPagoAnotado(periodo: Date): string {
+  return `Quien te arrienda anotó tu pago de ${mesDePeriodo(periodo)}. Revísalo y di si está bien.`;
+}
+
+/** Pago anulado; `puedeResponder` si el inquilino no lo había puesto ya en duda. */
+export function textoPagoAnulado(
+  periodo: Date,
+  motivo: MotivoAnulacionPago,
+  mensaje: string | null,
+  puedeResponder: boolean,
+): string {
+  return [
+    `Tu pago de ${mesDePeriodo(periodo)} fue anulado: ${MOTIVO_ANULACION_HUMANO[motivo]}.`,
+    ...(mensaje ? [`Mensaje del arrendador: ${mensaje}`] : []),
+    ...(puedeResponder
+      ? ['Si no estás de acuerdo, puedes decirlo en el pago.']
+      : []),
+  ].join(' ');
 }

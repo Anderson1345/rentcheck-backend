@@ -1,3 +1,5 @@
+import type { EstadoPago, MedioPago } from '@prisma/client';
+
 export type EstadoPeriodo =
   'PAGADO' | 'EN_REVISION' | 'PENDIENTE' | 'VENCIDO' | 'PARCIAL';
 
@@ -20,8 +22,13 @@ export interface DatosIncrementoParaEstadoCuenta {
 
 export interface DatosPagoParaEstadoCuenta {
   periodo: Date; // primer día del mes que cubre (ver Pago.periodo, se agrega en B0.2-B)
-  estado: 'PENDIENTE' | 'APROBADO' | 'RECHAZADO' | 'REEMPLAZADO';
+  estado: EstadoPago;
   monto_centavos: number;
+  /**
+   * Obligatorio en el tipo para que nadie olvide leerlo: un EFECTIVO por confirmar no trae comprobante, así que
+   * no pone el período en revisión ni saca el contrato de mora (BK1 F2).
+   */
+  medio: MedioPago | null;
 }
 
 export interface PeriodoEstadoCuenta {
@@ -195,7 +202,7 @@ export function calcularEstadoCuenta(
       .filter((pago) => pago.estado === 'APROBADO')
       .reduce((suma, pago) => suma + pago.monto_centavos, 0);
     const hayPagoEnRevision = pagosDelPeriodo.some(
-      (pago) => pago.estado === 'PENDIENTE',
+      (pago) => pago.estado === 'PENDIENTE' && pago.medio !== 'EFECTIVO',
     );
 
     let estado: EstadoPeriodo;

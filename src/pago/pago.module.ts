@@ -5,7 +5,14 @@ import { IaModule } from '../ia/ia.module';
 import { IdempotenciaModule } from '../idempotencia/idempotencia.module';
 import { ReciboModule } from '../recibo/recibo.module';
 import { PrismaService } from '../prisma/prisma.service';
+import {
+  PagoAnotadoController,
+  PagoDesacuerdoController,
+  PagoDesacuerdoInquilinoController,
+} from './desacuerdo/pago-desacuerdo.controller';
+import { PagoDesacuerdoService } from './desacuerdo/pago-desacuerdo.service';
 import { LectorComprobanteService } from './lector-comprobante/lector-comprobante.service';
+import { PagoAnotadoService } from './pago-anotado.service';
 import { PagoController } from './pago.controller';
 import { PagoService } from './pago.service';
 
@@ -17,8 +24,19 @@ import { PagoService } from './pago.service';
     IdempotenciaModule,
     ReciboModule,
   ],
-  controllers: [PagoController],
-  providers: [PagoService, LectorComprobanteService, PrismaService],
+  controllers: [
+    PagoController,
+    PagoAnotadoController,
+    PagoDesacuerdoController,
+    PagoDesacuerdoInquilinoController,
+  ],
+  providers: [
+    PagoService,
+    PagoAnotadoService,
+    PagoDesacuerdoService,
+    LectorComprobanteService,
+    PrismaService,
+  ],
   exports: [PagoService],
 })
 export class PagoModule {}

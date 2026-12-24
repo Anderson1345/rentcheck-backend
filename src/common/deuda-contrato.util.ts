@@ -42,7 +42,9 @@ export const SELECT_PARA_CUENTA = {
     },
     orderBy: { fecha_aplicacion: 'asc' },
   },
-  pagos: { select: { periodo: true, estado: true, monto_centavos: true } },
+  pagos: {
+    select: { periodo: true, estado: true, monto_centavos: true, medio: true },
+  },
 } as const;
 
 /**

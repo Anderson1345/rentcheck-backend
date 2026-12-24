@@ -47,12 +47,14 @@ export async function alertarAlArrendadorDelContrato(
   contratoId: string,
   tipo: TipoAlerta,
   mensaje: string,
+  vinculos: { pago_id?: string; periodo?: Date } = {},
 ) {
   const contrato = await db.contrato.findUniqueOrThrow({
     where: { id: contratoId },
     select: { arrendador_id: true, unidad: { select: { nombre: true } } },
   });
   return crearAlerta(db, {
+    ...vinculos,
     arrendador_id: contrato.arrendador_id,
     tipo,
     contrato_id: contratoId,

@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { MotivoRechazoPago } from '@prisma/client';
+import { MedioPago, MotivoRechazoPago } from '@prisma/client';
 import { Transform } from 'class-transformer';
 import { IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
 
@@ -54,6 +54,22 @@ export function validarReglasMotivoRechazo(dto: RechazarPagoDto): void {
       codigo: 'MENSAJE_REQUERIDO',
       mensaje:
         'Con el motivo OTRO debes escribir un mensaje que explique el rechazo.',
+    });
+  }
+}
+
+/** `EFECTIVO_NO_RECIBIDO` solo tiene sentido en un pago en efectivo. */
+export function exigirMotivoCorresponde(
+  motivo: MotivoRechazoPago | null,
+  medio: MedioPago | null,
+): void {
+  if (
+    motivo === MotivoRechazoPago.EFECTIVO_NO_RECIBIDO &&
+    medio !== MedioPago.EFECTIVO
+  ) {
+    throw new BadRequestException({
+      codigo: 'MOTIVO_NO_CORRESPONDE',
+      mensaje: 'Ese motivo es solo para pagos en efectivo.',
     });
   }
 }

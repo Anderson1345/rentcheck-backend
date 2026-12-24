@@ -38,6 +38,14 @@ describe('paginaVerificacion', () => {
     expect(html).toContain('R-000123');
   });
 
+  it('auténtico o anulado, dice qué prueba el código y qué no', () => {
+    for (const anulado of [false, true]) {
+      expect(paginaVerificacion({ ...AUTENTICO, anulado })).toContain(
+        'Este código prueba que RentCheck emitió el recibo y que no se ha cambiado. No prueba que la plata haya cambiado de manos.',
+      );
+    }
+  });
+
   it('no encontrado: sin ningún dato', () => {
     const html = paginaVerificacion(null);
     expect(html).toContain('No encontrado');

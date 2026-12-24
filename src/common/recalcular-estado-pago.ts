@@ -24,7 +24,9 @@ export const SELECT_PARA_ESTADO_CUENTA = {
       canon_nuevo_centavos: true,
     },
   },
-  pagos: { select: { periodo: true, estado: true, monto_centavos: true } },
+  pagos: {
+    select: { periodo: true, estado: true, monto_centavos: true, medio: true },
+  },
 } as const satisfies Prisma.ContratoSelect;
 
 type ContratoParaEstadoCuenta = Prisma.ContratoGetPayload<{

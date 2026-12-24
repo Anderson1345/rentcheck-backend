@@ -92,6 +92,7 @@ export class LecturasAsistenteService {
             periodo: true,
             estado: true,
             monto_centavos: true,
+            medio: true,
             fecha_reportada: true,
             creado_en: true,
           },

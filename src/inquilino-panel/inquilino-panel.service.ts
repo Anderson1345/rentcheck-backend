@@ -64,6 +64,7 @@ const SELECT_CONTRATO_PORTAL = {
       periodo: true,
       estado: true,
       monto_centavos: true,
+      medio: true,
       fecha_reportada: true,
       creado_en: true,
     },
@@ -98,7 +99,9 @@ const SELECT_CONTRATO_LISTA = {
   terminacionAnticipadaConfirmadaEn: true,
   terminacion_fecha_efectiva: true,
   incrementos_ipc: { orderBy: { fecha_aplicacion: 'asc' } },
-  pagos: { select: { periodo: true, estado: true, monto_centavos: true } },
+  pagos: {
+    select: { periodo: true, estado: true, monto_centavos: true, medio: true },
+  },
   unidad: {
     select: {
       id: true,

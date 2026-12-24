@@ -93,6 +93,7 @@ describe('proximoPeriodoPorPagar', () => {
       periodo: dia(`${m}-01`),
       estado: 'APROBADO' as const,
       monto_centavos: 100,
+      medio: null,
     })),
   });
 

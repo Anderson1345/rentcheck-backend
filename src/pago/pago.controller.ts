@@ -35,6 +35,7 @@ import {
   ApiUnprocessableEntityResponse,
   ApiUnsupportedMediaTypeResponse,
 } from '@nestjs/swagger';
+import { MedioPago } from '@prisma/client';
 import type { Response } from 'express';
 import { memoryStorage } from 'multer';
 import {
@@ -172,7 +173,7 @@ export class PagoController {
   @ApiOperation({
     summary: 'Rechazar un pago pendiente del arrendador',
     description:
-      'El cuerpo es OPCIONAL: sin cuerpo el pago queda RECHAZADO sin motivo. Con `motivo` (MONTO_NO_COINCIDE, PAGO_NO_VISIBLE, COMPROBANTE_ILEGIBLE u OTRO) y `mensaje` (1 a 200 caracteres tras recortar espacios) el inquilino los ve en su pago rechazado. `motivo = OTRO` exige mensaje (400 MENSAJE_REQUERIDO) y un mensaje exige motivo (400 MOTIVO_REQUERIDO). Se escriben en la misma escritura condicionada a PENDIENTE: si dos rechazos coinciden, gana uno y el otro recibe 409.',
+      'El cuerpo es OPCIONAL: sin cuerpo el pago queda RECHAZADO sin motivo. Con `motivo` (MONTO_NO_COINCIDE, PAGO_NO_VISIBLE, COMPROBANTE_ILEGIBLE, EFECTIVO_NO_RECIBIDO u OTRO) y `mensaje` (1 a 200 caracteres tras recortar espacios) el inquilino los ve en su pago rechazado. `motivo = OTRO` exige mensaje (400 MENSAJE_REQUERIDO) y un mensaje exige motivo (400 MOTIVO_REQUERIDO). Se escriben en la misma escritura condicionada a PENDIENTE: si dos rechazos coinciden, gana uno y el otro recibe 409. EFECTIVO_NO_RECIBIDO solo aplica a un pago en efectivo (400 MOTIVO_NO_CORRESPONDE) y abre un desacuerdo con las dos versiones; el mes sigue sin pagar.',
   })
   @ApiBody({ type: RechazarPagoDto, required: false })
   @ApiOkResponse({
@@ -182,7 +183,7 @@ export class PagoController {
   })
   @ApiBadRequestResponse({
     description:
-      'VALIDACION (motivo fuera de la lista o mensaje de más de 200 caracteres), MOTIVO_REQUERIDO (mensaje sin motivo) o MENSAJE_REQUERIDO (motivo OTRO sin mensaje).',
+      'VALIDACION (motivo fuera de la lista o mensaje de más de 200 caracteres), MOTIVO_REQUERIDO (mensaje sin motivo), MENSAJE_REQUERIDO (motivo OTRO sin mensaje) o MOTIVO_NO_CORRESPONDE (EFECTIVO_NO_RECIBIDO en un pago que no es en efectivo).',
   })
   @ApiNotFoundResponse({
     description: 'Pago no encontrado o no pertenece al arrendador.',
@@ -338,12 +339,7 @@ export class PagoController {
   @ApiBody({
     schema: {
       type: 'object',
-      required: [
-        'contratoId',
-        'monto_centavos',
-        'fecha_reportada',
-        'comprobante',
-      ],
+      required: ['contratoId', 'monto_centavos', 'fecha_reportada'],
       properties: {
         contratoId: {
           type: 'string',
@@ -367,7 +363,24 @@ export class PagoController {
         comprobante: {
           type: 'string',
           format: 'binary',
-          description: 'Comprobante de pago (JPEG, PNG o PDF).',
+          description:
+            'Comprobante de pago (JPEG, PNG o PDF). Obligatorio salvo con `medio: EFECTIVO`.',
+        },
+        medio: {
+          type: 'string',
+          enum: Object.values(MedioPago),
+          description:
+            'Cómo se pagó. Un EFECTIVO queda por confirmar: no pone el mes en revisión ni saca el contrato de mora hasta que el arrendador lo apruebe.',
+        },
+        entregado_por: {
+          type: 'string',
+          maxLength: 80,
+          description: 'Quién entregó la plata, si no fue el inquilino.',
+        },
+        recibido_por: {
+          type: 'string',
+          maxLength: 80,
+          description: 'Quién recibió la plata, si no fue el arrendador.',
         },
       },
     },
@@ -381,7 +394,7 @@ export class PagoController {
   @ApiCreatedResponse({
     type: PagoCreadoDto,
     description:
-      'Pago creado exitosamente (la misma respuesta, con `Idempotent-Replayed: true`, si se repite la clave con el mismo contenido). No trae el bloque `contrato`; `periodo_cuenta` ya incluye este pago (el período queda EN_REVISION).',
+      'Pago creado exitosamente (la misma respuesta, con `Idempotent-Replayed: true`, si se repite la clave con el mismo contenido). No trae el bloque `contrato`; `periodo_cuenta` ya incluye este pago (el período queda EN_REVISION, salvo con `medio: EFECTIVO`, que no lo cambia).',
   })
   @ApiBadRequestResponse({
     description:
@@ -406,13 +419,14 @@ export class PagoController {
       'La misma Idempotency-Key ya se usó con un contenido distinto (IDEMPOTENCY_KEY_REUTILIZADA).',
   })
   async crear(
-    @UploadedFile() comprobante: Express.Multer.File,
+    @UploadedFile() comprobante: Express.Multer.File | undefined,
     @Body() dto: CrearPagoDto,
     @InquilinoActual() inquilinoId: string,
     @ClaveIdempotencia() claveIdempotencia: string | undefined,
     @Res({ passthrough: true }) respuesta: Response,
   ) {
-    if (!comprobante) {
+    // Solo el efectivo puede no tener foto: no hay comprobante que mostrar.
+    if (!comprobante && dto.medio !== MedioPago.EFECTIVO) {
       throw new BadRequestException('El comprobante es obligatorio.');
     }
 

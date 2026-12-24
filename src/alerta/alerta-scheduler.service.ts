@@ -34,6 +34,7 @@ const SELECT_PAGOS_PARA_ESTADO_CUENTA = {
   periodo: true,
   estado: true,
   monto_centavos: true,
+  medio: true,
 } as const;
 
 export interface ResultadoTarea {

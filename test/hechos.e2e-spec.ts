@@ -449,6 +449,41 @@ describe('Registro de hechos (e2e, BK1 F1)', () => {
     }
   });
 
+  it('BK1 F2: anotar, responder, desacuerdo, versión, cerrar y anular', async () => {
+    const { inquilino, id: contratoId } = await vinculado();
+    const anotado = await post(`/contratos/${contratoId}/pagos`, token, {
+      monto_centavos: 1_000_000,
+      fecha: enDias(0),
+      medio: 'EFECTIVO',
+      entregado_por: NOMBRE_INQUILINO,
+    }).expect(HttpStatus.CREATED);
+    const ruta = `/pagos/${id(anotado)}`;
+    await post(`/inquilino${ruta}/respuesta`, inquilino, {
+      respuesta: 'NO_FUE_ASI',
+      texto: MOTIVO_LIBRE,
+    }).expect(HttpStatus.OK);
+    await request(servidor())
+      .post(`${ruta}/desacuerdo/versiones`)
+      .set(como(token))
+      .field('texto', `Fue en ${DIRECCION}`)
+      .expect(HttpStatus.CREATED);
+    await post(`${ruta}/anular`, token, {
+      motivo: 'OTRO',
+      mensaje: `Perdón, ${NOMBRE_INQUILINO}`,
+    }).expect(HttpStatus.OK);
+    expect(await tiposDe(contratoId)).toEqual([
+      'CONTRATO_CREADO',
+      'CONTRATO_VINCULADO',
+      'PAGO_ANOTADO',
+      'RECIBO_EMITIDO',
+      'PAGO_RESPONDIDO',
+      'DESACUERDO_ABIERTO',
+      'DESACUERDO_VERSION_AGREGADA',
+      'DESACUERDO_RESUELTO',
+      'PAGO_ANULADO',
+    ]);
+  });
+
   it('doble toque: la misma clave dos veces, y aprobar contra no aprobar, dejan un hecho', async () => {
     const { contrato, inquilino, id: contratoId } = await vinculado();
     const [a, b] = await Promise.all([
@@ -610,6 +645,10 @@ describe('Registro de hechos (e2e, BK1 F1)', () => {
       'momento',
       'numero',
       'fecha_corte',
+      'medio',
+      'respuesta',
+      'con_foto',
+      'resolucion',
     ]);
     const cuentas = await prisma.inquilino.findMany();
     const codigos = await prisma.codigoAcceso.findMany();

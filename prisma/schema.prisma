@@ -186,6 +186,7 @@ model Contrato {
   alertas               Alerta[]
   documentos_emitidos   DocumentoEmitido[]
   hechos                Hecho[]
+  desacuerdos           Desacuerdo[]
 }
 
 
@@ -304,6 +305,31 @@ enum EstadoPago {
   APROBADO
   RECHAZADO
   REEMPLAZADO
+  /// El arrendador lo había aprobado y lo anuló (BK1 F2, B-45). No suma en ninguna cuenta.
+  ANULADO
+}
+
+/// Cómo se pagó (BK1 F2). Nulo en los pagos anteriores y en los reportes que no lo dicen.
+enum MedioPago {
+  EFECTIVO
+  TRANSFERENCIA
+  CONSIGNACION
+  OTRO
+}
+
+/// Motivo (lista fija) con el que el arrendador anula un pago aprobado.
+enum MotivoAnulacionPago {
+  VALOR_EQUIVOCADO
+  MES_EQUIVOCADO
+  PAGO_REPETIDO
+  NO_SE_RECIBIO
+  OTRO
+}
+
+/// Qué respondió el inquilino a un pago que anotó el arrendador.
+enum RespuestaInquilinoPago {
+  CONFIRMO
+  NO_FUE_ASI
 }
 
 /// Motivo (lista fija) con el que el arrendador rechaza un pago (B-59).
@@ -312,6 +338,8 @@ enum MotivoRechazoPago {
   PAGO_NO_VISIBLE
   COMPROBANTE_ILEGIBLE
   OTRO
+  /// Solo para pagos en efectivo: abre un desacuerdo (BK1 F2).
+  EFECTIVO_NO_RECIBIDO
 }
 
 model Pago {
@@ -331,11 +359,83 @@ model Pago {
   mensaje_rechazo String?
   /// Cuándo el arrendador lo aprobó o no lo aprobó (B-76). Nulo en los pendientes, los reemplazados y los resueltos antes de BK1.
   resuelto_en     DateTime?   @db.Timestamptz(3)
+  /// Cómo se pagó. Nulo si no se dijo (todos los anteriores a BK1 F2).
+  medio           MedioPago?
+  /// Quién lo escribió: el inquilino lo reportó o el arrendador lo anotó.
+  registrado_por  RolSolicitante @default(INQUILINO)
+  /// Quién entregó y quién recibió la plata, si se escribió: a veces es un familiar (hasta 80 caracteres).
+  entregado_por   String?
+  recibido_por    String?
+  /// Respuesta del inquilino a un pago que anotó el arrendador. No cambia la cuenta.
+  respuesta_inquilino RespuestaInquilinoPago?
+  respondido_en   DateTime?   @db.Timestamptz(3)
+  /// APP (desde su cuenta) o ENLACE (desde un enlace privado).
+  respondido_medio MedioHecho?
+  /// Solo en pagos ANULADO.
+  anulado_en      DateTime?   @db.Timestamptz(3)
+  motivo_anulacion MotivoAnulacionPago?
+  mensaje_anulacion String?
   creado_en       DateTime    @default(now())
   actualizado_en  DateTime    @updatedAt
   alertas         Alerta[]
   documento_emitido DocumentoEmitido?
   hechos          Hecho[]
+  desacuerdos     Desacuerdo[]
+}
+
+enum TipoDesacuerdo {
+  /// El inquilino reportó un efectivo y el arrendador dice que no lo recibió.
+  NO_LO_RECIBI
+  /// El arrendador anotó un pago y el inquilino dice que no fue así.
+  NO_LO_ENTREGUE
+  /// El arrendador anuló un pago y el inquilino no está de acuerdo.
+  NO_DEBIO_ANULARSE
+}
+
+/// Cómo se cerró un desacuerdo: siempre porque cedió quien podía hacerlo.
+enum ResolucionDesacuerdo {
+  SI_LO_RECIBI
+  ME_EQUIVOQUE
+  SI_FUE_ASI
+  PAGO_ANULADO
+  ESTA_BIEN
+}
+
+/// Las dos partes no cuentan lo mismo (BK1 F2). RentCheck guarda las versiones; no decide. A lo sumo uno abierto por
+/// pago: índice único parcial `desacuerdo_uno_abierto_por_pago`, en la migración (Prisma no lo modela).
+model Desacuerdo {
+  id           String                @id @default(uuid()) @db.Uuid
+  contrato_id  String                @db.Uuid
+  contrato     Contrato              @relation(fields: [contrato_id], references: [id], onDelete: Restrict)
+  /// Nulo si no es sobre un pago.
+  pago_id      String?               @db.Uuid
+  pago         Pago?                 @relation(fields: [pago_id], references: [id], onDelete: Restrict)
+  tipo         TipoDesacuerdo
+  abierto_por  RolSolicitante
+  abierto_en   DateTime              @default(now()) @db.Timestamptz(3)
+  resuelto_en  DateTime?             @db.Timestamptz(3)
+  resuelto_por RolSolicitante?
+  resolucion   ResolucionDesacuerdo?
+  versiones    VersionDesacuerdo[]
+
+  @@index([contrato_id, resuelto_en])
+  @@index([pago_id, abierto_en(sort: Desc)])
+}
+
+/// Lo que cuenta cada parte. Solo se agrega: nadie cambia ni borra una versión.
+model VersionDesacuerdo {
+  id            String         @id @default(uuid()) @db.Uuid
+  desacuerdo_id String         @db.Uuid
+  desacuerdo    Desacuerdo     @relation(fields: [desacuerdo_id], references: [id], onDelete: Restrict)
+  autor         RolSolicitante
+  /// APP o ENLACE.
+  medio         MedioHecho
+  /// Hasta 500 caracteres. Nulo si solo adjuntó una foto o si no escribió nada al reportar o responder.
+  texto         String?
+  foto_ruta     String?
+  creado_en     DateTime       @default(now()) @db.Timestamptz(3)
+
+  @@index([desacuerdo_id, creado_en])
 }
 
 
@@ -424,6 +524,10 @@ enum TipoAlerta {
   MANTENIMIENTO_CAMBIO_ESTADO
   PRORROGA_APLICADA
   INCREMENTO_APLICADO
+  PAGO_ANOTADO
+  DESACUERDO_ABIERTO
+  DESACUERDO_NUEVA_VERSION
+  DESACUERDO_RESUELTO
 }
 
 /// Destinatario: exactamente uno de arrendador_id e inquilino_id (CHECK alerta_un_solo_destinatario, escrito a mano
@@ -494,9 +598,12 @@ model FotoInventario {
 
 
 
+/// Dueño de la clave: exactamente uno de inquilino_id y arrendador_id (CHECK clave_idempotencia_un_solo_dueno, escrito
+/// a mano en la migración).
 model ClaveIdempotencia {
   id          String   @id @default(uuid()) @db.Uuid
-  inquilino_id String  @db.Uuid
+  inquilino_id String? @db.Uuid
+  arrendador_id String? @db.Uuid
   endpoint    String
   clave       String
   huella      String
@@ -504,6 +611,7 @@ model ClaveIdempotencia {
   creado_en   DateTime @default(now())
 
   @@unique([inquilino_id, endpoint, clave])
+  @@unique([arrendador_id, endpoint, clave])
 }
 
 enum PropositoCodigoCorreo {
@@ -578,6 +686,12 @@ enum TipoHecho {
   RECIBO_EMITIDO
   PAZ_Y_SALVO_EMITIDO
   CODIGO_ACCESO_REGENERADO
+  PAGO_ANOTADO
+  PAGO_RESPONDIDO
+  PAGO_ANULADO
+  DESACUERDO_ABIERTO
+  DESACUERDO_VERSION_AGREGADA
+  DESACUERDO_RESUELTO
 }
 
 enum ActorHecho {

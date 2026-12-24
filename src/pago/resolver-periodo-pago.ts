@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
-import { EstadoContrato } from '@prisma/client';
+import { EstadoContrato, RolSolicitante } from '@prisma/client';
 import type { PeriodoEstadoCuenta } from '../common/estado-cuenta.util';
 
 function mismoMesUTC(a: Date, b: Date): boolean {
@@ -9,14 +9,31 @@ function mismoMesUTC(a: Date, b: Date): boolean {
   );
 }
 
+/** Lo mismo dicho a quien reporta (inquilino) y a quien anota (arrendador). */
+const TEXTOS = {
+  [RolSolicitante.INQUILINO]: {
+    programado: (dia: string) =>
+      `Tu contrato aún no está activo (empieza el ${dia}); todavía no puedes reportar pagos.`,
+    cancelado: 'Este contrato fue cancelado; no puedes reportar pagos.',
+    cerrado: 'No puedes reportar pagos, tu contrato ya no está activo.',
+  },
+  [RolSolicitante.ARRENDADOR]: {
+    programado: (dia: string) =>
+      `El contrato aún no está activo (empieza el ${dia}); todavía no puedes anotar pagos.`,
+    cancelado: 'Este contrato fue cancelado; no puedes anotar pagos.',
+    cerrado:
+      'El contrato ya no está activo: solo puedes anotar el pago de un mes que quedó debiendo, y debes decir cuál.',
+  },
+} as const;
+
 /**
  * Un contrato PROGRAMADO (aún no empieza) o CANCELADO no admite pagos: 409 `CONTRATO_NO_ACTIVO`.
  * Es la misma regla de `POST /pagos` (RP19-A la extrajo para reutilizarla en el lector de comprobantes).
  */
-export function exigirContratoAdmitePagos(contrato: {
-  estado: EstadoContrato;
-  fecha_inicio: Date;
-}): void {
+export function exigirContratoAdmitePagos(
+  contrato: { estado: EstadoContrato; fecha_inicio: Date },
+  quien: RolSolicitante = RolSolicitante.INQUILINO,
+): void {
   if (
     contrato.estado === EstadoContrato.PROGRAMADO ||
     contrato.estado === EstadoContrato.CANCELADO
@@ -25,8 +42,10 @@ export function exigirContratoAdmitePagos(contrato: {
       codigo: 'CONTRATO_NO_ACTIVO',
       mensaje:
         contrato.estado === EstadoContrato.PROGRAMADO
-          ? `Tu contrato aún no está activo (empieza el ${contrato.fecha_inicio.toISOString().slice(0, 10)}); todavía no puedes reportar pagos.`
-          : 'Este contrato fue cancelado; no puedes reportar pagos.',
+          ? TEXTOS[quien].programado(
+              contrato.fecha_inicio.toISOString().slice(0, 10),
+            )
+          : TEXTOS[quien].cancelado,
     });
   }
 }
@@ -42,6 +61,7 @@ export function resolverPeriodoDePago(
   periodos: PeriodoEstadoCuenta[],
   periodoSolicitado: Date | undefined,
   estadoContrato: EstadoContrato,
+  quien: RolSolicitante = RolSolicitante.INQUILINO,
 ): PeriodoEstadoCuenta {
   let periodoEncontrado: PeriodoEstadoCuenta | undefined;
 
@@ -82,10 +102,44 @@ export function resolverPeriodoDePago(
     if (!permitidoPorCierre) {
       throw new ConflictException({
         codigo: 'CONTRATO_NO_ACTIVO',
-        mensaje: 'No puedes reportar pagos, tu contrato ya no está activo.',
+        mensaje: TEXTOS[quien].cerrado,
       });
     }
   }
 
   return periodoEncontrado;
+}
+
+/**
+ * Todas las reglas de un pago de un contrato, en su orden: el contrato admite pagos, la fecha no es anterior al
+ * inicio y el período se puede pagar. Es la misma para el reporte del inquilino y para lo que anota el arrendador.
+ * Con `elegido` (el período resuelto antes de bloquear el contrato) el pago nunca se corre a otro mes: si ese ya
+ * no se puede pagar, falla.
+ */
+export function periodoParaPago(
+  contrato: { estado: EstadoContrato; fecha_inicio: Date },
+  periodos: PeriodoEstadoCuenta[],
+  pago: { fecha: Date; periodo?: Date },
+  quien: RolSolicitante,
+  elegido?: Date,
+): Date {
+  exigirContratoAdmitePagos(contrato, quien);
+  if (pago.fecha.getTime() < contrato.fecha_inicio.getTime()) {
+    throw new BadRequestException({
+      codigo: 'FECHA_REPORTADA_ANTERIOR_A_INICIO',
+      mensaje:
+        'La fecha reportada no puede ser anterior a la fecha de inicio del contrato.',
+    });
+  }
+  const { periodo } = resolverPeriodoDePago(
+    periodos,
+    pago.periodo,
+    contrato.estado,
+    quien,
+  );
+  if (elegido && elegido.getTime() !== periodo.getTime()) {
+    resolverPeriodoDePago(periodos, elegido, contrato.estado, quien);
+    return elegido;
+  }
+  return periodo;
 }

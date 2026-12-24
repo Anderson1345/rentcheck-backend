@@ -1,3 +1,4 @@
+import type { MedioPago } from '@prisma/client';
 import { formatearCentavosAPesos } from '../contrato/plantillas-contrato';
 import { hoyEnBogota } from '../common/hoy-bogota.util';
 
@@ -34,4 +35,15 @@ export function mesYAnio(periodo: Date): string {
 /** Centavos como pesos: "$1.500.000". */
 export function montoEnPesos(centavos: number): string {
   return formatearCentavosAPesos(centavos);
+}
+
+const MEDIO_EN_TEXTO: Record<MedioPago, string> = {
+  EFECTIVO: 'Efectivo',
+  TRANSFERENCIA: 'Transferencia',
+  CONSIGNACION: 'Consignación',
+  OTRO: 'Otro medio',
+};
+
+export function medioEnTexto(medio: MedioPago): string {
+  return MEDIO_EN_TEXTO[medio];
 }

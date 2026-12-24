@@ -1,6 +1,8 @@
 import {
   EstadoContrato,
+  type EstadoPago,
   EstadoSolicitudMantenimiento,
+  type MedioPago,
   RolSolicitante,
   UrgenciaMantenimiento,
 } from '@prisma/client';
@@ -47,8 +49,9 @@ const DIA_MS = 24 * 60 * 60 * 1000;
 export interface PagoParaPanel {
   /** Primer día del mes que cubre (`@db.Date`). */
   periodo: Date;
-  estado: 'PENDIENTE' | 'APROBADO' | 'RECHAZADO' | 'REEMPLAZADO';
+  estado: EstadoPago;
   monto_centavos: number;
+  medio: MedioPago | null;
   /** Día en que pagó (`@db.Date`): la base de los ingresos. */
   fecha_reportada: Date;
 }
@@ -440,6 +443,7 @@ export function construirPanel(
                 .filter(
                   (pago) =>
                     pago.estado === 'PENDIENTE' &&
+                    pago.medio !== 'EFECTIVO' &&
                     claveMes(pago.periodo) === claveMes(periodo.periodo),
                 )
                 .reduce((suma, pago) => suma + pago.monto_centavos, 0)
