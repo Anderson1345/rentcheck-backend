@@ -895,7 +895,8 @@ describe('Alertas: modelo con destinatario y feed por cursor (e2e)', () => {
       // BK1 bloque A (F1 a F4) agrega hechos, desacuerdos, arriendo existente y enlaces privados.
       // BK1 F5 agrega cuenta libre, política, mis datos, sesiones y baja.
       // BK1 F6 agrega la ficha de la unidad y la entrega desde la ficha.
-      expect(Object.keys(documento.paths)).toHaveLength(130);
+      // BK1 F7 agrega los celulares y las preferencias de avisos.
+      expect(Object.keys(documento.paths)).toHaveLength(133);
 
       // Base previa a B0.6-B1: operaciones documentadas de los módulos existentes.
       // B0.6-B1 agrega las 7 operaciones nuevas de alertas.
@@ -908,12 +909,13 @@ describe('Alertas: modelo con destinatario y feed por cursor (e2e)', () => {
       // BK1 bloque A (F1 a F4) agrega hechos, desacuerdos, arriendo existente y enlaces privados.
       // BK1 F5 agrega cuenta libre, política, mis datos, sesiones y baja.
       // BK1 F6 agrega la ficha de la unidad y la entrega desde la ficha.
+      // BK1 F7 agrega los celulares y las preferencias de avisos.
       expect(
         Object.values(documento.paths).reduce(
           (total, metodos) => total + Object.keys(metodos).length,
           0,
         ),
-      ).toBe(146);
+      ).toBe(150);
 
       // Base previa a B0.6-B1: esquemas OpenAPI de los módulos existentes.
       // B0.6-B1 agrega 7 esquemas de alertas.
@@ -929,7 +931,8 @@ describe('Alertas: modelo con destinatario y feed por cursor (e2e)', () => {
       // BK1 bloque A (F1 a F4) agrega hechos, desacuerdos, arriendo existente y enlaces privados.
       // BK1 F5 agrega cuenta libre, política, mis datos, sesiones y baja.
       // BK1 F6 agrega la ficha de la unidad y la entrega desde la ficha.
-      expect(Object.keys(documento.components.schemas)).toHaveLength(217);
+      // BK1 F7 agrega los celulares y las preferencias de avisos.
+      expect(Object.keys(documento.components.schemas)).toHaveLength(223);
     });
   });
 });

@@ -4,6 +4,7 @@ import { RolSolicitante } from '@prisma/client';
 import { isUUID } from 'class-validator';
 import type { Titular } from '../legal/aceptacion-politica';
 import { PrismaService } from '../prisma/prisma.service';
+import { quitarDispositivos } from '../push/dispositivos';
 
 const enSegundos = (fecha: Date) => Math.floor(fecha.getTime() / 1000);
 
@@ -56,9 +57,13 @@ export class SesionService {
       where: { id: titular.id, baja_en: null },
       data: { sesiones_desde: new Date() },
     };
-    await (titular.rol === RolSolicitante.ARRENDADOR
-      ? this.prisma.arrendador.updateMany(cambio)
-      : this.prisma.inquilino.updateMany(cambio));
+    await this.prisma.$transaction(async (tx) => {
+      await (titular.rol === RolSolicitante.ARRENDADOR
+        ? tx.arrendador.updateMany(cambio)
+        : tx.inquilino.updateMany(cambio));
+      // Un celular sin sesión tampoco recibe avisos.
+      await quitarDispositivos(tx, titular);
+    });
     return this.emitir(titular);
   }
 }

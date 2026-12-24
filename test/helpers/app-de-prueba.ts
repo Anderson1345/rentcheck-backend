@@ -7,6 +7,7 @@ import { AppModule } from '../../src/app.module';
 import { configurarApp } from '../../src/configurar-app';
 import type { CanalCorreo } from '../../src/correo/canal-correo.interface';
 import { CANAL_CORREO } from '../../src/correo/correo.constants';
+import { CANAL_PUSH, CanalPush } from '../../src/push/canal-push.interface';
 import { PrismaService } from '../../src/prisma/prisma.service';
 import { limpiarBd } from './limpiar-bd';
 
@@ -47,10 +48,14 @@ export interface AppDePrueba {
 
 /**
  * La aplicación completa con la configuración real, la base de pruebas limpia y el bucket en memoria. Sin límite
- * de peticiones por minuto, salvo `conLimite` (para probar el límite mismo). `correo` reemplaza el canal de correo.
+ * de peticiones por minuto, salvo `conLimite` (para probar el límite mismo). `correo` y `push` reemplazan esos canales.
  */
 export async function levantarApp(
-  opciones: { conLimite?: boolean; correo?: CanalCorreo } = {},
+  opciones: {
+    conLimite?: boolean;
+    correo?: CanalCorreo;
+    push?: CanalPush;
+  } = {},
 ): Promise<AppDePrueba> {
   if (!opciones.conLimite) {
     jest.spyOn(ThrottlerGuard.prototype, 'canActivate').mockResolvedValue(true);
@@ -61,6 +66,9 @@ export async function levantarApp(
     .useValue(bucket);
   if (opciones.correo) {
     constructor.overrideProvider(CANAL_CORREO).useValue(opciones.correo);
+  }
+  if (opciones.push) {
+    constructor.overrideProvider(CANAL_PUSH).useValue(opciones.push);
   }
   const modulo = await constructor.compile();
   const app = modulo.createNestApplication<INestApplication<App>>();

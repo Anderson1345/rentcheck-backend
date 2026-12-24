@@ -15,6 +15,7 @@ Rama `feat/bk1-etapas-1-3`, desde `main` = cdd2135. Se actualiza al cerrar cada 
 | F4 EN-B enlaces privados | cerrada | bk1-f4 |
 | F5 PD-B cuenta libre, datos personales y baja | cerrada | bk1-f5 |
 | F6 FU-B ficha única de la unidad | cerrada | bk1-f6 |
+| F7 NT-B avisos al celular | cerrada | bk1-f7 |
 
 ## F1 · HE-B — Registro de hechos
 **Plan**
@@ -183,3 +184,32 @@ Rama `feat/bk1-etapas-1-3`, desde `main` = cdd2135. Se actualiza al cerrar cada 
 **Pruebas existentes tocadas**
 - `validar-contenido-archivo.spec.ts`: 11 → 12 subidas, por la foto de la ficha (lleva el validador).
 - `hechos.e2e-spec.ts`: recorre los 4 tipos nuevos. `alertas-feed.e2e-spec.ts`: el conteo de la API.
+
+## F7 · NT-B — Avisos al celular
+**Plan**
+1. Migración aditiva: `DispositivoPush`, `PreferenciaAviso`, `EnvioPush` e índice por fecha en `Alerta`.
+2. `src/push`: canal (desactivado, falso, expo), reglas (grupo, texto y noche de cada `TipoAlerta`, exhaustivas) y despacho.
+3. El envío se aparta en la base antes de salir (pareja única alerta + celular).
+4. Un interceptor despacha después de responder; `POST /interno/despachar-avisos` para la mañana.
+5. Cerrar sesiones, recuperar la contraseña y cerrar la cuenta quitan los celulares.
+
+**Cómo quedó**
+- Migración `20261224180000_bk1f7_avisos_celular`. No cambia ni borra filas. Pruebas en rojo antes: 17 de 17.
+- Nunca se llamó a Expo: el canal se prueba con `fetch` simulado y las e2e con un canal de prueba.
+- Rotura a propósito: sin silencio de noche y enviando aunque otro despacho ya tuviera el aviso. La detectaron 5 e2e. Revertida.
+
+**Decisiones**
+- Rutas: `POST /avisos/dispositivos`, `POST /avisos/dispositivos/quitar`, `GET` y `PATCH /avisos/preferencias`. Quitar va por POST porque el código no debe ir en la dirección.
+- `URGENTE` del arrendador reúne arreglos y desacuerdos, pero de noche solo salen un arreglo nuevo de urgencia alta y un desacuerdo abierto o con versión nueva. A quien vive en arriendo no le llega nada de noche: su rol no tiene grupo URGENTE.
+- Volver a registrar el mismo celular con la misma cuenta no reinicia desde cuándo recibe: si no, abrir la app en la mañana perdería lo de la noche.
+- Se repite solo lo que el proveedor rechazó con 429, 500, 502 o 503, hasta 3 intentos. Un corte o un 504 no se repite: pudo haber llegado.
+- Una alerta ya leída en la app no se manda.
+- `cerrar-sesiones` quita todos los celulares, también el que lo pide: la app lo registra otra vez con el token nuevo.
+- `Alerta.push_enviado_en` (reservada antes) sigue sin uso: con varios celulares, el estado va en `EnvioPush`.
+- La purga de alertas leídas borra primero sus envíos.
+
+**Duda para Jesús**
+- Cuando alguien reporta un pago no existe una alerta para quien arrienda (solo aparece en la cola de la app), así que tampoco llega al celular. El Contexto lo pide como aviso. No lo agregué: necesita un tipo de alerta nuevo, que la app publicada vería en su lista sin conocerlo.
+
+**Pruebas existentes tocadas**
+- `cuenta.e2e-spec.ts` (de F5): recuperar la contraseña también quita el celular. `alertas-feed.e2e-spec.ts`: el conteo de la API.

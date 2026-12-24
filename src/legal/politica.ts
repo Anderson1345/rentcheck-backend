@@ -51,6 +51,18 @@ export const DATOS_POR_TABLA: Record<Prisma.ModelName, DatoGuardado | null> = {
     para: 'Describir lo que se arrienda.',
     cuanto: VALOR_LEGAL,
   },
+  DispositivoPush: {
+    que: 'El código que identifica la app en tu celular para mandarle avisos.',
+    para: 'Avisarte cuando pasa algo en tu arriendo.',
+    cuanto:
+      'Hasta que salgas de la cuenta en ese celular, cierres las sesiones o cierres la cuenta.',
+  },
+  PreferenciaAviso: {
+    que: 'Qué avisos quieres recibir en el celular.',
+    para: 'No mandarte los que apagaste.',
+    cuanto: MIENTRAS_LA_CUENTA,
+  },
+  EnvioPush: null,
   FotoUnidad: {
     que: 'Las fotos de la ficha del lugar y el nombre de cada espacio.',
     para: 'Llenarlas una sola vez y usarlas en la entrega.',

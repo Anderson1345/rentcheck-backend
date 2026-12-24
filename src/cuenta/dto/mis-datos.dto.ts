@@ -10,6 +10,7 @@ import {
   RolSolicitante,
   TipoHecho,
   UrgenciaMantenimiento,
+  GrupoAviso,
 } from '@prisma/client';
 import { DatosFichaDto } from '../../inmueble/ficha/dto/ficha.dto';
 
@@ -317,6 +318,14 @@ export class MisDatosDto {
 
   @ApiProperty({ type: () => [MiAvisoDto] })
   avisos!: MiAvisoDto[];
+
+  /** En cuántos celulares recibe avisos. */
+  @ApiProperty()
+  celulares_con_avisos!: number;
+
+  /** Los grupos de avisos que apagó. */
+  @ApiProperty({ enum: GrupoAviso, enumName: 'GrupoAviso', isArray: true })
+  avisos_apagados!: GrupoAviso[];
 
   /** Lo que hizo esta cuenta, según el registro de cambios. */
   @ApiProperty({ type: () => [MiCambioDto] })

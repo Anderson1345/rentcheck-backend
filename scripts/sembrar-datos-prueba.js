@@ -93,6 +93,9 @@ async function limpiarDatosDeNegocio() {
     await tx.hecho.deleteMany();
     await tx.aceptacionPolitica.deleteMany();
   });
+  await prisma.envioPush.deleteMany();
+  await prisma.dispositivoPush.deleteMany();
+  await prisma.preferenciaAviso.deleteMany();
   await prisma.alerta.deleteMany();
   await prisma.fotoInventario.deleteMany();
   await prisma.fotoUnidad.deleteMany();

@@ -133,6 +133,11 @@ export class MisDatosService {
       select: { tipo: true, ocurrido_en: true },
     });
 
+    const apagados = await this.prisma.preferenciaAviso.findMany({
+      where: { ...dueno, activo: false },
+      select: { grupo: true },
+    });
+
     return {
       generado_en: new Date(),
       rol,
@@ -150,6 +155,10 @@ export class MisDatosService {
         }),
       ),
       avisos,
+      celulares_con_avisos: await this.prisma.dispositivoPush.count({
+        where: { ...dueno, activo: true },
+      }),
+      avisos_apagados: apagados.map(({ grupo }) => grupo),
       cambios_que_hiciste: cambios,
       usos_de_ia: await this.prisma.usoIa.count({ where: { usuario_id: id } }),
     };

@@ -246,9 +246,12 @@ export class AlertaSchedulerService {
     ahora: Date = new Date(),
   ): Promise<{ alertasPurgadas: number }> {
     const limite = new Date(ahora.getTime() - DIAS_RETENCION_LEIDAS * DIA_MS);
-    const { count } = await this.prisma.alerta.deleteMany({
-      where: { leida: true, leida_en: { lt: limite } },
-    });
+    const viejas = { leida: true, leida_en: { lt: limite } };
+    // Sus envíos al celular (BK1 F7) no sirven sin ellas.
+    const [, { count }] = await this.prisma.$transaction([
+      this.prisma.envioPush.deleteMany({ where: { alerta: viejas } }),
+      this.prisma.alerta.deleteMany({ where: viejas }),
+    ]);
     this.logger.log(
       `Purga de alertas: ${count} alerta(s) leída(s) hace más de ${DIAS_RETENCION_LEIDAS} días borrada(s).`,
     );

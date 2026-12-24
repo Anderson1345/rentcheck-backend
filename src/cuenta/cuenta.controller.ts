@@ -96,7 +96,7 @@ export class CuentaController {
   @ApiOperation({
     summary: 'Cerrar la sesión en todos los dispositivos',
     description:
-      'Los tokens emitidos antes dejan de servir, también el de esta petición. Devuelve uno nuevo para seguir en este dispositivo; quien quiera salir del todo lo descarta.',
+      'Los tokens emitidos antes dejan de servir, también el de esta petición. Devuelve uno nuevo para seguir en este dispositivo; quien quiera salir del todo lo descarta. Los avisos al celular se apagan en todos: la app registra otra vez este.',
   })
   @ApiOkResponse({ type: SesionNuevaDto })
   async cerrarSesiones(

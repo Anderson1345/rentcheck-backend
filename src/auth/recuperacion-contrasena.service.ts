@@ -5,6 +5,7 @@ import { IntentosCodigoService } from '../contrato/intentos-codigo.service';
 import { CodigoCorreoService } from '../correo/codigo-correo.service';
 import { CorreoService } from '../correo/correo.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { quitarDispositivos } from '../push/dispositivos';
 import {
   CodigoCorreoInvalidoException,
   esCodigoCorreoInvalido,
@@ -80,16 +81,25 @@ export class RecuperacionContrasenaService {
             );
             const ahora = new Date();
             const cambio = { contrasena_hash, sesiones_desde: ahora };
-            const arrendador = await tx.arrendador.updateMany({
+            const arrendadores = await tx.arrendador.updateManyAndReturn({
               where: { correo: dto.correo },
               data: cambio,
+              select: { id: true },
             });
-            const inquilino = await tx.inquilino.updateMany({
+            const inquilinos = await tx.inquilino.updateManyAndReturn({
               where: { correo: dto.correo, contrasena_hash: { not: null } },
               data: cambio,
+              select: { id: true },
             });
-            if (arrendador.count + inquilino.count === 0) {
+            if (arrendadores.length + inquilinos.length === 0) {
               return false;
+            }
+            // Un celular cuya sesión se cerró tampoco recibe avisos (BK1 F7).
+            for (const { id } of arrendadores) {
+              await quitarDispositivos(tx, { rol: 'ARRENDADOR', id });
+            }
+            for (const { id } of inquilinos) {
+              await quitarDispositivos(tx, { rol: 'INQUILINO', id });
             }
             // El código llegó al correo: queda probado que es de quien lo usa.
             await tx.arrendador.updateMany({

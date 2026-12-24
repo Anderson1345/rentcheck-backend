@@ -25,6 +25,7 @@ import {
 } from '../hecho/registrar-hecho';
 import type { Titular } from '../legal/aceptacion-politica';
 import { PrismaService } from '../prisma/prisma.service';
+import { duenoDe, quitarDispositivos } from '../push/dispositivos';
 import { ReciboService } from '../recibo/recibo.service';
 import { ContratoVigenteDto } from './dto/cuenta.dto';
 
@@ -134,6 +135,7 @@ export class BajaService {
         throw new ContrasenaIncorrecta();
       }
       await tx.codigoCorreo.deleteMany({ where: { correo: cuenta.correo } });
+      await this.olvidarAvisos(tx, { rol: RolSolicitante.ARRENDADOR, id });
       await registrarHecho(tx, {
         tipo: 'CUENTA_CERRADA',
         contrato_id: null,
@@ -235,6 +237,12 @@ export class BajaService {
     }
   }
 
+  /** Sus celulares y lo que quería recibir en ellos (BK1 F7). */
+  private async olvidarAvisos(tx: Prisma.TransactionClient, titular: Titular) {
+    await quitarDispositivos(tx, titular);
+    await tx.preferenciaAviso.deleteMany({ where: duenoDe(titular) });
+  }
+
   private async cerrarInquilino(id: string, contrasena: string) {
     const cuenta = await this.prisma.inquilino.findUniqueOrThrow({
       where: { id },
@@ -268,6 +276,7 @@ export class BajaService {
       if (cuenta.correo) {
         await tx.codigoCorreo.deleteMany({ where: { correo: cuenta.correo } });
       }
+      await this.olvidarAvisos(tx, { rol: RolSolicitante.INQUILINO, id });
       // `vinculado_en` no cambia: el arrendador no puede volver a editar un contrato que ya se usó.
       const contratos = await tx.contrato.findMany({
         where: {

@@ -37,6 +37,8 @@ model Arrendador {
   /// Cuenta cerrada: sin datos personales y sin poder entrar. La fila se conserva.
   baja_en             DateTime? @db.Timestamptz(3)
   aceptaciones        AceptacionPolitica[]
+  dispositivos_push DispositivoPush[]
+  preferencias_aviso PreferenciaAviso[]
 }
 
 
@@ -171,6 +173,8 @@ model Inquilino {
   sesiones_desde    DateTime?   @db.Timestamptz(3)
   baja_en           DateTime?   @db.Timestamptz(3)
   aceptaciones      AceptacionPolitica[]
+  dispositivos_push DispositivoPush[]
+  preferencias_aviso PreferenciaAviso[]
 }
 
 enum MedioAceptacionPolitica {
@@ -714,6 +718,9 @@ model Alerta {
   /// Cuándo se envió el push de esta alerta (lo usa B0.6-B5); nulo = no enviado.
   push_enviado_en             DateTime?
 
+  envios_push                 EnvioPush[]
+
+  @@index([creado_en])
   @@index([arrendador_id, leida, creado_en(sort: Desc)])
   @@index([inquilino_id, leida, creado_en(sort: Desc)])
   @@index([arrendador_id, creado_en(sort: Desc), id(sort: Desc)])
@@ -919,4 +926,73 @@ model Hecho {
   @@index([unidad_id, ocurrido_en(sort: Desc)])
   @@index([solicitud_id])
   @@index([pago_id])
+}
+
+/// Grupos de avisos al celular (BK1 F7). Arrendador: PAGOS, URGENTE, VENCIMIENTOS. Inquilino: PAGOS, ARREGLOS, CONTRATO.
+enum GrupoAviso {
+  PAGOS
+  URGENTE
+  VENCIMIENTOS
+  ARREGLOS
+  CONTRATO
+}
+
+/// Un celular que recibe avisos (BK1 F7). Dueño: exactamente uno (CHECK dispositivo_un_solo_dueno, en la migración).
+model DispositivoPush {
+  id            String      @id @default(uuid()) @db.Uuid
+  /// Lo da el proveedor. Nunca va en respuestas ni registros.
+  codigo        String      @unique
+  arrendador_id String?     @db.Uuid
+  arrendador    Arrendador? @relation(fields: [arrendador_id], references: [id], onDelete: Restrict)
+  inquilino_id  String?     @db.Uuid
+  inquilino     Inquilino?  @relation(fields: [inquilino_id], references: [id], onDelete: Restrict)
+  /// Falso cuando el proveedor dice que la app ya no está ahí.
+  activo        Boolean     @default(true)
+  /// Desde cuándo recibe con esta cuenta: lo de antes no se le manda.
+  registrado_en DateTime    @db.Timestamptz(3)
+  envios        EnvioPush[]
+
+  @@index([arrendador_id])
+  @@index([inquilino_id])
+}
+
+/// Solo hay fila si la persona cambió el grupo; sin fila está encendido. Dueño: exactamente uno (CHECK
+/// preferencia_un_solo_dueno, en la migración).
+model PreferenciaAviso {
+  id            String      @id @default(uuid()) @db.Uuid
+  arrendador_id String?     @db.Uuid
+  arrendador    Arrendador? @relation(fields: [arrendador_id], references: [id], onDelete: Restrict)
+  inquilino_id  String?     @db.Uuid
+  inquilino     Inquilino?  @relation(fields: [inquilino_id], references: [id], onDelete: Restrict)
+  grupo         GrupoAviso
+  activo        Boolean
+
+  @@unique([arrendador_id, grupo])
+  @@unique([inquilino_id, grupo])
+}
+
+enum EstadoEnvioPush {
+  ENVIANDO
+  POR_REPETIR
+  ENVIADO
+  ENTREGADO
+  FALLIDO
+}
+
+/// Una alerta en un celular. La pareja única es lo que impide mandarla dos veces: se escribe ANTES de enviar.
+model EnvioPush {
+  id             String          @id @default(uuid()) @db.Uuid
+  alerta_id      String          @db.Uuid
+  alerta         Alerta          @relation(fields: [alerta_id], references: [id], onDelete: Restrict)
+  dispositivo_id String          @db.Uuid
+  dispositivo    DispositivoPush @relation(fields: [dispositivo_id], references: [id], onDelete: Restrict)
+  estado         EstadoEnvioPush
+  intentos       Int             @default(1)
+  ticket         String?
+  creado_en      DateTime        @db.Timestamptz(3)
+  actualizado_en DateTime        @db.Timestamptz(3)
+
+  @@unique([alerta_id, dispositivo_id])
+  @@index([dispositivo_id])
+  @@index([estado, actualizado_en])
 }

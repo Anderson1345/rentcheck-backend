@@ -671,6 +671,11 @@ describe('Cuenta libre con proveedor de correo (BK1 F5)', () => {
       codigo: correo.ultimoCodigo(direccion),
     }).expect((r) => expect(r.status).toBeLessThan(300));
     const viejo = cuerpoDe<Sesion>(await entrar()).access_token;
+    await request(app.getHttpServer())
+      .post('/avisos/dispositivos')
+      .set('Authorization', `Bearer ${viejo}`)
+      .send({ codigo: 'ExponentPushToken[abcdefghij0123456789]' })
+      .expect(200);
 
     await new Promise((listo) => setTimeout(listo, 1100));
     await publico('/auth/recuperar-contrasena', { correo: direccion });
@@ -684,6 +689,8 @@ describe('Cuenta libre con proveedor de correo (BK1 F5)', () => {
         .get('/inquilino/perfil')
         .set('Authorization', `Bearer ${token}`);
     await perfil(viejo).expect(401);
+    // Tampoco sigue recibiendo avisos el celular de quien tenía la contraseña de antes (BK1 F7).
+    expect(await entorno.prisma.dispositivoPush.count()).toBe(0);
     const reciente = cuerpoDe<Sesion>(await entrar('ClaveNueva456'));
     await perfil(reciente.access_token).expect(200);
 
