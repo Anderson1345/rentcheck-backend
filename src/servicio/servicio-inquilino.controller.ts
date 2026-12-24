@@ -138,7 +138,7 @@ export class ServicioInquilinoController {
   @ApiBadRequestResponse({ description: 'VALIDACION o MENSAJE_REQUERIDO.' })
   @ApiConflictResponse({
     description:
-      'FACTURA_NO_SE_PUEDE_ANULAR, FACTURA_ANULADA, SERVICIO_NO_CORRESPONDE o FACTURA_CAMBIO.',
+      'FACTURA_NO_SE_PUEDE_ANULAR, FACTURA_ANULADA, FACTURA_CUBIERTA_POR_PAZ_Y_SALVO (hay un paz y salvo completo vigente posterior a la factura), SERVICIO_NO_CORRESPONDE o FACTURA_CAMBIO.',
   })
   anular(
     @Param('id', ParseIdPipe) contratoId: string,

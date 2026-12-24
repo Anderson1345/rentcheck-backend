@@ -201,7 +201,10 @@ export class ServicioController {
   @ApiOperation({ summary: 'Anular una factura (no se borra)' })
   @ApiOkResponse({ type: FacturaServicioDto })
   @ApiBadRequestResponse({ description: 'VALIDACION o MENSAJE_REQUERIDO.' })
-  @ApiConflictResponse({ description: 'FACTURA_ANULADA o FACTURA_CAMBIO.' })
+  @ApiConflictResponse({
+    description:
+      'FACTURA_ANULADA, FACTURA_CUBIERTA_POR_PAZ_Y_SALVO (hay un paz y salvo completo vigente posterior a la factura) o FACTURA_CAMBIO.',
+  })
   anular(
     @Param('facturaId', ParseIdPipe) facturaId: string,
     @Body() dto: AnularFacturaDto,

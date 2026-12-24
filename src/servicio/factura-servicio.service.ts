@@ -47,6 +47,7 @@ import {
 } from './dto/servicio.dto';
 import { exigirMesNoFuturo, mesDelContrato } from './mes-del-contrato';
 import { bloquearInmueble } from './bloquear-inmueble';
+import { exigirSinPazYSalvoCompleto } from './factura-cubierta';
 import { textoFacturaAnulada } from './reparto/textos-reparto';
 import { SELECT_SERVICIO } from './servicio-unidad.service';
 
@@ -259,6 +260,7 @@ export class FacturaServicioService {
               'Solo puedes anular una factura que subiste y que no se ha confirmado.',
           });
         }
+        await exigirSinPazYSalvoCompleto(tx, antes);
         await this.cambiar(tx, antes, {
           anulada_en: new Date(),
           motivo_anulacion: dto.motivo,

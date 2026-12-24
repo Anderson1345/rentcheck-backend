@@ -291,6 +291,174 @@ describe('Paz y salvo completo y hoja para la empresa (BK1 F13)', () => {
       .expect(401);
   });
 
+  describe('anular una factura que ya cubre (BK1-C)', () => {
+    const anular = (id: string) =>
+      e.post(`/facturas-servicio/${id}/anular`, { motivo: 'REPETIDA' });
+    const cubierta = async (id: string) => {
+      const respuesta = await anular(id).expect(409);
+      expect(respuesta.body).toMatchObject({
+        codigo: 'FACTURA_CUBIERTA_POR_PAZ_Y_SALVO',
+      });
+      const fila = await entorno.prisma.facturaServicio.findUniqueOrThrow({
+        where: { id },
+      });
+      expect(fila.anulada_en).toBeNull();
+    };
+    const facturaCompartida = async () =>
+      (
+        await entorno.prisma.facturaServicio.findFirstOrThrow({
+          where: {
+            contrato_id: null,
+            inmueble: { unidades: { some: { id: unidad } } },
+          },
+        })
+      ).id;
+
+    it('propia: con uno completo posterior no se puede, tampoco quien la subió', async () => {
+      await configurar({ LUZ: 'QUIEN_VIVE_AHI', GAS: 'QUIEN_VIVE_AHI' });
+      const luz = await propia('LUZ', 'CON_COMPROBANTE');
+      const ruta = `/inquilino/contratos/${k.id}/facturas-servicio`;
+      const gas = idDe(
+        await e
+          .subir(ruta, k.inquilino)
+          .field('servicio', 'GAS')
+          .field('mes', mes)
+          .field('valor_centavos', '5000000')
+          .expect(201),
+      );
+      await completo().expect(201);
+      await cubierta(luz);
+      const suya = await e
+        .post(`${ruta}/${gas}/anular`, { motivo: 'REPETIDA' }, k.inquilino)
+        .expect(409);
+      expect(suya.body).toMatchObject({
+        codigo: 'FACTURA_CUBIERTA_POR_PAZ_Y_SALVO',
+      });
+    });
+
+    it('el de cánones, uno anulado o uno de antes de la factura no la cubren', async () => {
+      await configurar({
+        LUZ: 'QUIEN_VIVE_AHI',
+        GAS: 'QUIEN_VIVE_AHI',
+        AGUA: 'QUIEN_VIVE_AHI',
+      });
+      const luz = await propia('LUZ');
+      await e.post(`/contratos/${k.id}/paz-y-salvo`).expect(201);
+      await anular(luz).expect(200);
+
+      const gas = await propia('GAS');
+      const { id } = cuerpo<Documento>(await completo().expect(201));
+      const agua = await propia('AGUA');
+      await anular(agua).expect(200);
+      await cubierta(gas);
+      await entorno.prisma.documentoEmitido.update({
+        where: { id },
+        data: { anulado_en: new Date() },
+      });
+      await anular(gas).expect(200);
+    });
+
+    it('compartida: la cubre el de quien tiene una parte, aunque después salga del reparto', async () => {
+      const parte = await repartida('CON_COMPROBANTE');
+      await e.post(`/partes-factura/${parte}/recibida`, {}).expect(200);
+      const id = await facturaCompartida();
+      await completo().expect(201);
+      await cubierta(id);
+
+      // Otra unidad del mismo inmueble: sacar del reparto a quien ya tiene su paz y salvo no sirve para anularla.
+      const { id: reparto } =
+        await entorno.prisma.repartoFactura.findFirstOrThrow({
+          where: { factura_id: id },
+        });
+      const { id: ultimo } = await entorno.prisma.repartoFactura.create({
+        data: {
+          factura_id: id,
+          version: 2,
+          metodo: 'PARTES_IGUALES',
+          huella: 'sin-nadie',
+          creado_en: new Date(),
+        },
+      });
+      expect(ultimo).not.toBe(reparto);
+      await cubierta(id);
+    });
+
+    it('compartida: si salió del reparto antes del paz y salvo, no la cubre', async () => {
+      await repartida('CON_COMPROBANTE');
+      const id = await facturaCompartida();
+      await entorno.prisma.repartoFactura.create({
+        data: {
+          factura_id: id,
+          version: 2,
+          metodo: 'PARTES_IGUALES',
+          huella: 'sin-nadie',
+          creado_en: new Date(),
+        },
+      });
+      await completo().expect(201);
+      await anular(id).expect(200);
+    });
+
+    it.each(['propia', 'compartida'])(
+      '%s: si el paz y salvo se está guardando, anular espera y no pasa',
+      async (cual) => {
+        let id: string;
+        if (cual === 'propia') {
+          await configurar({ LUZ: 'QUIEN_VIVE_AHI' });
+          id = await propia('LUZ', 'CON_COMPROBANTE');
+        } else {
+          await repartida('CON_COMPROBANTE');
+          id = await facturaCompartida();
+        }
+        const { arrendador_id } =
+          await entorno.prisma.contrato.findUniqueOrThrow({
+            where: { id: k.id },
+          });
+        let anulacion: Promise<{ status: number }> | undefined;
+        await entorno.prisma.$transaction(async (tx) => {
+          // Lo que hace la emisión al guardar: bloquea el contrato y agrega la fila.
+          await tx.$queryRaw`SELECT id FROM "Contrato" WHERE id = ${k.id}::uuid FOR UPDATE`;
+          anulacion = anular(id).then((r) => r);
+          await new Promise((listo) => setTimeout(listo, 700));
+          await tx.documentoEmitido.create({
+            data: {
+              arrendador_id,
+              contrato_id: k.id,
+              tipo: 'PAZ_Y_SALVO',
+              numero: 1,
+              codigo_verificacion: `CARRERA-${cual}-${k.id}`,
+              ruta: 'x',
+              hash_sha256: 'x',
+              emitido_en: new Date(),
+              alcance: 'COMPLETO',
+              contenido: {},
+            },
+          });
+        });
+        expect((await anulacion)?.status).toBe(409);
+        await cubierta(id);
+      },
+    );
+
+    it('emitir y anular al tiempo: nunca quedan los dos con la factura como respaldo', async () => {
+      await configurar({ LUZ: 'QUIEN_VIVE_AHI' });
+      for (let i = 0; i < 3; i += 1) {
+        const id = await propia('LUZ', 'CON_COMPROBANTE');
+        const [emision, anulacion] = await Promise.all([
+          completo({ estado_del_lugar: `Ronda ${i}` }),
+          anular(id),
+        ]);
+        const respaldada =
+          emision.status === 201 &&
+          conceptos(
+            cuerpo<Documento>(emision).grupos?.con_respaldo ?? [],
+          ).includes('LUZ');
+        expect(respaldada && anulacion.status === 200).toBe(false);
+        if (anulacion.status !== 200) break;
+      }
+    });
+  });
+
   describe('hoja para la empresa', () => {
     const hoja = async (id = k.id) => {
       const respuesta = await e
