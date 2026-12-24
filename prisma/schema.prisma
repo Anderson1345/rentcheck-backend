@@ -191,6 +191,7 @@ model Contrato {
   documentos_emitidos   DocumentoEmitido[]
   hechos                Hecho[]
   desacuerdos           Desacuerdo[]
+  enlaces               EnlacePrivado[]
   /// YA_EXISTIA: el arriendo es anterior a RentCheck. No genera contrato, otrosí ni PDF (BK1 F3).
   origen                OrigenContrato        @default(CREADO_EN_RENTCHECK)
   acuerdo               AcuerdoContrato?
@@ -416,6 +417,7 @@ model Pago {
   documento_emitido DocumentoEmitido?
   hechos          Hecho[]
   desacuerdos     Desacuerdo[]
+  enlaces         EnlacePrivado[]
 }
 
 enum TipoDesacuerdo {
@@ -476,6 +478,40 @@ model VersionDesacuerdo {
   @@index([desacuerdo_id, creado_en])
 }
 
+/// Para qué sirve un enlace privado (BK1 F4). Uno nuevo se agrega aquí: la tabla no cambia.
+enum PropositoEnlace {
+  VER_RECIBO
+  RESPONDER_PAGO
+}
+
+enum RespuestaEnlace {
+  ESTA_BIEN
+  NO_FUE_ASI
+}
+
+/// Enlace que el arrendador le manda al inquilino que no usa la app (BK1 F4). El código no se guarda, solo su huella.
+/// Abrirlo no escribe nada. La respuesta vale como «se respondió desde el enlace», nunca como la de su cuenta.
+model EnlacePrivado {
+  id            String           @id @default(uuid()) @db.Uuid
+  contrato_id   String           @db.Uuid
+  contrato      Contrato         @relation(fields: [contrato_id], references: [id], onDelete: Restrict)
+  /// Nulo en un propósito que no sea sobre un pago.
+  pago_id       String?          @db.Uuid
+  pago          Pago?            @relation(fields: [pago_id], references: [id], onDelete: Restrict)
+  proposito     PropositoEnlace
+  /// SHA-256 del código, en hexadecimal.
+  codigo_hash   String           @unique
+  /// Id del arrendador que lo creó (sin clave foránea, como `Hecho.actor_id`).
+  creado_por    String           @db.Uuid
+  creado_en     DateTime         @default(now()) @db.Timestamptz(3)
+  vence_en      DateTime         @db.Timestamptz(3)
+  anulado_en    DateTime?        @db.Timestamptz(3)
+  respondido_en DateTime?        @db.Timestamptz(3)
+  respuesta     RespuestaEnlace?
+
+  @@index([contrato_id, creado_en(sort: Desc)])
+  @@index([pago_id])
+}
 
 /// Tipos de documento que RentCheck emite y numera por arrendador (N1-B1). El paz y salvo se implementa en N1-B2.
 enum TipoDocumentoEmitido {
@@ -732,6 +768,8 @@ enum TipoHecho {
   DESACUERDO_RESUELTO
   SALDO_ANTERIOR_CORREGIDO
   CONTRATO_APORTADO
+  ENLACE_CREADO
+  ENLACE_ANULADO
 }
 
 enum ActorHecho {

@@ -449,6 +449,27 @@ describe('Registro de hechos (e2e, BK1 F1)', () => {
     }
   });
 
+  it('BK1 F4: crear y anular un enlace', async () => {
+    const { id: contratoId } = await vinculado();
+    const pago = id(
+      await post(`/contratos/${contratoId}/pagos`, token, {
+        monto_centavos: 1_000_000,
+        fecha: enDias(0),
+        medio: 'EFECTIVO',
+      }).expect(HttpStatus.CREATED),
+    );
+    const enlace = id(
+      await post(`/pagos/${pago}/enlaces`, token, {
+        proposito: 'RESPONDER_PAGO',
+      }).expect(HttpStatus.CREATED),
+    );
+    await post(`/enlaces/${enlace}/anular`).expect(HttpStatus.OK);
+    expect((await tiposDe(contratoId)).slice(-2)).toEqual([
+      'ENLACE_CREADO',
+      'ENLACE_ANULADO',
+    ]);
+  });
+
   it('BK1 F2: anotar, responder, desacuerdo, versión, cerrar y anular', async () => {
     const { inquilino, id: contratoId } = await vinculado();
     const anotado = await post(`/contratos/${contratoId}/pagos`, token, {
@@ -713,6 +734,8 @@ describe('Registro de hechos (e2e, BK1 F1)', () => {
       'cuentas_desde',
       'saldo_anterior_centavos',
       'version',
+      'proposito',
+      'vence',
     ]);
     const cuentas = await prisma.inquilino.findMany();
     const codigos = await prisma.codigoAcceso.findMany();

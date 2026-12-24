@@ -8,6 +8,7 @@ import {
   MotivoAnulacionPago,
   MotivoRechazoPago,
   OrigenContrato,
+  PropositoEnlace,
   ResolucionDesacuerdo,
   RespuestaInquilinoPago,
   TipoDesacuerdo,
@@ -167,6 +168,12 @@ export interface DatosDeHecho {
     despues: { saldo_anterior_centavos: number };
   };
   CONTRATO_APORTADO: { antes: null; despues: { version: number } };
+  /** Nunca el código ni la dirección. */
+  ENLACE_CREADO: {
+    antes: null;
+    despues: { proposito: PropositoEnlace; vence: Dia };
+  };
+  ENLACE_ANULADO: { antes: { proposito: PropositoEnlace }; despues: null };
 }
 
 // Falla al compilar si el enum de la base tiene un tipo sin describir, o al revés.
@@ -215,6 +222,9 @@ export const VISIBLE_PARA_INQUILINO: Record<TipoHecho, boolean> = {
   DESACUERDO_RESUELTO: true,
   SALDO_ANTERIOR_CORREGIDO: true,
   CONTRATO_APORTADO: true,
+  // Quien tiene cuenta ve que alguien pudo responder por enlace.
+  ENLACE_CREADO: true,
+  ENLACE_ANULADO: true,
 };
 
 export const TIPOS_VISIBLES_PARA_INQUILINO: TipoHecho[] = Object.values(

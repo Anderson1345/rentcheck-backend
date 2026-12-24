@@ -53,6 +53,7 @@ import {
   ResponderPagoDto,
 } from './dto';
 import { FotoVersionService } from './foto-version.service';
+import { responderPago } from './responder-pago';
 
 /** Quién pide y quién es: el id sale siempre del token. */
 export interface Parte {
@@ -152,62 +153,9 @@ export class PagoDesacuerdoService {
   /** El inquilino dice si el pago que anotó el arrendador está bien. No cambia la cuenta. */
   async responder(pagoId: string, inquilinoId: string, dto: ResponderPagoDto) {
     const parte: Parte = { rol: RolSolicitante.INQUILINO, id: inquilinoId };
-    await this.conPagoBloqueado(pagoId, parte, async (tx, pago) => {
-      if (
-        pago.registrado_por !== RolSolicitante.ARRENDADOR ||
-        pago.estado !== EstadoPago.APROBADO
-      ) {
-        throw new ConflictException({
-          codigo: 'PAGO_NO_ADMITE_RESPUESTA',
-          mensaje:
-            'Solo puedes responder un pago aprobado que anotó quien te arrienda.',
-        });
-      }
-      const { count } = await tx.pago.updateMany({
-        where: {
-          id: pagoId,
-          estado: EstadoPago.APROBADO,
-          respuesta_inquilino: null,
-        },
-        data: {
-          respuesta_inquilino: dto.respuesta,
-          respondido_en: new Date(),
-          respondido_medio: MedioHecho.APP,
-        },
-      });
-      if (count === 0) {
-        throw new ConflictException({
-          codigo: 'PAGO_YA_RESPONDIDO',
-          mensaje: 'Ya respondiste este pago.',
-        });
-      }
-      const quien = elInquilino(inquilinoId);
-      await registrarHecho(tx, {
-        tipo: 'PAGO_RESPONDIDO',
-        contrato_id: pago.contrato_id,
-        pago_id: pagoId,
-        quien,
-        antes: { respuesta: null },
-        despues: { respuesta: dto.respuesta },
-      });
-      if (dto.respuesta === RespuestaInquilinoPago.NO_FUE_ASI) {
-        await abrirDesacuerdo(tx, {
-          contrato_id: pago.contrato_id,
-          pago_id: pagoId,
-          tipo: 'NO_LO_ENTREGUE',
-          abierto_por: RolSolicitante.INQUILINO,
-          quien,
-          versiones: [{ autor: RolSolicitante.INQUILINO, texto: dto.texto }],
-        });
-        await alertarAlArrendadorDelContrato(
-          tx,
-          pago.contrato_id,
-          TipoAlerta.DESACUERDO_ABIERTO,
-          `En {unidad} dicen que ${elPago(pago)} que anotaste no fue así. Mira lo que cuentan.`,
-          vinculosDelPago(pago),
-        );
-      }
-    });
+    await this.conPagoBloqueado(pagoId, parte, (tx, pago) =>
+      responderPago(tx, pago, elInquilino(inquilinoId), dto),
+    );
     return this.leer(pagoId, parte);
   }
 

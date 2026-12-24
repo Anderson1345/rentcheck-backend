@@ -12,6 +12,7 @@ Rama `feat/bk1-etapas-1-3`, desde `main` = cdd2135. Se actualiza al cerrar cada 
 | F1 HE-B registro de hechos | cerrada | bk1-f1 |
 | F2 EF-B efectivo, anotados, desacuerdos y anular | cerrada | bk1-f2 |
 | F3 AE-B arriendo que ya existe | cerrada | bk1-f3 |
+| F4 EN-B enlaces privados | cerrada | bk1-f4 |
 
 ## F1 · HE-B — Registro de hechos
 **Plan**
@@ -94,3 +95,31 @@ Rama `feat/bk1-etapas-1-3`, desde `main` = cdd2135. Se actualiza al cerrar cada 
 - `validar-contenido-archivo.spec.ts`: 10 → 11 rutas de subida (contrato aportado).
 - `datos-app-v5.e2e-spec.ts`: la lista de recibos trae además `concepto`.
 - `hechos.e2e-spec.ts`: recorre los tipos nuevos y admite sus campos.
+
+## F4 · EN-B — Enlaces privados
+**Plan**
+1. Migración aditiva: `EnlacePrivado` con propósito, huella del código, vencimiento, anulación y respuesta; dos tipos de hecho.
+2. Rutas del arrendador: crear (dirección una sola vez), listar y anular; máximo 20 vigentes por contrato.
+3. Página `/e/:codigo` con el recibo, el PDF por el servidor y un formulario sin JavaScript. Abrirla no escribe nada.
+4. Responder usa la misma regla de F2 (`responderPago`), con medio ENLACE. La respuesta de la cuenta manda sobre la del enlace.
+5. El código no sale en listas, hechos ni registros del servidor.
+
+**Cómo quedó**
+- Migración `20261224150000_bk1f4_enlaces_privados`: una tabla, dos enums y dos valores de `TipoHecho`. No cambia ni borra filas.
+- Módulo `src/enlace`. La regla de responder salió de `PagoDesacuerdoService` a `responder-pago.ts` para que la cuenta y el enlace usen la misma.
+- Rotura a propósito: aceptar enlaces anulados y dejar que un enlace pise otra respuesta. La detectaron 3 e2e. Revertida.
+
+**Decisiones**
+- `POST /pagos/:id/enlaces` recibe `proposito`. RESPONDER_PAGO solo sirve para un pago aprobado que anotó el arrendador y sigue sin respuesta.
+- VIGENTE es sin responder, sin vencer y sin anular: esos cuentan para el máximo de 20. Uno respondido se puede abrir hasta que vence.
+- Si el recibo falta, se emite al crear el enlace. Abrir la página nunca lo emite.
+- Al responder, la página vuelve a abrirse (303): actualizarla no reenvía nada. Quien llega de segundo ve lo que ya se respondió.
+- Respuesta de la cuenta después de un enlace: si el enlace abrió un desacuerdo y la cuenta dice «Está bien», se cierra; si repite «No fue así» con texto, se agrega como otra versión.
+- `LOG_IP_DIAGNOSTICO` escribía la dirección completa: ahora tapa el código de `/e/:codigo`.
+- «Quién recibió» es texto libre: en la página solo sale la primera palabra, y solo si es un nombre.
+
+**Duda para Jesús**
+- El PDF que se descarga desde el enlace es el recibo de siempre: trae nombres completos y la dirección del inmueble. La página no los muestra, pero quien tenga el enlace puede bajar el PDF.
+
+**Pruebas existentes tocadas**
+- `hechos.e2e-spec.ts`: recorre los dos tipos nuevos y admite `proposito` y `vence`.

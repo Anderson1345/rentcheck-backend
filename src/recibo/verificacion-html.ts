@@ -44,7 +44,26 @@ dd{margin:0;font-weight:600;word-break:break-all}
 .nota{font-size:13px;color:#6b7280;margin-top:20px}
 `.trim();
 
-function documento(titulo: string, cuerpo: string): string {
+/**
+ * Cabeceras de las páginas públicas: sin caché, sin indexar, sin referente, sin scripts ni recursos externos (solo
+ * estilos en línea) y sin poder incrustarse en otro sitio. Solo una página con formulario lo puede enviar, y a sí misma.
+ */
+export function cabecerasPublicas(conFormulario = false) {
+  return {
+    'Cache-Control': 'no-store',
+    'X-Robots-Tag': 'noindex, nofollow',
+    'Referrer-Policy': 'no-referrer',
+    'X-Content-Type-Options': 'nosniff',
+    'Content-Security-Policy': `default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action ${conFormulario ? "'self'" : "'none'"}; frame-ancestors 'none'`,
+  };
+}
+
+/** La página pública completa. `estilos` se agrega a los de siempre. */
+export function documento(
+  titulo: string,
+  cuerpo: string,
+  estilos = '',
+): string {
   return `<!doctype html>
 <html lang="es">
 <head>
@@ -52,7 +71,7 @@ function documento(titulo: string, cuerpo: string): string {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>${escaparHtml(titulo)}</title>
-<style>${ESTILOS}</style>
+<style>${ESTILOS}${estilos}</style>
 </head>
 <body>
 <main>

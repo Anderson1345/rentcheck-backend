@@ -98,6 +98,7 @@ async function limpiarDatosDeNegocio() {
   await prisma.documentoEmitido.deleteMany();
   await prisma.versionDesacuerdo.deleteMany();
   await prisma.desacuerdo.deleteMany();
+  await prisma.enlacePrivado.deleteMany();
   await prisma.pago.deleteMany();
   await prisma.intentoCodigo.deleteMany();
   await prisma.avisoNoRenovacion.deleteMany();
