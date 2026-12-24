@@ -260,3 +260,6 @@ Con 10 turnos largos de conversación, una llamada pasó de 16.176 a 10.608 cara
 
 **Pruebas existentes tocadas**
 - `panel-arrendador.util.spec.ts`: el caso «todo en cero» compara el Panel completo; se le agregó el campo nuevo.
+
+## Cierre del bloque B
+La corrida completa encontró 3 fallas: `ficha_al_crear` salía en tres respuestas de contratos (error de F6, corregido en `1302f66`), la pausa del proveedor de F8 frenaba la prueba siguiente de `leer-comprobante` (se cambió la prueba) y una por un archivo sin terminar de F9 que yo tenía en la carpeta. Reporte en `BK1-B.md`.
