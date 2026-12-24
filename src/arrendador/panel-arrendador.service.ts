@@ -7,7 +7,15 @@ import {
   ContratoParaPanel,
   PanelArrendador,
 } from '../common/panel-arrendador.util';
+import {
+  contratosPorDecidir,
+  resumenPorDecidir,
+} from '../common/por-decidir.util';
 import { PrismaService } from '../prisma/prisma.service';
+
+type PanelConPorDecidir = PanelArrendador & {
+  pendientes: { contratos_por_decidir: ReturnType<typeof resumenPorDecidir> };
+};
 
 /**
  * Panel del arrendador (B-58): solo lee, por lote, y deja toda la regla a `construirPanel` (función
@@ -23,7 +31,7 @@ export class PanelArrendadorService {
   async obtener(
     arrendadorId: string,
     maximoMorosos?: number,
-  ): Promise<PanelArrendador> {
+  ): Promise<PanelConPorDecidir> {
     const hoy = hoyEnBogota();
 
     const [
@@ -33,6 +41,7 @@ export class PanelArrendadorService {
       comprobantesPendientes,
       solicitudes,
       ipc,
+      porDecidir,
     ] = await Promise.all([
       // Todos los contratos con sus incrementos y sus pagos PENDIENTE y APROBADO (los únicos que
       // cuentan para períodos e ingresos): una lectura por tabla, no una por contrato.
@@ -118,6 +127,10 @@ export class PanelArrendadorService {
         where: { anio: anioIpcParaIncremento(hoy) },
         select: { id: true },
       }),
+      this.prisma.contrato.findMany({
+        where: { arrendador_id: arrendadorId, ...contratosPorDecidir(hoy) },
+        select: { fecha_fin: true, tipo_plantilla: true },
+      }),
     ]);
 
     const direccionDe = new Map(inmuebles.map((i) => [i.id, i.direccion]));
@@ -147,7 +160,7 @@ export class PanelArrendadorService {
       pagos: c.pagos,
     }));
 
-    return construirPanel(
+    const panel = construirPanel(
       {
         contratos: paraElPanel,
         inmuebles,
@@ -168,5 +181,12 @@ export class PanelArrendadorService {
       hoy,
       maximoMorosos,
     );
+    return {
+      ...panel,
+      pendientes: {
+        ...panel.pendientes,
+        contratos_por_decidir: resumenPorDecidir(porDecidir, hoy),
+      },
+    };
   }
 }

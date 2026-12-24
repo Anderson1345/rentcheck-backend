@@ -35,6 +35,7 @@ const TAREAS_ESPERADAS = [
   'vencimientos_y_prorrogas',
   'activacion_contratos_programados',
   'aviso_contrato_por_vencer',
+  'aviso_contrato_por_decidir',
   'recordatorio_pago',
   'inquilino_en_mora',
   'mantenimiento_sin_atender',
@@ -372,7 +373,7 @@ describe('Tareas diarias (e2e)', () => {
       // El detalle del error no repite el mensaje (puede traer datos).
       expect(JSON.stringify(error.detalle)).not.toContain('cedula');
     }
-    expect(resultados.filter((r) => r.estado === 'ok')).toHaveLength(8);
+    expect(resultados.filter((r) => r.estado === 'ok')).toHaveLength(9);
   }, 60000);
 
   it('dos llamadas simultáneas: una corre y la otra recibe en_curso; las alertas son las de una sola corrida', async () => {

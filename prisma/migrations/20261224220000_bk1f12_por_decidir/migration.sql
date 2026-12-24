@@ -1,0 +1,3 @@
+-- AlterEnum
+ALTER TYPE "TipoAlerta" ADD VALUE 'CONTRATO_POR_DECIDIR';
+

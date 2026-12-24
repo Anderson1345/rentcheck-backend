@@ -323,6 +323,16 @@ export class TerminacionesPorConfirmarPanelDto {
   contratos!: ContratoPendienteDto[];
 }
 
+export class ContratosPorDecidirPanelDto {
+  /** Los mismos de `GET /contratos/por-decidir`. */
+  @ApiProperty({ example: 1 })
+  cantidad!: number;
+
+  /** La próxima fecha límite para avisar que no ha pasado; `null` si no hay. */
+  @ApiProperty({ type: String, nullable: true, example: '2026-12-31' })
+  fecha_limite_mas_cercana!: string | null;
+}
+
 export class PendientesPanelDto {
   /** Pagos en estado PENDIENTE de todos sus contratos. */
   @ApiProperty({ example: 2 })
@@ -339,6 +349,10 @@ export class PendientesPanelDto {
   /** Contratos ACTIVO con fecha de fin entre hoy y dentro de 30 días. */
   @ApiProperty({ type: () => ContratosPorVencerPanelDto })
   contratos_por_vencer!: ContratosPorVencerPanelDto;
+
+  /** Contratos cerca de su fin sin aviso ni terminación acordada. */
+  @ApiProperty({ type: () => ContratosPorDecidirPanelDto })
+  contratos_por_decidir!: ContratosPorDecidirPanelDto;
 
   /** Contratos ACTIVO con 12 meses cumplidos desde el último incremento (o el inicio): ya se puede aplicar uno. */
   @ApiProperty({ type: () => IncrementosDisponiblesPanelDto })

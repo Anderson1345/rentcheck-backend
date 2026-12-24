@@ -13,6 +13,11 @@ import { calcularEstadoCuenta } from '../common/estado-cuenta.util';
 import { sumarDiasUTC, sumarMesesUTC } from '../common/fechas-contrato.util';
 import { hoyEnBogota, inicioDelDiaBogota } from '../common/hoy-bogota.util';
 import { recalcularEstadoPagoContrato } from '../common/recalcular-estado-pago';
+import { limiteDeAviso } from '../common/limite-aviso.util';
+import {
+  contratosPorDecidir,
+  DIAS_AVISO_POR_DECIDIR,
+} from '../common/por-decidir.util';
 import { fechaFinParaEstadoCuenta } from '../common/terminacion.util';
 import {
   aplicarProrroga,
@@ -144,6 +149,7 @@ export class AlertaSchedulerService {
           () => this.ejecutarActivacionContratosProgramados(hoy),
         ],
         ['aviso_contrato_por_vencer', () => this.ejecutarVencimiento(ahora)],
+        ['aviso_contrato_por_decidir', () => this.ejecutarPorDecidir(ahora)],
         ['recordatorio_pago', () => this.ejecutarRecordatorioPago(hoy)],
         ['inquilino_en_mora', () => this.ejecutarInquilinoEnMora(ahora)],
         [
@@ -706,6 +712,49 @@ export class AlertaSchedulerService {
       `Cron de vencimiento de contratos: ${contratos.length} contrato(s) por vencer, ${creadas} alerta(s) nueva(s) creada(s).`,
     );
 
+    return { creadas };
+  }
+
+  /** BK1 F12: solo al arrendador, desde 15 días antes de la fecha límite y una vez por fecha de fin. */
+  async ejecutarPorDecidir(
+    ahora: Date = new Date(),
+  ): Promise<{ creadas: number }> {
+    const hoy = hoyEnBogota(ahora);
+    const contratos = await this.prisma.contrato.findMany({
+      where: contratosPorDecidir(hoy),
+      select: {
+        id: true,
+        arrendador_id: true,
+        fecha_fin: true,
+        tipo_plantilla: true,
+        unidad: { select: { nombre: true } },
+      },
+    });
+    let creadas = 0;
+    for (const { id, arrendador_id, unidad, ...plazo } of contratos) {
+      const limite = limiteDeAviso(plazo);
+      if (!limite || limite < hoy) continue;
+      const desde = sumarDiasUTC(limite, -DIAS_AVISO_POR_DECIDIR);
+      if (desde > hoy) continue;
+      const evento = {
+        tipo: TipoAlerta.CONTRATO_POR_DECIDIR,
+        contrato_id: id,
+        arrendador_id,
+      };
+      // La de otra fecha de fin quedó antes de esta ventana.
+      if (await this.yaHayAlertaDesde(evento, inicioDelDiaBogota(desde))) {
+        continue;
+      }
+      await crearAlerta(this.prisma, {
+        ...evento,
+        mensaje: `El ${fechaDeAlerta(limite)} es el último día para avisar por escrito si el contrato de la unidad ${unidad.nombre} no sigue. Avisar no basta para terminarlo: revisa qué pide la ley.`,
+        creado_en: ahora,
+      });
+      creadas += 1;
+    }
+    this.logger.log(
+      `Contratos por decidir: ${contratos.length} contrato(s), ${creadas} alerta(s) nueva(s).`,
+    );
     return { creadas };
   }
 

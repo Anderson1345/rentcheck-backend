@@ -60,6 +60,10 @@ export const AVISOS: Record<TipoAlerta, ReglaDeAviso> = {
     'Contrato por vencer',
     'Un contrato está cerca de su fecha de fin.',
   ),
+  CONTRATO_POR_DECIDIR: contrato(
+    'Contrato por decidir',
+    'Se acerca la fecha para avisar si un contrato no sigue.',
+  ),
   RECORDATORIO_PAGO_PROXIMO: pagos(
     'Pago del arriendo',
     'Se acerca la fecha de pago del arriendo.',

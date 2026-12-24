@@ -20,6 +20,7 @@ Rama `feat/bk1-etapas-1-3`, desde `main` = cdd2135. Se actualiza al cerrar cada 
 | F9 SV-B1 servicios y administración | cerrada | bk1-f9 |
 | F10 SV-B2 el recibo que se reparte | cerrada | bk1-f10 |
 | F11 HA-B historia y cierre del mes | cerrada | bk1-f11 |
+| F12 CL-B contratos por decidir | cerrada | bk1-f12 |
 
 ## F1 · HE-B — Registro de hechos
 **Plan**
@@ -342,3 +343,25 @@ La corrida completa encontró 3 fallas: `ficha_al_crear` salía en tres respuest
 - Códigos: 400 `MES_SIN_TERMINAR`, 409 `CIERRE_CAMBIO`.
 
 **Pruebas existentes modificadas:** `test/hechos.e2e-spec.ts` (tipo nuevo y clave `huella`), `test/alertas-feed.e2e-spec.ts` (165 rutas, 186 operaciones, 281 esquemas).
+
+## F12 · CL-B — Contratos por decidir
+**Plan**
+1. Sin tablas nuevas: solo el valor `CONTRATO_POR_DECIDIR` en `TipoAlerta`.
+2. Un solo filtro (`contratosPorDecidir`) para la lista, el Panel y la alerta. En rojo: 5 de 6 e2e sin la ruta y sin el filtro.
+3. `GET /contratos/por-decidir` con el límite, la base legal, cómo ha pagado, el aumento, los arreglos y los desacuerdos.
+4. Panel y alerta 15 días antes.
+
+**Cómo quedó**
+- Lista ordenada por fecha límite; lo que no la tiene va por su fecha de fin. Pasada la fecha sigue saliendo, con `limite_vencido: true`.
+- En vivienda, la nota dice que avisar a tiempo no basta y van los ids de la base legal. En local y parqueadero, `fecha_limite: null` y una frase; sin plazo inventado.
+- El aumento es la vista previa que ya existía; si no se puede, `sin_aumento_por` lleva su código.
+- Lo que está por confirmar va aparte (`por_confirmar`): ni pagado ni debido.
+- Rotura a propósito: un aviso cancelado saca el contrato de la lista y lo no vencido cuenta como pagado. La detectaron 2 e2e. Revertida.
+
+**Diferencias y decisiones**
+- Un contrato con terminación anticipada ya confirmada no sale: ya está decidido.
+- **Corrección a F8:** para un contrato que termina el 30 de junio, el límite salía el 31 de marzo, porque `sumarMesesUTC` pasa de fin de mes a fin de mes. Ahora es el 30 de marzo, la fecha más segura para quien avisa. Cambia en `limiteDeAviso`, así que el asistente, la lista, el Panel y la alerta dicen lo mismo. No estaba publicado.
+- La fecha más cercana del Panel es la próxima que no ha pasado; `null` si no hay ninguna.
+- La alerta va solo al arrendador.
+
+**Pruebas existentes modificadas:** `test/tareas-diarias.e2e-spec.ts` (una tarea más: 10 a 11; en la prueba con dos fallas, las que terminan bien pasan de 8 a 9), `test/alertas-feed.e2e-spec.ts` (166 rutas, 187 operaciones, 284 esquemas).

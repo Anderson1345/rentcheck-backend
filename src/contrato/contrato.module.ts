@@ -11,6 +11,8 @@ import { ContratoService } from './contrato.service';
 import { CorreccionContratoService } from './correccion-contrato.service';
 import { DocumentoContratoService } from './documento-contrato.service';
 import { AvisoNoRenovacionService } from './aviso-no-renovacion.service';
+import { PorDecidirController } from './por-decidir/por-decidir.controller';
+import { PorDecidirService } from './por-decidir/por-decidir.service';
 import { TerminacionAnticipadaService } from './terminacion-anticipada.service';
 
 @Module({
@@ -20,7 +22,11 @@ import { TerminacionAnticipadaService } from './terminacion-anticipada.service';
     TopeCanonModule,
     IdempotenciaModule,
   ],
-  controllers: [ArriendoExistenteController, ContratoController],
+  controllers: [
+    PorDecidirController,
+    ArriendoExistenteController,
+    ContratoController,
+  ],
   providers: [
     ContratoService,
     ArriendoExistenteService,
@@ -28,6 +34,7 @@ import { TerminacionAnticipadaService } from './terminacion-anticipada.service';
     DocumentoContratoService,
     TerminacionAnticipadaService,
     AvisoNoRenovacionService,
+    PorDecidirService,
     PrismaService,
   ],
   exports: [DocumentoContratoService, ContratoService],

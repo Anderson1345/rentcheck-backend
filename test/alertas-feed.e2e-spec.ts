@@ -900,7 +900,8 @@ describe('Alertas: modelo con destinatario y feed por cursor (e2e)', () => {
       // BK1 F9 agrega servicios, facturas y el tablero del mes.
       // BK1 F10 agrega el reparto de un recibo, las partes y los reclamos.
       // BK1 F11 agrega la historia del arriendo y el cierre del mes.
-      expect(Object.keys(documento.paths)).toHaveLength(165);
+      // BK1 F12 agrega los contratos por decidir.
+      expect(Object.keys(documento.paths)).toHaveLength(166);
 
       // Base previa a B0.6-B1: operaciones documentadas de los módulos existentes.
       // B0.6-B1 agrega las 7 operaciones nuevas de alertas.
@@ -918,12 +919,13 @@ describe('Alertas: modelo con destinatario y feed por cursor (e2e)', () => {
       // BK1 F9 agrega servicios, facturas y el tablero del mes.
       // BK1 F10 agrega el reparto de un recibo, las partes y los reclamos.
       // BK1 F11 agrega la historia del arriendo y el cierre del mes.
+      // BK1 F12 agrega los contratos por decidir.
       expect(
         Object.values(documento.paths).reduce(
           (total, metodos) => total + Object.keys(metodos).length,
           0,
         ),
-      ).toBe(186);
+      ).toBe(187);
 
       // Base previa a B0.6-B1: esquemas OpenAPI de los módulos existentes.
       // B0.6-B1 agrega 7 esquemas de alertas.
@@ -944,7 +946,8 @@ describe('Alertas: modelo con destinatario y feed por cursor (e2e)', () => {
       // BK1 F9 agrega servicios, facturas y el tablero del mes.
       // BK1 F10 agrega el reparto de un recibo, las partes y los reclamos.
       // BK1 F11 agrega la historia del arriendo y el cierre del mes.
-      expect(Object.keys(documento.components.schemas)).toHaveLength(281);
+      // BK1 F12 agrega los contratos por decidir.
+      expect(Object.keys(documento.components.schemas)).toHaveLength(284);
     });
   });
 });
