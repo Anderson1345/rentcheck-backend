@@ -145,6 +145,11 @@ export class BajaService {
         antes: null,
         despues: null,
       });
+      // Datos de un tercero que solo veía esta cuenta.
+      await tx.solicitudMantenimiento.updateMany({
+        where: { arrendador_id: id },
+        data: { lo_arreglo_nombre: null, lo_arreglo_telefono: null },
+      });
       // Las fotos de la ficha ya no le sirven a nadie; las de cada entrega son otra copia y se quedan.
       return tx.fotoUnidad.updateManyAndReturn({
         where: {

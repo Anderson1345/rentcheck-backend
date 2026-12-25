@@ -26,7 +26,10 @@ import {
 import { ParseIdPipe } from '../common/pipes/parse-id.pipe';
 import { ActualizarEstadoSolicitudMantenimientoDto } from './dto/actualizar-estado-solicitud-mantenimiento.dto';
 import { ListarSolicitudesMantenimientoQueryDto } from './dto/listar-solicitudes-mantenimiento-query.dto';
-import { SolicitudArrendadorDto } from './dto/solicitud-respuesta.dto';
+import {
+  DetalleSolicitudArrendadorDto,
+  SolicitudArrendadorDto,
+} from './dto/solicitud-respuesta.dto';
 import { SolicitudMantenimientoService } from './solicitud-mantenimiento.service';
 
 @ApiTags('Solicitudes de Mantenimiento')
@@ -78,7 +81,7 @@ export class SolicitudMantenimientoArrendadorController {
     summary: 'Obtener el detalle de una solicitud de mantenimiento',
   })
   @ApiOkResponse({
-    type: SolicitudArrendadorDto,
+    type: DetalleSolicitudArrendadorDto,
     description:
       'Detalle completo de la solicitud con sus relaciones (unidad, inmueble e inquilino).',
   })
@@ -97,7 +100,7 @@ export class SolicitudMantenimientoArrendadorController {
   @ApiOperation({
     summary: 'Actualizar el estado de una solicitud de mantenimiento',
     description:
-      'Transiciones permitidas: PENDIENTE → EN_PROCESO, PENDIENTE → RESUELTO y EN_PROCESO → RESUELTO. Una solicitud RESUELTO no admite más cambios y EN_PROCESO no se puede repetir (409 TRANSICION_INVALIDA).',
+      'Transiciones permitidas: PENDIENTE → EN_PROCESO, PENDIENTE → RESUELTO y EN_PROCESO → RESUELTO. Una solicitud RESUELTO no admite más cambios (solo la reabre quien vive ahí, si dice que sigue dañado) y EN_PROCESO no se puede repetir (409 TRANSICION_INVALIDA).',
   })
   @ApiBody({
     schema: {
@@ -109,6 +112,14 @@ export class SolicitudMantenimientoArrendadorController {
           enum: ['EN_PROCESO', 'RESUELTO'],
           description: 'Nuevo estado de la solicitud.',
         },
+        costo_centavos: {
+          type: 'integer',
+          minimum: 0,
+          nullable: true,
+          description: 'Lo que costó. Solo lo ve quien arrienda.',
+        },
+        lo_arreglo_nombre: { type: 'string', maxLength: 80, nullable: true },
+        lo_arreglo_telefono: { type: 'string', maxLength: 20, nullable: true },
       },
     },
   })

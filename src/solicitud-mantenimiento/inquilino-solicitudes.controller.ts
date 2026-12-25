@@ -13,7 +13,10 @@ import {
 } from '../auth/auth.module';
 import { FiltroContratoQueryDto } from '../common/dto/filtro-contrato-query.dto';
 import { ParseIdPipe } from '../common/pipes/parse-id.pipe';
-import { SolicitudInquilinoDto } from './dto/solicitud-respuesta.dto';
+import {
+  DetalleSolicitudInquilinoDto,
+  SolicitudInquilinoDto,
+} from './dto/solicitud-respuesta.dto';
 import { SolicitudMantenimientoService } from './solicitud-mantenimiento.service';
 
 @ApiTags('Solicitudes de Mantenimiento')
@@ -51,7 +54,7 @@ export class InquilinoSolicitudesController {
   @Get(':id')
   @ApiOperation({ summary: 'Detalle de una solicitud de mantenimiento propia' })
   @ApiOkResponse({
-    type: SolicitudInquilinoDto,
+    type: DetalleSolicitudInquilinoDto,
     description:
       'La solicitud con `adjunto_url` firmada (null si el archivo no está disponible) y `adjunto_tipo` (IMAGEN, VIDEO o null).',
   })

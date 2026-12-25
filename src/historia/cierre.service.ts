@@ -173,7 +173,9 @@ export class CierreService {
         creado_en: true,
         estado: true,
         hechos: {
-          where: { tipo: 'ARREGLO_CAMBIO_ESTADO' },
+          where: {
+            tipo: { in: ['ARREGLO_CAMBIO_ESTADO', 'ARREGLO_REABIERTO'] },
+          },
           orderBy: { secuencia: 'asc' },
           select: { ocurrido_en: true, antes: true },
         },

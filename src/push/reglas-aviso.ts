@@ -114,6 +114,22 @@ export const AVISOS: Record<TipoAlerta, ReglaDeAviso> = {
     'Tu arreglo cambió',
     'Hay novedades en un arreglo que pediste.',
   ),
+  ARREGLO_ANOTADO: arreglos(
+    'Arreglo anotado',
+    'Quien te arrienda anotó un arreglo de tu vivienda.',
+  ),
+  ARREGLO_VISITA: arreglos(
+    'Visita por un arreglo',
+    'Cambió la visita de un arreglo. Ábrelo para ver cuándo.',
+  ),
+  ARREGLO_SEGUIMIENTO: arreglos(
+    'Novedad en un arreglo',
+    'Hay algo nuevo en un arreglo. Ábrelo para verlo.',
+  ),
+  ARREGLO_REABIERTO: arreglos(
+    'Un arreglo sigue dañado',
+    'Quien vive ahí dice que un arreglo no quedó bien.',
+  ),
   PRORROGA_APLICADA: contrato(
     'Contrato prorrogado',
     'Se prorrogó el contrato. Mira hasta cuándo va.',

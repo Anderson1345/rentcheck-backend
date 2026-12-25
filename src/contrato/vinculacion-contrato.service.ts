@@ -10,6 +10,7 @@ import {
 import { hoyEnBogota } from '../common/hoy-bogota.util';
 import { elInquilino, registrarHecho } from '../hecho/registrar-hecho';
 import { PrismaService } from '../prisma/prisma.service';
+import { pasarArreglos } from './reglas-contrato';
 import { errorCodigoNoValido } from './codigo-no-valido.exception';
 import { IntentosCodigoService } from './intentos-codigo.service';
 
@@ -224,6 +225,7 @@ export class VinculacionContratoService {
       where: { contrato_id: contratoId },
       data: { inquilino_id: inquilinoId },
     });
+    await pasarArreglos(tx, contratoId, inquilinoId);
   }
 
   /**

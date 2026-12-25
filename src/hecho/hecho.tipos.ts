@@ -3,6 +3,7 @@ import {
   EstadoContrato,
   EstadoPago,
   EstadoSolicitudMantenimiento,
+  FranjaVisita,
   MedioPago,
   MetodoReparto,
   ModoServicio,
@@ -20,6 +21,7 @@ import {
   TipoDesacuerdo,
   TipoHecho,
   TipoProrroga,
+  TipoSeguimientoArreglo,
   TipoServicio,
   UrgenciaMantenimiento,
 } from '@prisma/client';
@@ -108,6 +110,11 @@ interface SaldoDeAntesEnHecho {
  * motivos de catálogo: NUNCA nombres, cédulas, teléfonos, correos, direcciones, textos escritos por personas,
  * códigos, rutas ni URL. Un tipo nuevo no compila hasta que se describe aquí.
  */
+interface VisitaEnHecho {
+  visita_en: Dia;
+  visita_franja: FranjaVisita | null;
+}
+
 export interface DatosDeHecho {
   PAGO_REPORTADO: { antes: null; despues: PagoEnHecho };
   PAGO_REEMPLAZADO: {
@@ -170,6 +177,23 @@ export interface DatosDeHecho {
   ARREGLO_CAMBIO_ESTADO: {
     antes: { estado: EstadoSolicitudMantenimiento };
     despues: { estado: EstadoSolicitudMantenimiento };
+  };
+  /** Lo anotó quien arrienda. */
+  ARREGLO_ANOTADO: DatosDeHecho['ARREGLO_PEDIDO'];
+  ARREGLO_VISITA: {
+    antes: VisitaEnHecho | null;
+    despues: VisitaEnHecho | null;
+  };
+  /** Solo qué campos: el valor, el nombre y el teléfono de un tercero no van aquí. */
+  ARREGLO_DATOS_CAMBIADOS: { antes: null; despues: { campos: string[] } };
+  ARREGLO_SEGUIMIENTO: {
+    antes: null;
+    despues: { tipo: TipoSeguimientoArreglo };
+  };
+  ARREGLO_QUEDO_BIEN: { antes: null; despues: null };
+  ARREGLO_REABIERTO: {
+    antes: { estado: EstadoSolicitudMantenimiento };
+    despues: { estado: EstadoSolicitudMantenimiento; con_foto: boolean };
   };
   FOTO_INVENTARIO_AGREGADA: {
     antes: null;
@@ -342,6 +366,12 @@ export const VISIBLE_PARA_INQUILINO: Record<TipoHecho, boolean> = {
   TERMINACION_CANCELADA: true,
   ARREGLO_PEDIDO: true,
   ARREGLO_CAMBIO_ESTADO: true,
+  ARREGLO_ANOTADO: true,
+  ARREGLO_VISITA: true,
+  ARREGLO_DATOS_CAMBIADOS: false,
+  ARREGLO_SEGUIMIENTO: true,
+  ARREGLO_QUEDO_BIEN: true,
+  ARREGLO_REABIERTO: true,
   FOTO_INVENTARIO_AGREGADA: true,
   RECIBO_EMITIDO: true,
   PAZ_Y_SALVO_EMITIDO: true,

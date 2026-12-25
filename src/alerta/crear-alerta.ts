@@ -60,7 +60,12 @@ export async function alertarAlArrendadorDelContrato(
   contratoId: string,
   tipo: TipoAlerta,
   mensaje: string,
-  vinculos: { pago_id?: string; periodo?: Date; factura_id?: string } = {},
+  vinculos: {
+    pago_id?: string;
+    periodo?: Date;
+    factura_id?: string;
+    solicitud_mantenimiento_id?: string;
+  } = {},
 ) {
   const contrato = await db.contrato.findUniqueOrThrow({
     where: { id: contratoId },
@@ -90,6 +95,7 @@ export async function alertarAlInquilinoDelContrato(
     mensaje: string;
     pago_id?: string | null;
     factura_id?: string | null;
+    solicitud_mantenimiento_id?: string | null;
     periodo?: Date | null;
   },
 ) {

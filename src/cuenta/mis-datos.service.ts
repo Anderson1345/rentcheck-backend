@@ -9,6 +9,7 @@ import { datosDeFicha, SELECT_DATOS_FICHA } from '../inmueble/ficha/ficha.util';
 import type { Titular } from '../legal/aceptacion-politica';
 import type { GruposPazYSalvoDto } from '../recibo/completo/completo.dto';
 import { PrismaService } from '../prisma/prisma.service';
+import { seguimientosQueVe } from '../solicitud-mantenimiento/vista-arreglo';
 import { textoDelMes } from '../servicio/al-dia.util';
 import { SELECT_SERVICIO } from '../servicio/servicio-unidad.service';
 import { etiquetaDocumento } from '../recibo/recibo.util';
@@ -173,6 +174,12 @@ function miFactura({
   };
 }
 
+const SIN_LO_DE_QUIEN_ARRIENDA = {
+  costo_centavos: null,
+  lo_arreglo_nombre: null,
+  lo_arreglo_telefono: null,
+};
+
 const SELECT_ACEPTACIONES = {
   select: { version: true, medio: true, aceptada_en: true },
   orderBy: { aceptada_en: 'asc' },
@@ -215,6 +222,16 @@ export class MisDatosService {
         estado: true,
         adjunto_ruta: true,
         creado_en: true,
+        titulo: true,
+        costo_centavos: esArrendador,
+        lo_arreglo_nombre: esArrendador,
+        lo_arreglo_telefono: esArrendador,
+        respuesta_inquilino: true,
+        seguimientos: {
+          where: seguimientosQueVe(rol),
+          select: { autor: true, tipo: true, texto: true, creado_en: true },
+          orderBy: { creado_en: 'asc' },
+        },
         unidad: { select: { nombre: true } },
       },
     });
@@ -244,6 +261,7 @@ export class MisDatosService {
       ),
       arreglos: arreglos.map(
         ({ unidad, adjunto_ruta, creado_en, ...arreglo }) => ({
+          ...SIN_LO_DE_QUIEN_ARRIENDA,
           ...arreglo,
           unidad: unidad.nombre,
           tiene_adjunto: adjunto_ruta !== null,

@@ -280,6 +280,7 @@ model Contrato {
   alertas               Alerta[]
   documentos_emitidos   DocumentoEmitido[]
   anulaciones_paz_y_salvo AnulacionPazYSalvo[]
+  arreglos              SolicitudMantenimiento[]
   hechos                Hecho[]
   desacuerdos           Desacuerdo[]
   enlaces               EnlacePrivado[]
@@ -713,6 +714,61 @@ model SolicitudMantenimiento {
   resuelta_en    DateTime?                    @db.Timestamptz(3)
   alertas        Alerta[]
   hechos         Hecho[]
+
+  // BK2 G2. Todo opcional: un arreglo de antes se queda como estaba.
+  titulo              String?
+  /// Nulo en los de antes: su contrato lo busca `contratoDeSolicitud`.
+  contrato_id         String?            @db.Uuid
+  contrato            Contrato?          @relation(fields: [contrato_id], references: [id], onDelete: Restrict)
+  /// De quién fue la idea.
+  pedida_por          RolSolicitante     @default(INQUILINO)
+  /// Quién lo escribió en la app: quien arrienda puede anotar lo que le pidieron de palabra.
+  anotada_por         RolSolicitante     @default(INQUILINO)
+  /// Solo si se anotó después: el día en que se pidió de verdad.
+  pedida_el           DateTime?          @db.Date
+  visita_en           DateTime?          @db.Date
+  visita_franja       FranjaVisita?
+  /// Datos de un tercero: solo los ve quien arrienda y se borran con su cuenta.
+  lo_arreglo_nombre   String?
+  lo_arreglo_telefono String?
+  /// Solo lo ve quien arrienda, salvo que proponga cobrar una parte.
+  costo_centavos      Int?
+  respuesta_inquilino RespuestaArreglo?
+  respondida_en       DateTime?          @db.Timestamptz(3)
+  veces_reabierta     Int                @default(0)
+  seguimientos        SeguimientoArreglo[]
+
+  @@index([contrato_id])
+}
+
+enum FranjaVisita {
+  MANANA
+  TARDE
+}
+
+enum RespuestaArreglo {
+  QUEDO_BIEN
+  SIGUE_DANADO
+}
+
+enum TipoSeguimientoArreglo {
+  NOTA
+  FOTO
+  FACTURA
+}
+
+/// Lo que cada parte va contando de un arreglo (BK2 G2). Solo se agrega.
+model SeguimientoArreglo {
+  id           String                 @id @default(uuid()) @db.Uuid
+  solicitud_id String                 @db.Uuid
+  solicitud    SolicitudMantenimiento @relation(fields: [solicitud_id], references: [id], onDelete: Restrict)
+  autor        RolSolicitante
+  tipo         TipoSeguimientoArreglo
+  texto        String?
+  archivo_ruta String?
+  creado_en    DateTime               @default(now()) @db.Timestamptz(3)
+
+  @@index([solicitud_id, creado_en])
 }
 
 
@@ -752,6 +808,10 @@ enum TipoAlerta {
   PAGO_REPORTADO
   ANULACION_PAZ_Y_SALVO_PEDIDA
   ANULACION_PAZ_Y_SALVO_RESPONDIDA
+  ARREGLO_ANOTADO
+  ARREGLO_VISITA
+  ARREGLO_SEGUIMIENTO
+  ARREGLO_REABIERTO
 }
 
 /// Destinatario: exactamente uno de arrendador_id e inquilino_id (CHECK alerta_un_solo_destinatario, escrito a mano
@@ -958,6 +1018,12 @@ enum TipoHecho {
   ANULACION_PAZ_Y_SALVO_RETIRADA
   ANULACION_PAZ_Y_SALVO_NO_ACEPTADA
   PAZ_Y_SALVO_ANULADO
+  ARREGLO_ANOTADO
+  ARREGLO_VISITA
+  ARREGLO_DATOS_CAMBIADOS
+  ARREGLO_SEGUIMIENTO
+  ARREGLO_QUEDO_BIEN
+  ARREGLO_REABIERTO
 }
 
 enum ActorHecho {

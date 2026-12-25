@@ -703,6 +703,52 @@ describe('Registro de hechos (e2e, BK1 F1)', () => {
     ]);
   });
 
+  it('BK2 G2: lo que cada parte hace con un arreglo', async () => {
+    const { contrato, inquilino, id: contratoId } = await vinculado();
+    await post(`/contratos/${contratoId}/arreglos`, token, {
+      descripcion: MOTIVO_LIBRE,
+      lo_arreglo_nombre: NOMBRE_ARRENDADOR,
+      lo_arreglo_telefono: TELEFONO,
+    }).expect(HttpStatus.CREATED);
+    const arreglo = id(await pedirArreglo(inquilino, contrato.unidad.id));
+    const mio = `/solicitudes-mantenimiento/${arreglo}`;
+    const suyo = `/inquilino/solicitudes/${arreglo}`;
+    await patch(mio, token, {
+      titulo: MOTIVO_LIBRE,
+      lo_arreglo_nombre: NOMBRE_ARRENDADOR,
+      visita_en: enDias(1),
+      visita_franja: 'TARDE',
+    }).expect(HttpStatus.OK);
+    await request(servidor())
+      .post(`${suyo}/seguimientos`)
+      .set(como(inquilino))
+      .field('tipo', 'NOTA')
+      .field('texto', MOTIVO_LIBRE)
+      .expect(HttpStatus.CREATED);
+    const resolver = () =>
+      patch(`${mio}/estado`, token, { estado: 'RESUELTO' }).expect(200);
+    await resolver();
+    await post(`${suyo}/respuesta`, inquilino, {
+      respuesta: 'SIGUE_DANADO',
+      texto: MOTIVO_LIBRE,
+    }).expect(HttpStatus.OK);
+    await resolver();
+    await post(`${suyo}/respuesta`, inquilino, {
+      respuesta: 'QUEDO_BIEN',
+    }).expect(HttpStatus.OK);
+    expect((await tiposDe(contratoId)).slice(2)).toEqual([
+      'ARREGLO_ANOTADO',
+      'ARREGLO_PEDIDO',
+      'ARREGLO_DATOS_CAMBIADOS',
+      'ARREGLO_VISITA',
+      'ARREGLO_SEGUIMIENTO',
+      'ARREGLO_CAMBIO_ESTADO',
+      'ARREGLO_REABIERTO',
+      'ARREGLO_CAMBIO_ESTADO',
+      'ARREGLO_QUEDO_BIEN',
+    ]);
+  });
+
   it('BK1 F5: cerrar la cuenta', async () => {
     const { inquilino, id: contratoId } = await vinculado();
     await post('/cuenta/baja', inquilino, {
@@ -988,6 +1034,8 @@ describe('Registro de hechos (e2e, BK1 F1)', () => {
       'metodo',
       'huella',
       'alcance',
+      'visita_en',
+      'visita_franja',
       'peso',
       ...CAMPOS_FICHA,
     ]);

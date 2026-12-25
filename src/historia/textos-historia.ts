@@ -21,6 +21,12 @@ const ESTADO_ARREGLO = {
   EN_PROCESO: 'en proceso',
   RESUELTO: 'resuelto',
 };
+const FRANJA = { MANANA: 'mañana', TARDE: 'tarde' };
+const SEGUIMIENTO = {
+  NOTA: 'una nota',
+  FOTO: 'una foto',
+  FACTURA: 'una factura',
+};
 const MODO = {
   QUIEN_VIVE_AHI: 'lo paga quien vive ahí',
   SE_REPARTE: 'se reparte',
@@ -83,6 +89,18 @@ export const TEXTO_DE_HECHO: {
   ENLACE_ANULADO: () => 'Se anuló un enlace.',
   ARREGLO_PEDIDO: ({ despues }) =>
     `Se pidió un arreglo${despues.urgencia === 'ALTO' ? ' urgente' : ''}.${despues.estado === 'PENDIENTE' ? '' : ` Está ${ESTADO_ARREGLO[despues.estado]}.`}`,
+  ARREGLO_ANOTADO: ({ despues }) =>
+    `Se anotó un arreglo${despues.urgencia === 'ALTO' ? ' urgente' : ''}.${despues.estado === 'PENDIENTE' ? '' : ` Está ${ESTADO_ARREGLO[despues.estado]}.`}`,
+  ARREGLO_VISITA: ({ despues }) =>
+    despues
+      ? `La visita de un arreglo quedó para el ${dia(despues.visita_en)}${despues.visita_franja ? `, en la ${FRANJA[despues.visita_franja]}` : ''}.`
+      : 'Se quitó la fecha de la visita de un arreglo.',
+  ARREGLO_DATOS_CAMBIADOS: () => 'Se completaron los datos de un arreglo.',
+  ARREGLO_SEGUIMIENTO: ({ despues }) =>
+    `Se agregó ${SEGUIMIENTO[despues.tipo]} a un arreglo.`,
+  ARREGLO_QUEDO_BIEN: () => 'Quien vive ahí dijo que un arreglo quedó bien.',
+  ARREGLO_REABIERTO: () =>
+    'Quien vive ahí dijo que sigue dañado. El arreglo volvió a estar en proceso.',
   ARREGLO_CAMBIO_ESTADO: ({ despues }) =>
     `Un arreglo pasó a ${ESTADO_ARREGLO[despues.estado]}.`,
   CONTRATO_CREADO: ({ despues }) =>

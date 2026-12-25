@@ -157,8 +157,13 @@ export const DATOS_POR_TABLA: Record<Prisma.ModelName, DatoGuardado | null> = {
     cuanto: VALOR_LEGAL,
   },
   SolicitudMantenimiento: {
-    que: 'Los arreglos que se piden: descripción, foto o video, y su estado.',
-    para: 'Que quien arrienda los vea y los atienda.',
+    que: 'Los arreglos que se piden o se anotan: descripción, foto o video, visita, estado, costo y si quedó bien. Quien arrienda puede escribir el nombre y el teléfono de quien lo arregló: solo los ve esa cuenta.',
+    para: 'Que se atiendan y quede claro qué se hizo.',
+    cuanto: `${VALOR_LEGAL} El nombre y el teléfono de quien lo arregló se borran al cerrar la cuenta de quien arrienda.`,
+  },
+  SeguimientoArreglo: {
+    que: 'Las notas, fotos y facturas que cada parte agrega a un arreglo. La factura que sube quien arrienda no la ve quien vive ahí.',
+    para: 'Contar cómo va cada arreglo.',
     cuanto: VALOR_LEGAL,
   },
   EnlacePrivado: {

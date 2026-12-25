@@ -202,7 +202,12 @@ export class HistoriaService {
       inquilino_id: contrato.inquilino_id,
     };
     const solicitudes = await this.prisma.solicitudMantenimiento.findMany({
-      where: { ...lugar, hechos: { none: { tipo: 'ARREGLO_PEDIDO' } } },
+      where: {
+        ...lugar,
+        hechos: {
+          none: { tipo: { in: ['ARREGLO_PEDIDO', 'ARREGLO_ANOTADO'] } },
+        },
+      },
       select: { id: true, creado_en: true, estado: true, urgencia: true },
     });
     if (solicitudes.length === 0) return [];

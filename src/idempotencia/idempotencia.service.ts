@@ -13,6 +13,8 @@ export type EndpointIdempotente =
   | 'POST /contratos/existente'
   | 'POST /contratos/:id/facturas-servicio'
   | 'POST /inmuebles/:id/facturas-servicio'
+  | 'POST /contratos/:id/arreglos'
+  | 'POST /solicitudes-mantenimiento/:id/seguimientos'
   | 'POST /pagos/:id/enlaces'
   | 'POST /inmuebles/:id/unidades/:id/fotos';
 

@@ -32,6 +32,7 @@ import { DocumentoContratoService } from './documento-contrato.service';
 import {
   bloquearContrato,
   bloquearUnidad,
+  pasarArreglos,
   conReintentoDeCodigo,
   estadoInicialSegunFecha,
   identidadPorCedula,
@@ -363,6 +364,7 @@ export class CorreccionContratoService {
             telefono,
           });
           data.inquilino_id = identidad;
+          await pasarArreglos(tx, id, identidad);
 
           // Código nuevo: el anterior deja de servir de inmediato.
           const datosCodigo = {

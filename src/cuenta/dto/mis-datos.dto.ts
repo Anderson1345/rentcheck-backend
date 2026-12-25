@@ -11,8 +11,10 @@ import {
   ModoServicio,
   MotivoReclamoParte,
   RespuestaInquilinoPago,
+  RespuestaArreglo,
   RolSolicitante,
   TipoHecho,
+  TipoSeguimientoArreglo,
   TipoServicio,
   UrgenciaMantenimiento,
 } from '@prisma/client';
@@ -317,9 +319,49 @@ export class MiVersionDto {
   creada_en!: Date;
 }
 
+export class MiSeguimientoDto {
+  @ApiProperty({ enum: RolSolicitante, enumName: 'RolSolicitante' })
+  autor!: RolSolicitante;
+
+  @ApiProperty({
+    enum: TipoSeguimientoArreglo,
+    enumName: 'TipoSeguimientoArreglo',
+  })
+  tipo!: TipoSeguimientoArreglo;
+
+  @ApiProperty({ type: String, nullable: true })
+  texto!: string | null;
+
+  @ApiProperty()
+  creado_en!: Date;
+}
+
 export class MiArregloDto {
   @ApiProperty()
   unidad!: string;
+
+  @ApiProperty({ type: String, nullable: true })
+  titulo!: string | null;
+
+  /** El costo y quién lo arregló solo salen en los datos de quien arrienda. */
+  @ApiProperty({ type: Number, nullable: true })
+  costo_centavos!: number | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  lo_arreglo_nombre!: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  lo_arreglo_telefono!: string | null;
+
+  @ApiProperty({
+    enum: RespuestaArreglo,
+    enumName: 'RespuestaArreglo',
+    nullable: true,
+  })
+  respuesta_inquilino!: RespuestaArreglo | null;
+
+  @ApiProperty({ type: () => [MiSeguimientoDto] })
+  seguimientos!: MiSeguimientoDto[];
 
   @ApiProperty()
   descripcion!: string;
