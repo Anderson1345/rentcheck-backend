@@ -115,4 +115,8 @@ export class VistaPreviaPazYSalvoDto {
 
   @ApiProperty({ type: () => GruposPazYSalvoDto })
   grupos!: GruposPazYSalvoDto;
+
+  /** Los de la última devolución que se envió, para no volver a escribirlos; null si no hay. */
+  @ApiProperty({ type: Number, nullable: true })
+  juegos_de_llaves_propuestos!: number | null;
 }

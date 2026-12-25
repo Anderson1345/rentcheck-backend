@@ -7,6 +7,7 @@ import {
   TipoPlantillaContrato,
 } from '@prisma/client';
 import { hoyEnBogota } from '../common/hoy-bogota.util';
+import type { QuienMira } from '../common/quien-mira';
 import { COBRO_QUE_MUESTRA_EL_COSTO } from './vista-cobro';
 
 const MS_POR_DIA = 24 * 60 * 60 * 1000;
@@ -80,11 +81,6 @@ export const seguimientosQueVe = (
           { solicitud: { cobros: { some: COBRO_QUE_MUESTRA_EL_COSTO } } },
         ],
       };
-
-export interface QuienMira {
-  rol: RolSolicitante;
-  id: string;
-}
 
 /** 404 si el arreglo no existe o no es de quien pregunta. */
 export async function exigirArregloDe(

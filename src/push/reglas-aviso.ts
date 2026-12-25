@@ -150,6 +150,18 @@ export const AVISOS: Record<TipoAlerta, ReglaDeAviso> = {
     'Respondieron sobre un descuento',
     'Ya hay respuesta sobre quitar un descuento del arriendo.',
   ),
+  ENTREGA_ENVIADA: contrato(
+    'Fotos del lugar',
+    'Te enviaron cómo está el lugar. Míralo y responde.',
+  ),
+  ENTREGA_RESPONDIDA: contrato(
+    'Respondieron la entrega',
+    'Ya hay respuesta sobre cómo está el lugar.',
+  ),
+  ENTREGA_SIN_RESPONDER: contrato(
+    'Falta tu respuesta',
+    'Todavía puedes decir cómo recibiste o devolviste el lugar.',
+  ),
   PRORROGA_APLICADA: contrato(
     'Contrato prorrogado',
     'Se prorrogó el contrato. Mira hasta cuándo va.',

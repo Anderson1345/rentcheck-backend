@@ -27,6 +27,7 @@ import {
   mesesParaProrrogar,
 } from '../contrato/aplicar-prorroga';
 import { DocumentoContratoService } from '../contrato/documento-contrato.service';
+import { recordarEntregas } from '../entrega/recordar-entregas';
 import { registrarHecho, SISTEMA } from '../hecho/registrar-hecho';
 import { alertarAlInquilinoDelContrato, crearAlerta } from './crear-alerta';
 import { LimpiezaTecnicaService } from './limpieza-tecnica.service';
@@ -159,6 +160,7 @@ export class AlertaSchedulerService {
           'mantenimiento_sin_atender',
           () => this.ejecutarMantenimientoSinAtender(ahora),
         ],
+        ['entrega_sin_responder', () => recordarEntregas(this.prisma, ahora)],
         ['ajuste_ipc_pendiente', () => this.ejecutarAjusteIpcPendiente(ahora)],
         ['purga_alertas_leidas', () => this.purgarAlertasLeidas(ahora)],
         ['limpieza', () => this.limpieza.limpiar(ahora)],

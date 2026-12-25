@@ -216,6 +216,15 @@ export class PazYSalvoService {
       hoyEnBogota(),
       true,
     );
+    const devolucion = await this.prisma.actaEntrega.findFirst({
+      where: {
+        contrato_id: contratoId,
+        momento: 'DEVOLUCION',
+        estado: { not: 'EN_ARMADO' },
+      },
+      orderBy: { version: 'desc' },
+      select: { juegos_de_llaves: true },
+    });
     return {
       procede: procedencia.procede,
       motivo: procedencia.procede ? null : procedencia.motivo,
@@ -223,6 +232,7 @@ export class PazYSalvoService {
         ? null
         : MENSAJE_NO_PROCEDE[procedencia.motivo],
       grupos: grupos!,
+      juegos_de_llaves_propuestos: devolucion?.juegos_de_llaves ?? null,
     };
   }
 

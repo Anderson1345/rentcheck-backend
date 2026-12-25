@@ -794,6 +794,36 @@ describe('Registro de hechos (e2e, BK1 F1)', () => {
     ]);
   });
 
+  it('BK2 G4: enviar y aceptar una entrega', async () => {
+    const { inquilino, id: contratoId } = await vinculado();
+    const base = `contratos/${contratoId}/entrega`;
+    await patch(`/${base}/ENTREGA`, token, {
+      juegos_de_llaves: 2,
+      observacion: MOTIVO_LIBRE,
+    }).expect(HttpStatus.OK);
+    const enviada = await post(`/${base}/ENTREGA/enviar`, token, {}).expect(
+      200,
+    );
+    const acta = `/inquilino/${base}/actas/${id(enviada)}`;
+    await request(servidor())
+      .post(`${acta}/fotos`)
+      .set(como(inquilino))
+      .field('zona', MOTIVO_LIBRE)
+      .attach('foto', archivoDePrueba('jpeg'), {
+        filename: 'f.jpg',
+        contentType: 'image/jpeg',
+      })
+      .expect(HttpStatus.CREATED);
+    await post(`${acta}/aceptar`, inquilino, {
+      notas: [{ texto: MOTIVO_LIBRE }],
+    }).expect(HttpStatus.OK);
+    expect((await tiposDe(contratoId)).slice(2)).toEqual([
+      'ENTREGA_ENVIADA',
+      'FOTO_INVENTARIO_AGREGADA',
+      'ENTREGA_RESPONDIDA',
+    ]);
+  });
+
   it('BK1 F5: cerrar la cuenta', async () => {
     const { inquilino, id: contratoId } = await vinculado();
     await post('/cuenta/baja', inquilino, {
@@ -1082,6 +1112,8 @@ describe('Registro de hechos (e2e, BK1 F1)', () => {
       'visita_en',
       'visita_franja',
       'sentido',
+      'fotos',
+      'notas',
       'quitado',
       'peso',
       ...CAMPOS_FICHA,

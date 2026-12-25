@@ -24,6 +24,7 @@ import { AlmacenamientoService } from '../almacenamiento/almacenamiento.service'
 import { conArchivoSubido } from '../common/con-archivo-subido';
 import type { RespuestaDeLaParte } from '../common/dto-respuesta-parte';
 import { exigirInquilinoConCuenta } from '../common/inquilino-con-cuenta';
+import type { QuienMira } from '../common/quien-mira';
 import { recalcularEstadoPagoContrato } from '../common/recalcular-estado-pago';
 import { sumar } from '../common/sumar';
 import { quienEs, registrarHecho } from '../hecho/registrar-hecho';
@@ -37,11 +38,7 @@ import type {
 } from './dto/cobro-arreglo.dto';
 import { descuentosQueSePuedenQuitar, repartoDeHoy } from './reparto-descuento';
 import { SolicitudMantenimientoService } from './solicitud-mantenimiento.service';
-import {
-  contratoDeSolicitud,
-  exigirArregloDe,
-  type QuienMira,
-} from './vista-arreglo';
+import { contratoDeSolicitud, exigirArregloDe } from './vista-arreglo';
 
 const NORMA_DEL_DESCUENTO = 'ley820-art27-descuento-reparaciones';
 

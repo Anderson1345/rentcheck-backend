@@ -13,17 +13,20 @@ export const COLOR_SECUNDARIO = '#6b7280';
 export const COLOR_ANULADO = '#b91c1c';
 const COLOR_LINEA = '#d1d5db';
 
+export const nuevoPdf = (info: { titulo: string; asunto: string }) =>
+  new PDFDocument({
+    size: 'A4',
+    margin: MARGEN,
+    info: { Title: info.titulo, Author: 'RentCheck', Subject: info.asunto },
+  });
+
 /** Crea el documento A4, deja que `dibujar` lo llene y devuelve el PDF completo en un buffer. */
 export function generarPdf(
   info: { titulo: string; asunto: string },
   dibujar: (doc: PDFKit.PDFDocument) => void,
 ): Promise<Buffer> {
   return new Promise((resolve, reject) => {
-    const documento = new PDFDocument({
-      size: 'A4',
-      margin: MARGEN,
-      info: { Title: info.titulo, Author: 'RentCheck', Subject: info.asunto },
-    });
+    const documento = nuevoPdf(info);
     const fragmentos: Buffer[] = [];
     documento.on('data', (fragmento: Buffer) => fragmentos.push(fragmento));
     documento.on('end', () => resolve(Buffer.concat(fragmentos)));
@@ -43,11 +46,7 @@ export function crearPdfPorFlujo(
   info: { titulo: string; asunto: string },
   dibujar: (doc: PDFKit.PDFDocument) => void,
 ): PDFKit.PDFDocument {
-  const documento = new PDFDocument({
-    size: 'A4',
-    margin: MARGEN,
-    info: { Title: info.titulo, Author: 'RentCheck', Subject: info.asunto },
-  });
+  const documento = nuevoPdf(info);
   dibujar(documento);
   documento.end();
   return documento;

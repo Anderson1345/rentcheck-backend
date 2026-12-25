@@ -178,6 +178,14 @@ export class FotoInventarioDeContratoDto {
   @ApiProperty()
   zona!: string;
 
+  /** Quién la subió. Las de quien vive ahí se agregan al responder una entrega. */
+  @ApiProperty({ enum: RolSolicitante, enumName: 'RolSolicitante' })
+  subida_por!: RolSolicitante;
+
+  /** Solo en las de quien vive ahí: el acta en que la agregó. */
+  @ApiProperty({ type: String, nullable: true })
+  acta_id!: string | null;
+
   @ApiProperty({ type: String, format: 'date-time' })
   creado_en!: Date;
 

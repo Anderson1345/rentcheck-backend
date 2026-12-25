@@ -1,9 +1,9 @@
 import { NotFoundException } from '@nestjs/common';
-import type { PrismaService } from '../prisma/prisma.service';
+import type { Prisma } from '@prisma/client';
 
 /** 404 si el contrato no existe o no es del arrendador (Contrato → Unidad → Inmueble), sin distinguir la causa. */
 export async function exigirContratoDelArrendador(
-  prisma: Pick<PrismaService, 'contrato'>,
+  prisma: Pick<Prisma.TransactionClient, 'contrato'>,
   arrendadorId: string,
   contratoId: string,
 ): Promise<void> {

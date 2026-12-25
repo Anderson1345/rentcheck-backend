@@ -49,7 +49,8 @@ import {
   lugarDelHecho,
 } from './bloquear-arreglo';
 import { exigirCostoAlcanza } from './costo-y-cobro';
-import { exigirArregloDe, type QuienMira } from './vista-arreglo';
+import type { QuienMira } from '../common/quien-mira';
+import { exigirArregloDe } from './vista-arreglo';
 
 export const MAXIMO_SEGUIMIENTOS = 20;
 

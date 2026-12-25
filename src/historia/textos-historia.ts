@@ -45,6 +45,8 @@ const MODO = {
  * Qué pasó, en una frase. No dice quién (eso va aparte y solo si se sabe) ni quién tiene la razón. Un tipo nuevo no
  * compila hasta que se escribe aquí.
  */
+const MOMENTO = { ENTREGA: 'entrega', DEVOLUCION: 'devolución' };
+
 export const TEXTO_DE_HECHO: {
   [T in TipoHecho]: (datos: DatosDeHecho[T]) => string;
 } = {
@@ -154,8 +156,12 @@ export const TEXTO_DE_HECHO: {
   TERMINACION_CONFIRMADA: ({ despues }) =>
     `Se confirmó terminar el contrato${despues.fecha_efectiva ? ` el ${dia(despues.fecha_efectiva)}` : ''}.`,
   TERMINACION_CANCELADA: () => 'Se canceló la solicitud de terminar antes.',
+  ENTREGA_ENVIADA: ({ despues }) =>
+    `Se envió la ${MOMENTO[despues.momento]} del lugar, versión ${despues.version}.`,
+  ENTREGA_RESPONDIDA: ({ despues }) =>
+    `Quien vive ahí aceptó la ${MOMENTO[despues.momento]} del lugar, versión ${despues.version}, ${despues.notas > 0 ? 'con notas' : 'sin comentarios'}.`,
   FOTO_INVENTARIO_AGREGADA: ({ despues }) =>
-    `Se guardó una foto de la ${despues.momento === 'ENTREGA' ? 'entrega' : 'devolución'} del lugar.`,
+    `Se guardó una foto de la ${MOMENTO[despues.momento]} del lugar.`,
   CODIGO_ACCESO_REGENERADO: () => 'Se creó otro código de acceso.',
   CUENTA_CERRADA: () => 'Quien vive ahí cerró su cuenta en RentCheck.',
   FICHA_CAMBIADA: () => 'Cambió la ficha del lugar.',

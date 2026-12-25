@@ -23,7 +23,6 @@ import {
   ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
-import { RolSolicitante } from '@prisma/client';
 import {
   ArrendadorActual,
   ArrendadorGuard,
@@ -41,6 +40,7 @@ import {
   TIPOS_ARCHIVO_COMPROBANTE,
 } from '../common/limites-archivo.constants';
 import { ParseIdPipe } from '../common/pipes/parse-id.pipe';
+import { deArrendador, deInquilino } from '../common/quien-mira';
 import { ApiCuerpoConArchivos } from '../servicio/api-factura';
 import { CobroArregloService } from './cobro-arreglo.service';
 import {
@@ -288,6 +288,3 @@ export class CobroArregloInquilinoController {
     );
   }
 }
-
-const deArrendador = (id: string) => ({ rol: RolSolicitante.ARRENDADOR, id });
-const deInquilino = (id: string) => ({ rol: RolSolicitante.INQUILINO, id });

@@ -18,6 +18,7 @@ import {
   TipoServicio,
   UrgenciaMantenimiento,
 } from '@prisma/client';
+import { ResumenActaDto } from '../../entrega/dto/entrega.dto';
 import { DatosFichaDto } from '../../inmueble/ficha/dto/ficha.dto';
 import { CobroArregloDto } from '../../solicitud-mantenimiento/dto/cobro-arreglo.dto';
 import { AnulacionPazYSalvoDto } from '../../recibo/dto/anulacion-paz-y-salvo.dto';
@@ -398,6 +399,26 @@ export class MiArregloDto {
   pedido_en!: Date;
 }
 
+export class MiNotaDeEntregaDto {
+  @ApiProperty()
+  texto!: string;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  creada_en!: Date;
+}
+
+export class MiEntregaDto extends PickType(ResumenActaDto, [
+  'momento',
+  'version',
+  'estado',
+  'observacion',
+  'enviada_en',
+  'respondida_en',
+] as const) {
+  @ApiProperty({ type: () => [MiNotaDeEntregaDto] })
+  notas!: MiNotaDeEntregaDto[];
+}
+
 export class MiContratoDto {
   @ApiProperty()
   unidad!: string;
@@ -460,6 +481,10 @@ export class MiContratoDto {
   /** Zona y momento de cada foto de entrega o devolución. */
   @ApiProperty({ type: [String], example: ['Cocina (ENTREGA)'] })
   fotos_del_lugar!: string[];
+
+  /** Las entregas y devoluciones que se enviaron, con sus notas. */
+  @ApiProperty({ type: () => [MiEntregaDto] })
+  entregas!: MiEntregaDto[];
 
   @ApiProperty({ type: () => [MiPagoDto] })
   pagos!: MiPagoDto[];

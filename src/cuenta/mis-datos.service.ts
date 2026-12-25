@@ -99,6 +99,22 @@ const SELECT_CONTRATO = {
     select: { zona: true, momento: true },
     orderBy: { creado_en: 'asc' },
   },
+  actas_entrega: {
+    where: { estado: { not: 'EN_ARMADO' } },
+    orderBy: [{ momento: 'asc' }, { version: 'asc' }],
+    select: {
+      momento: true,
+      version: true,
+      estado: true,
+      observacion: true,
+      enviada_en: true,
+      respondida_en: true,
+      notas: {
+        orderBy: { orden: 'asc' },
+        select: { texto: true, creada_en: true },
+      },
+    },
+  },
   pagos: {
     select: {
       periodo: true,
@@ -430,6 +446,7 @@ export class MisDatosService {
       fotos_del_lugar: c.fotos_inventario.map(
         ({ zona, momento }) => `${zona} (${momento})`,
       ),
+      entregas: c.actas_entrega,
       pagos: c.pagos.map((pago) => ({
         mes: dia(pago.periodo),
         concepto: pago.concepto,

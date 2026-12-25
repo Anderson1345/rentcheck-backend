@@ -214,6 +214,15 @@ export interface DatosDeHecho {
     antes: null;
     despues: { quitado: boolean; valor_centavos: number };
   };
+  ENTREGA_ENVIADA: {
+    antes: null;
+    despues: { momento: Momento; version: number; fotos: number };
+  };
+  /** `notas` es cuántas dejó: lo que dicen queda en su fila. */
+  ENTREGA_RESPONDIDA: {
+    antes: null;
+    despues: { momento: Momento; version: number; notas: number };
+  };
   FOTO_INVENTARIO_AGREGADA: {
     antes: null;
     /** `desde_ficha` solo si es copia de una foto de la ficha. */
@@ -396,6 +405,8 @@ export const VISIBLE_PARA_INQUILINO: Record<TipoHecho, boolean> = {
   COBRO_ARREGLO_RETIRADO: true,
   DESCUENTO_QUITAR_PEDIDO: true,
   DESCUENTO_QUITAR_RESPONDIDO: true,
+  ENTREGA_ENVIADA: true,
+  ENTREGA_RESPONDIDA: true,
   FOTO_INVENTARIO_AGREGADA: true,
   RECIBO_EMITIDO: true,
   PAZ_Y_SALVO_EMITIDO: true,

@@ -131,6 +131,21 @@ export const DATOS_POR_TABLA: Record<Prisma.ModelName, DatoGuardado | null> = {
     para: 'Mostrar cómo se recibió y cómo se devolvió.',
     cuanto: VALOR_LEGAL,
   },
+  ActaEntrega: {
+    que: 'Lo que se envió en la entrega o la devolución: llaves, lecturas de los contadores, observación y si se aceptó.',
+    para: 'Que las dos partes tengan lo mismo.',
+    cuanto: VALOR_LEGAL,
+  },
+  FotoDeActa: {
+    que: 'Qué fotos llevaba cada entrega que se envió.',
+    para: 'Que lo enviado no cambie.',
+    cuanto: VALOR_LEGAL,
+  },
+  NotaEntrega: {
+    que: 'Lo que anota quien vive ahí al aceptar una entrega, con foto si la agrega.',
+    para: 'Que quede escrito cómo recibió o devolvió el lugar.',
+    cuanto: VALOR_LEGAL,
+  },
   Pago: {
     que: 'Los pagos: valor, fecha, mes, medio, foto del comprobante, quién entregó y quién recibió la plata, y lo que se responda.',
     para: 'Llevar la cuenta y hacer los recibos.',

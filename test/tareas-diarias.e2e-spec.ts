@@ -39,6 +39,7 @@ const TAREAS_ESPERADAS = [
   'recordatorio_pago',
   'inquilino_en_mora',
   'mantenimiento_sin_atender',
+  'entrega_sin_responder',
   'ajuste_ipc_pendiente',
   'purga_alertas_leidas',
   'limpieza',
@@ -373,7 +374,7 @@ describe('Tareas diarias (e2e)', () => {
       // El detalle del error no repite el mensaje (puede traer datos).
       expect(JSON.stringify(error.detalle)).not.toContain('cedula');
     }
-    expect(resultados.filter((r) => r.estado === 'ok')).toHaveLength(9);
+    expect(resultados.filter((r) => r.estado === 'ok')).toHaveLength(10);
   }, 60000);
 
   it('dos llamadas simultáneas: una corre y la otra recibe en_curso; las alertas son las de una sola corrida', async () => {

@@ -97,7 +97,10 @@ async function limpiarDatosDeNegocio() {
   await prisma.dispositivoPush.deleteMany();
   await prisma.preferenciaAviso.deleteMany();
   await prisma.alerta.deleteMany();
+  await prisma.notaEntrega.deleteMany();
+  await prisma.fotoDeActa.deleteMany();
   await prisma.fotoInventario.deleteMany();
+  await prisma.actaEntrega.deleteMany();
   await prisma.fotoUnidad.deleteMany();
   await prisma.descuentoCanon.deleteMany();
   await prisma.pago.updateMany({ data: { cobro_arreglo_id: null } });

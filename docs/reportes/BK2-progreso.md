@@ -16,7 +16,7 @@ Si la sesión se corta: `git log --oneline cb8fe70..` y las etiquetas `bk2-g*` d
 | G1 | cerrada | etiqueta `bk2-g1` | `20261226000000_bk2g1_anulacion_paz_y_salvo` |
 | G2 | cerrada | etiqueta `bk2-g2` | `20261227000000_bk2g2_arreglos_completos` |
 | G3 | cerrada | etiqueta `bk2-g3` | `20261228000000_bk2g3_cobros_arreglo` |
-| G4 | | | |
+| G4 | cerrada | etiqueta `bk2-g4` | `20261229000000_bk2g4_entrega_aceptada` |
 | G5 | | | |
 | G6 | | | |
 | G7 | | | |
@@ -85,6 +85,31 @@ Si la sesión se corta: `git log --oneline cb8fe70..` y las etiquetas `bk2-g*` d
 - Roturas a propósito: (a) dejar que quien propone se acepte a sí mismo; la detectó «no es deuda hasta que el inquilino lo acepta desde su cuenta». (b) Leer cobros sin aceptar como deuda; fallaron 3 pruebas de `quien-paga-arreglo`.
 - Pruebas existentes modificadas: `alertas-feed` (totales), `hechos` (un caso y dos llaves permitidas: `sentido`, `quitado`) y `validar-contenido-archivo.spec` (15→16 rutas de subida).
 
+## G4 · Entrega aceptada por los dos
+
+**Plan**
+1. `ActaEntrega` (una por contrato, momento y versión), `FotoDeActa` (qué fotos llevaba cada versión, en orden) y `NotaEntrega`. `FotoInventario` gana quién la subió y, si es de quien vive ahí, en qué acta la puso.
+2. Guardar crea o cambia solo la versión EN_ARMADO; enviar la congela con sus fotos y su huella. Todo con el contrato bloqueado.
+3. Aceptar o agregar una foto exige que esa versión sea la última enviada (`ENTREGA_CAMBIO`) y que esté sin responder.
+4. Comparar entrega y devolución por zona, para los dos roles, sin concluir.
+5. PDF por flujo: una foto a la vez, y se espera a que la anterior salga antes de bajar otra.
+6. Recordatorio único a los 3 días. Las llaves de la devolución se proponen en el paz y salvo completo.
+7. Hechos, alertas, avisos, historia, mis datos, política, limpieza y siembra.
+
+**Hecho**
+- 12 rutas nuevas (guardar, enviar, listar, ver, acta en PDF y comparar para quien arrienda; ver, foto, aceptar, PDF y comparar para quien vive ahí). Hechos `ENTREGA_ENVIADA` y `ENTREGA_RESPONDIDA`. Tarea diaria `entrega_sin_responder`.
+- Pruebas nuevas: `entrega-aceptada.e2e-spec.ts` (7) y `pdf-con-fotos.spec.ts` (3).
+- Memoria del acta con 40 fotos: 256 MB enviados con 113 a 115 MB de memoria adicional (límite 150).
+- Roturas a propósito: (a) quitar «hay una versión más nueva» al aceptar; la detectaron 2 pruebas. (b) Dejar editar un acta enviada; la detectaron 3.
+- Pruebas existentes modificadas: `alertas-feed` (totales), `hechos` (un caso y las llaves `fotos`, `notas`), `tareas-diarias` (9→10 tareas) y `validar-contenido-archivo.spec` (16→17 rutas de subida).
+
+**Cierre del bloque A**
+- `npx tsc --noEmit`: sin errores. `npm run lint`: sin errores y sin archivos cambiados. `npm run build`: bien.
+- `npx jest --maxWorkers=2`: 127 suites, 1.582 pruebas, todas pasan.
+- e2e, 93 archivos en 14 grupos: 81, 119 de 120, 74, 115, 68, 85, 81, 80, 107, 107, 111, 99, 53 y 34. Total: 1.214 pasan y 1 falla. La que falla es la de noche de `avisos-celular`, que también falla en main (ver decisiones).
+- OpenAPI: 202 rutas, 225 operaciones y 361 esquemas. 35 operaciones nuevas y ninguna perdida.
+- Prueba manual por HTTP de los caminos 1 a 3 contra `rentcheck` en `localhost:5432`: todos los pasos dieron lo esperado.
+
 ## Decisiones y dudas
 
 - **G1.** El recibo anulado va en rutas propias (`…/recibo/anulado/pdf`). `GET /pagos/:id/recibo` responde JSON y sigue en 409 para un pago anulado, porque la app publicada lo usa. Si nunca hubo recibo, 404.
@@ -111,3 +136,9 @@ Si la sesión se corta: `git log --oneline cb8fe70..` y las etiquetas `bk2-g*` d
 - **G3.** El pago de un cobro de arreglo sí suma en Ingresos: es plata recibida, igual que un abono al saldo de antes. No entra en el recaudo del mes, que solo mira el arriendo.
 - **G3 (duda).** Un cobro ya aceptado por el inquilino no se puede perdonar: el encargo no lo pide. Hoy habría que anotarlo como pagado.
 - **G3 (duda).** Si alguien paga el canon completo en un mes con descuento, lo de más no se compensa: se ve en la cuenta.
+- **G4.** Las fotos del PDF no se reducen en bytes: no hay librería de imágenes y no se pueden agregar dependencias. Se bajan y se escriben de a una, a tamaño de media página.
+- **G4.** Un PNG dañado o con transparencia de más de 4 megapíxeles no se incluye en el PDF; en su lugar sale un aviso y las demás fotos siguen.
+- **G4.** Una versión nueva parte de los datos de la anterior. Las fotos que agregó el inquilino no pasan a la versión siguiente: quedan con su acta y se ven al comparar.
+- **G4.** El acta se puede enviar aunque el inquilino todavía no tenga cuenta. El recordatorio de los 3 días cuenta desde que la tiene.
+- **G4.** La entrega se arma con el contrato PROGRAMADO o ACTIVO; la devolución, con el contrato ACTIVO, VENCIDO o terminado antes.
+- **G4.** Topes: 40 fotos y 100 notas del inquilino por acta.
