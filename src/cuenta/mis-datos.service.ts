@@ -319,6 +319,10 @@ export class MisDatosService {
           pedido_en: creado_en,
         }),
       ),
+      mi_arriendo: esArrendador ? [] : await this.miArriendo(id),
+      invitaciones_tomadas: esArrendador
+        ? await this.invitacionesTomadas(id)
+        : [],
       avisos,
       celulares_con_avisos: await this.prisma.dispositivoPush.count({
         where: { ...dueno, activo: true },
@@ -381,6 +385,100 @@ export class MisDatosService {
       creada_en: creado_en,
     };
     return { cuenta, politica_aceptada: aceptaciones };
+  }
+
+  private async miArriendo(
+    inquilinoId: string,
+  ): Promise<MisDatosDto['mi_arriendo']> {
+    const arriendos = await this.prisma.arriendoPropio.findMany({
+      where: { inquilino_id: inquilinoId },
+      orderBy: { creado_en: 'asc' },
+      select: {
+        lugar: true,
+        nombre_arrendador: true,
+        valor_centavos: true,
+        dia_pago: true,
+        desde: true,
+        estado: true,
+        creado_en: true,
+        terminado_en: true,
+        pagos: {
+          orderBy: [{ mes: 'asc' }, { creado_en: 'asc' }],
+          select: {
+            mes: true,
+            valor_centavos: true,
+            fecha: true,
+            medio: true,
+            nota: true,
+            foto_ruta: true,
+            anulado_en: true,
+          },
+        },
+        danos: {
+          orderBy: { creado_en: 'asc' },
+          select: {
+            que_paso: true,
+            avisado_el: true,
+            avisado_como: true,
+            arreglado_el: true,
+            creado_en: true,
+            _count: { select: { fotos: true } },
+          },
+        },
+        fotos: {
+          where: { dano_id: null },
+          orderBy: { subida_en: 'asc' },
+          select: { espacio: true, subida_en: true },
+        },
+        invitaciones: {
+          orderBy: { creado_en: 'asc' },
+          select: {
+            estado: true,
+            con_fotos: true,
+            con_danos: true,
+            creado_en: true,
+            respondida_en: true,
+            tomada_en: true,
+          },
+        },
+      },
+    });
+    return arriendos.map(({ desde, pagos, danos, ...arriendo }) => ({
+      ...arriendo,
+      desde: textoDelMes(desde),
+      pagos: pagos.map(({ mes, fecha, foto_ruta, ...pago }) => ({
+        ...pago,
+        mes: textoDelMes(mes),
+        fecha: dia(fecha),
+        con_foto: foto_ruta !== null,
+      })),
+      danos: danos.map(({ avisado_el, arreglado_el, _count, ...dano }) => ({
+        ...dano,
+        avisado_el: avisado_el && dia(avisado_el),
+        arreglado_el: arreglado_el && dia(arreglado_el),
+        fotos: _count.fotos,
+      })),
+    }));
+  }
+
+  private async invitacionesTomadas(
+    arrendadorId: string,
+  ): Promise<MisDatosDto['invitaciones_tomadas']> {
+    const tomadas = await this.prisma.invitacionArriendo.findMany({
+      where: { tomada_por: arrendadorId },
+      orderBy: { tomada_en: 'asc' },
+      select: {
+        estado: true,
+        tomada_en: true,
+        resuelta_en: true,
+        arriendo: { select: { lugar: true } },
+      },
+    });
+    return tomadas.map(({ arriendo, tomada_en, ...invitacion }) => ({
+      ...invitacion,
+      tomada_en: tomada_en!,
+      lugar: arriendo.lugar,
+    }));
   }
 
   private async inmuebles(arrendadorId: string) {

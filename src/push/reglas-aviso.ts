@@ -190,6 +190,18 @@ export const AVISOS: Record<TipoAlerta, ReglaDeAviso> = {
     'Desacuerdo cerrado',
     'Se cerró el desacuerdo sobre un pago.',
   ),
+  INVITACION_ARRIENDO_MARCADA: contrato(
+    'Respondieron tu invitación',
+    'Se respondió desde el enlace que compartiste. Mira qué se marcó.',
+  ),
+  INVITACION_ARRIENDO_TOMADA: contrato(
+    '¿Es quien te arrienda?',
+    'Alguien tomó tu invitación. Mira quién es y responde.',
+  ),
+  INVITACION_ARRIENDO_RESPONDIDA: contrato(
+    'Respondieron tu solicitud',
+    'Ya hay respuesta sobre la invitación que tomaste.',
+  ),
   INQUILINO_CERRO_CUENTA: contrato(
     'Cuenta cerrada',
     'La persona que vive en una de tus unidades cerró su cuenta.',

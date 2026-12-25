@@ -211,6 +211,32 @@ export const DATOS_POR_TABLA: Record<Prisma.ModelName, DatoGuardado | null> = {
     para: 'Que las dos partes tengan los mismos documentos.',
     cuanto: VALOR_LEGAL,
   },
+  ArriendoPropio: {
+    que: 'El arriendo que llevas por tu cuenta: cómo le dices al lugar y a quien te arrienda, cuánto pagas y desde cuándo.',
+    para: 'Que puedas llevar tu arriendo aunque quien te arrienda no use la app. No lo ve nadie más si no invitas a alguien.',
+    cuanto: MIENTRAS_LA_CUENTA,
+  },
+  PagoPropio: {
+    que: 'Los pagos que anotas por tu cuenta: mes, valor, fecha, medio, nota y foto.',
+    para: 'Que tengas tus pagos en un solo lugar.',
+    cuanto: MIENTRAS_LA_CUENTA,
+  },
+  DanoPropio: {
+    que: 'Los daños que anotas por tu cuenta: qué pasó, cuándo y cómo avisaste, y cuándo quedó arreglado.',
+    para: 'Que recuerdes qué se dañó y cuándo avisaste.',
+    cuanto: MIENTRAS_LA_CUENTA,
+  },
+  FotoPropia: {
+    que: 'Las fotos del lugar y de los daños que guardas por tu cuenta, con la fecha en que las subiste.',
+    para: 'Que sepas cómo estaba el lugar.',
+    cuanto: MIENTRAS_LA_CUENTA,
+  },
+  InvitacionArriendo: {
+    que: 'La invitación a quien te arrienda: qué compartiste, qué se respondió desde el enlace, quién la tomó con su cuenta y qué condiciones propuso. El código del enlace no se guarda.',
+    para: 'Que las dos partes puedan pasar el arriendo a un contrato.',
+    cuanto:
+      'Mientras quien invitó tenga la cuenta. Las condiciones propuestas se borran al responder.',
+  },
   EnlacePrivado: {
     que: 'Los enlaces que quien arrienda manda para ver un recibo o responder: cuándo vencen y qué se respondió. El código del enlace no se guarda.',
     para: 'Que alguien sin la app pueda ver su recibo y responder.',

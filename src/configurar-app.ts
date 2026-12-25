@@ -34,9 +34,9 @@ function construirOpcionesCors(): CorsOptions {
   };
 }
 
-/** El código de un enlace privado (`/e/:codigo`) es la llave de la página: nunca queda en los registros. */
+/** El código de un enlace (`/e/:codigo`, `/i/:codigo`) es la llave de la página: nunca queda en los registros. */
 function sinCodigoDeEnlace(url: string): string {
-  return url.replace(/^(\/+e\/+)[^/?#]+/i, '$1[código]');
+  return url.replace(/^(\/+[ei]\/+)[^/?#]+/i, '$1[código]');
 }
 
 export function configurarApp(app: INestApplication): void {

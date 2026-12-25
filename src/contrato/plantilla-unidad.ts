@@ -21,6 +21,10 @@ export function plantillaEsperadaParaUnidad(
     : TipoPlantillaContrato.LOCAL_COMERCIAL;
 }
 
+/** El uso de una unidad que se crea junto con el arriendo. */
+export const usoDeLugarNuevo = (tipo: TipoUnidad): UsoPermitido =>
+  tipo === TipoUnidad.LOCAL ? UsoPermitido.COMERCIAL : UsoPermitido.RESIDENCIAL;
+
 export function plantillaValidaParaUnidad(
   tipoPlantilla: TipoPlantillaContrato,
   tipoUnidad: TipoUnidad,

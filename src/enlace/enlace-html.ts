@@ -43,7 +43,8 @@ export interface Correccion {
   texto: string;
 }
 
-const ESTILOS = `
+/** También los usa la invitación de «Mi arriendo». */
+export const ESTILOS_FORMULARIO = `
 form{margin-top:24px;border-top:1px solid #e5e7eb;padding-top:16px}
 label{display:block;font-size:14px;margin-bottom:6px}
 textarea{box-sizing:border-box;width:100%;min-height:88px;padding:10px;border:1px solid #9ca3af;border-radius:10px;font:inherit}
@@ -136,5 +137,9 @@ ${fila('Valor', montoEnPesos(pago.monto_centavos))}${fila('Qué cubre', loQueCub
       : '',
     datos.admite_respuesta ? formulario(codigo, correccion) : '',
   ];
-  return documento(titulo, partes.filter(Boolean).join('\n'), ESTILOS);
+  return documento(
+    titulo,
+    partes.filter(Boolean).join('\n'),
+    ESTILOS_FORMULARIO,
+  );
 }

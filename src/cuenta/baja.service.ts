@@ -155,6 +155,15 @@ export class BajaService {
         where: { arrendador_id: id },
         data: { lo_arreglo_nombre: null, lo_arreglo_telefono: null },
       });
+      // Lo que propuso y nadie respondió ya no puede volverse un arriendo.
+      await tx.invitacionArriendo.updateMany({
+        where: { tomada_por: id, estado: 'TOMADA' },
+        data: {
+          estado: 'ANULADA',
+          resuelta_en: ahora,
+          propuesta: Prisma.DbNull,
+        },
+      });
       // Las fotos de la ficha ya no le sirven a nadie; las de cada entrega son otra copia y se quedan.
       return tx.fotoUnidad.updateManyAndReturn({
         where: {
@@ -281,7 +290,7 @@ export class BajaService {
     });
     await this.exigirContrasena(contrasena, cuenta.contrasena_hash);
 
-    await this.prisma.$transaction(async (tx) => {
+    const archivos = await this.prisma.$transaction(async (tx) => {
       const ahora = new Date();
       const { count } = await tx.inquilino.updateMany({
         where: {
@@ -334,6 +343,7 @@ export class BajaService {
           );
         }
       }
+      return this.olvidarMiArriendo(tx, id);
     });
 
     await borrarFotoPropia(
@@ -343,5 +353,49 @@ export class BajaService {
       this.logger,
       'la foto de la cédula de una cuenta cerrada',
     );
+    for (const ruta of archivos) {
+      await borrarFotoPropia(
+        this.almacenamiento,
+        ruta,
+        `inquilinos/${id}/`,
+        this.logger,
+        'una foto de «Mi arriendo» de una cuenta cerrada',
+      );
+    }
+  }
+
+  /**
+   * «Mi arriendo» es solo suyo: se borra completo (BK2 G7). Lo que pasó a un contrato se queda en el contrato. Devuelve los
+   * archivos que ya no son de nadie.
+   */
+  private async olvidarMiArriendo(
+    tx: Prisma.TransactionClient,
+    inquilinoId: string,
+  ): Promise<string[]> {
+    // Primero la fila, como quien anota: nada entra mientras se borra.
+    await tx.$queryRaw`SELECT id FROM "ArriendoPropio" WHERE inquilino_id = ${inquilinoId}::uuid ORDER BY id FOR UPDATE`;
+    const arriendo = { inquilino_id: inquilinoId };
+    const fotos = await tx.fotoPropia.findMany({
+      where: { arriendo },
+      select: { ruta: true },
+    });
+    const pagos = await tx.pagoPropio.findMany({
+      where: { arriendo, foto_ruta: { not: null } },
+      select: { foto_ruta: true },
+    });
+    await tx.arriendoPropio.deleteMany({ where: arriendo });
+    // Dicen cómo le decía al lugar.
+    await tx.alerta.deleteMany({
+      where: {
+        inquilino_id: inquilinoId,
+        tipo: {
+          in: [
+            TipoAlerta.INVITACION_ARRIENDO_MARCADA,
+            TipoAlerta.INVITACION_ARRIENDO_TOMADA,
+          ],
+        },
+      },
+    });
+    return [...fotos.map((f) => f.ruta), ...pagos.map((p) => p.foto_ruta!)];
   }
 }

@@ -19,7 +19,7 @@ Si la sesión se corta: `git log --oneline cb8fe70..` y las etiquetas `bk2-g*` d
 | G4 | cerrada | etiqueta `bk2-g4` | `20261229000000_bk2g4_entrega_aceptada` |
 | G5 | cerrada | etiqueta `bk2-g5` | `20261230000000_bk2g5_acuerdo_pago` |
 | G6 | cerrada | etiqueta `bk2-g6` | `20261231000000_bk2g6_expediente` |
-| G7 | | | |
+| G7 | cerrada | etiqueta `bk2-g7` | `20270101000000_bk2g7_mi_arriendo` |
 | G8 | | | |
 
 ## G1 · Pendientes de BK1 y de la app
@@ -176,6 +176,25 @@ Si la sesión se corta: `git log --oneline cb8fe70..` y las etiquetas `bk2-g*` d
 - Después de esa corrida solo cambió el orden dentro de un día en el expediente; se repitieron `expediente`, `hechos` e `historia`: 44 pasan.
 - Prueba manual por HTTP: camino 4 completo (deuda, acuerdo, cuota vencida, cambio y cumplimiento) y expediente de los dos roles. Todo respondió lo esperado.
 
+## G7 · «Mi arriendo»
+
+**Plan**
+1. Cinco tablas de quien vive ahí: `ArriendoPropio`, sus pagos, fotos y daños, e `InvitacionArriendo`. Una sola invitación abierta o tomada por arriendo, con índice único parcial.
+2. Anotar, anular, fotos, daños y PDF. Todo dice que son notas suyas: nunca «confirmado», «al día» ni «debe».
+3. Invitar: enlace de 14 días. Se guarda la huella del código. La página `/i/:codigo` solo marca «sí recibí estos» y un `GET` no escribe nada.
+4. Con cuenta, quien arrienda abre el código, llena los datos del arriendo y escoge qué pagos recibió. Tomarla ensaya la creación completa y la deshace: solo queda la propuesta.
+5. El contrato nace cuando quien vive ahí acepta con la huella de lo que vio, en una sola transacción y con el mismo código de «arriendo que ya existía» (`ArriendoExistenteService`).
+6. Lo no aceptado se queda en sus notas: no pasa a desacuerdo ni a deuda.
+7. Tres avisos, mis datos, baja de los dos roles, política, limpieza y siembra.
+
+**Hecho**
+- 23 operaciones con sesión: 20 de quien vive ahí y 3 de quien arrienda. Además, la página pública `/i/:codigo`, fuera de Swagger.
+- `test/mi-arriendo.e2e-spec.ts` (20 pruebas).
+- e2e existentes que tocan lo cambiado: `alertas-feed`, `cuenta`, `arriendo-existente`, `enlaces-privados`, `contrato-correccion`, `hechos`, `ficha`, `datos-app-v5` y `pago-periodo-cuenta`, en verde. `avisos-celular` tiene la falla de noche conocida.
+- OpenAPI: 248 rutas, 280 operaciones, 432 esquemas; las mismas 4 diferencias conocidas con main.
+- Rotura 1: tomar la invitación deja creado el contrato sin esperar el sí. La detectan 10 pruebas. Rotura 2: aceptar sin mirar la huella. La detectan 2. Rotura 3: mostrar los daños sin haberlos compartido. La detecta 1.
+- Pruebas existentes modificadas: `alertas-feed` (totales) y `validar-contenido-archivo.spec` (una ruta de subida más).
+
 ## Decisiones y dudas
 
 - **G1.** El recibo anulado va en rutas propias (`…/recibo/anulado/pdf`). `GET /pagos/:id/recibo` responde JSON y sigue en 409 para un pago anulado, porque la app publicada lo usa. Si nunca hubo recibo, 404.
@@ -224,3 +243,11 @@ Si la sesión se corta: `git log --oneline cb8fe70..` y las etiquetas `bk2-g*` d
 - G6: el inquilino ve el costo de un arreglo solo si se le propuso pagar una parte.
 - G6: el tope de 5 por hora suma PDF y ZIP de todos los arriendos de la persona. La vista previa no gasta cupo.
 - G6: `INDICE.csv` va con punto y coma y marca de UTF-8, para que Excel lo abra bien, y protegido contra fórmulas.
+- G7: en la página del enlace cada casilla tiene su propio nombre, y va escondido qué pagos se mostraron. Así un pago anotado después de abrirla no queda como «sin marcar».
+- G7: tomar una invitación ensaya la creación completa y la deshace. Si algo no se puede crear, lo sabe quien arrienda en ese momento y no quien vive ahí al aceptar.
+- G7: la foto y la nota de un pago nunca se comparten, ni con `con_fotos`. Esa opción es para las fotos del lugar.
+- G7: la respuesta de tomar no trae el tope legal: se consulta con `GET /unidades/:id/tope-canon`, que ya existe. Pasarse del tope pide la misma confirmación de siempre.
+- G7: anular una invitación ya tomada no le avisa a quien la tomó; deja de poder aceptarse.
+- G7: una invitación tomada que espera respuesta se ve en `GET /inquilino/mi-arriendo` (`invitacion.estado` = `TOMADA`) y no en `GET /inquilino/contratos`: todavía no hay contrato.
+- G7: la baja de quien vive ahí borra estas notas con sus archivos, porque no son de nadie más. El contrato que haya nacido de ellas se conserva.
+- `avisos-celular`, de noche: la falla puede salir en «una consulta o una petición que falla no despachan» o en la anterior. Es la misma promesa rechazada sin dueño.
