@@ -396,3 +396,14 @@ La corrida completa encontró 3 fallas: `ficha_al_crear` salía en tres respuest
 - Todas las e2e: 86 archivos, 1.137 pruebas, sin fallas. Unitarias: 124 archivos, 1.563 pruebas.
 - La prueba manual mostró «de el agua» en la historia y en los avisos del reparto. Corregido en `296a795` con `conDe` (`textos-reparto.ts`) y su prueba.
 - Reporte: `BK1-C.md`. Las 13 fases están cerradas; no queda nada pendiente de código en este encargo.
+
+## BK1-C — Ajustes y lo que le falta a la app
+**Cómo quedó** (un commit por punto; detalle en `BK1-C2.md`)
+- Punto 1 (`9488d0d`): lo de una unidad vacía lo asume quien arrienda en porcentaje y partes iguales; por personas no cuenta. Reemplaza la duda del bloque C.
+- Punto 2 (`f1f4d50`): 409 `FACTURA_CUBIERTA_POR_PAZ_Y_SALVO`. Reemplaza la duda de F13.
+- Punto 3 (`1bdc8e4`): `PATCH /contratos/:id/saldo-anterior`, con su hecho.
+- Punto 4 (`3535470`): alerta `PAGO_REPORTADO` y la única migración, `20261225000000_bk1c_pago_reportado`.
+- Punto 5 (`b294c76`): `pendientes` en el Panel y en cada contrato de `GET /inquilino/contratos`.
+- Punto 6 (`2629c7b`): aviso junto al PDF en la página del enlace.
+- Punto 7: `..\_diseno\app\openapi.json`, 190 operaciones.
+- Todas las e2e: 88 archivos, 1.168 pruebas, sin fallas. Unitarias: 124 archivos, 1.567 pruebas.
