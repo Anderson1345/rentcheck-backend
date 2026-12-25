@@ -12,6 +12,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AlDiaService } from '../servicio/al-dia.service';
 import { mesDeTexto, primerDiaDe } from '../servicio/al-dia.util';
 import type { Quien } from '../servicio/factura-servicio.service';
+import { loNuevoDelMes, soloLoQueHay } from './cierre-de-bk2';
 import {
   ArregloDelCierreDto,
   CierreMesDto,
@@ -54,11 +55,13 @@ export class CierreService {
       arreglos: await this.arreglos(contratoId, mes),
       desacuerdos: await this.desacuerdos(contratoId, mes),
     };
-    const huella = huellaDe(resumen);
+    const nuevo = await loNuevoDelMes(this.prisma, contratoId, mes);
+    const huella = huellaDe({ ...resumen, ...soloLoQueHay(nuevo) });
     const conformes = await this.conformes(contratoId, textoMes, huella);
     const cambio = Object.values(conformes).some((c) => c.estado === 'CAMBIO');
     return {
       ...resumen,
+      ...nuevo,
       huella,
       conformes,
       aviso: cambio ? 'Cambió después de que lo aceptaron.' : null,
@@ -259,12 +262,22 @@ export class CierreService {
   }
 }
 
+/** Lo que se agregó a las facturas en BK2 y no cambia nada del mes: con ello, lo ya aceptado parecería otro. */
+const AGREGADO_DESPUES = new Set([
+  'inmueble_id',
+  'pago_confirmado',
+  'foto_tipo',
+  'comprobante_tipo',
+]);
+
 /** Sin las direcciones firmadas de los archivos, que cambian cada vez. */
 export function huellaDe(resumen: object): string {
   return createHash('sha256')
     .update(
       JSON.stringify(resumen, (clave, valor: unknown) =>
-        clave.endsWith('_url') ? undefined : valor,
+        clave.endsWith('_url') || AGREGADO_DESPUES.has(clave)
+          ? undefined
+          : valor,
       ),
     )
     .digest('hex');

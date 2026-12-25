@@ -230,6 +230,51 @@ describe('RESUMEN_INICIAL del inquilino', () => {
     });
   });
 
+  it('lo que está en un acuerdo al día no es mora, y dice qué cuota sigue', () => {
+    const conAcuerdo = (vence: string) =>
+      primero([
+        contrato({
+          pagos: [pago('2026-10-01', 'APROBADO', '2026-10-04')],
+          acuerdos_pago: [
+            {
+              id: 'a1',
+              estado: 'VIGENTE',
+              cubiertos: ['2026-11-01', '2026-12-01'].map((mes) => ({
+                concepto: 'CANON',
+                periodo: new Date(mes),
+                cobro_arreglo_id: null,
+                valor_centavos: 100_000_000,
+              })),
+              cuotas: [vence, '2027-02-15'].map((dia, i) => ({
+                id: `q${i}`,
+                numero: i + 1,
+                valor_centavos: 100_000_000,
+                vence: new Date(dia),
+                pagos: [],
+              })),
+            },
+          ],
+        }),
+      ]);
+    expect(conAcuerdo('2027-01-15')).toMatchObject({
+      saldo_en_mora_cop: '$0',
+      periodos_en_mora: 0,
+      acuerdo_de_pago: {
+        pendiente_cop: '$2.000.000',
+        cuota_que_sigue: {
+          valor_cop: '$1.000.000',
+          fecha_limite: '2027-01-15',
+          vencida: false,
+        },
+      },
+    });
+    // Con una cuota vencida vuelve a ser mora.
+    expect(conAcuerdo('2026-12-10')).toMatchObject({
+      periodos_en_mora: 2,
+      acuerdo_de_pago: { cuota_que_sigue: { vencida: true } },
+    });
+  });
+
   it('un pago anulado no es el último pago ni baja la deuda', () => {
     const c = primero([
       contrato({

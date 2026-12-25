@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { firmarTolerante } from '../common/firma-tolerante';
 import {
+  type ConceptoPago,
   EstadoContrato,
   EstadoPago,
   Prisma,
@@ -66,13 +67,24 @@ const INCLUDE_INMUEBLE_PARA_DESCARGA = {
           pagos: {
             where: { estado: EstadoPago.APROBADO },
             orderBy: { periodo: 'asc' },
-            select: { id: true, periodo: true, comprobante_ruta: true },
+            select: {
+              id: true,
+              periodo: true,
+              concepto: true,
+              comprobante_ruta: true,
+            },
           },
         },
       },
     },
   },
 } as const satisfies Prisma.InmuebleInclude;
+
+/** Lo que no es el arriendo de un mes lo dice en el nombre del archivo. */
+const DE_QUE_ES: Partial<Record<ConceptoPago, string>> = {
+  ARREGLO: 'arreglo-',
+  CUOTA_ACUERDO: 'cuota-de-acuerdo-',
+};
 
 type InmuebleConDocumentosParaDescarga = Prisma.InmuebleGetPayload<{
   include: typeof INCLUDE_INMUEBLE_PARA_DESCARGA;
@@ -899,7 +911,7 @@ export class InmuebleService {
           agregar(
             pago.comprobante_ruta,
             'comprobantes',
-            `${pago.periodo.toISOString().slice(0, 10)}-${pago.id.slice(0, 8)}-${basename(pago.comprobante_ruta ?? '')}`,
+            `${pago.periodo.toISOString().slice(0, 10)}-${DE_QUE_ES[pago.concepto] ?? ''}${pago.id.slice(0, 8)}-${basename(pago.comprobante_ruta ?? '')}`,
           );
         }
       }

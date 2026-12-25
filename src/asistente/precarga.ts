@@ -4,6 +4,7 @@ import {
   type EstadoPago,
   type MedioPago,
 } from '@prisma/client';
+import { acuerdoEnLaCuenta, cuotaVencida } from '../common/acuerdo-cuenta.util';
 import {
   type ContratoParaCuenta,
   periodosDeContrato,
@@ -254,6 +255,8 @@ export function armarPrecargaInquilino(
         ? { cantidad: 0, total_pendiente_centavos: 0 }
         : resumirDeuda(periodosDeContrato({ ...c, ...extrasDe(c) }, hoy));
     const proximo = proximoPeriodoPorPagar(c, hoy);
+    const acuerdo = acuerdoEnLaCuenta(extrasDe(c).acuerdos_pago, hoy);
+    const cuota = acuerdo?.cuotas.find((q) => q.id === acuerdo.cuota_que_toca);
     // Lo que falta: con un abono aprobado o un descuento es menos que el canon.
     const montoProximo = proximo ? faltaDelMes(proximo) : 0;
     cuentas.push({
@@ -288,6 +291,19 @@ export function armarPrecargaInquilino(
       // No es mora ni un mes: va aparte, y solo si falta algo.
       ...(saldoDeAntes?.pendiente
         ? pesos('saldo_de_antes_por_pagar', saldoDeAntes.pendiente)
+        : {}),
+      // Lo que está en un acuerdo vigente no es mora mientras no se venza una cuota (BK2 G5).
+      ...(acuerdo && cuota
+        ? {
+            acuerdo_de_pago: {
+              ...pesos('pendiente', acuerdo.pendiente_centavos),
+              cuota_que_sigue: {
+                ...pesos('valor', cuota.pendiente_centavos),
+                fecha_limite: fechaDeDia(cuota.vence),
+                vencida: cuotaVencida(cuota),
+              },
+            },
+          }
         : {}),
       proximo_periodo: proximo
         ? {

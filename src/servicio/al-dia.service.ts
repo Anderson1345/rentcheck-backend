@@ -5,6 +5,7 @@ import {
   RolSolicitante,
   TipoServicio,
 } from '@prisma/client';
+import { abonadoPorAcuerdos } from '../common/acuerdo-cuenta.util';
 import { contratoVinculadoDelInquilino } from '../common/contrato-vinculado-inquilino';
 import {
   periodosDelContrato,
@@ -74,6 +75,10 @@ export class AlDiaService {
           ...pago,
           en_desacuerdo: desacuerdos.length > 0,
         })),
+        abonadoPorAcuerdos(contrato.acuerdos_pago, {
+          concepto: 'CANON',
+          periodo: mes,
+        }),
       ),
       servicios: await this.servicios(contrato, mes),
     };

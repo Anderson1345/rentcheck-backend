@@ -20,7 +20,7 @@ Si la sesión se corta: `git log --oneline cb8fe70..` y las etiquetas `bk2-g*` d
 | G5 | cerrada | etiqueta `bk2-g5` | `20261230000000_bk2g5_acuerdo_pago` |
 | G6 | cerrada | etiqueta `bk2-g6` | `20261231000000_bk2g6_expediente` |
 | G7 | cerrada | etiqueta `bk2-g7` | `20270101000000_bk2g7_mi_arriendo` |
-| G8 | | | |
+| G8 | cerrada | etiqueta `bk2-g8` | no hizo falta |
 
 ## G1 · Pendientes de BK1 y de la app
 
@@ -195,6 +195,55 @@ Si la sesión se corta: `git log --oneline cb8fe70..` y las etiquetas `bk2-g*` d
 - Rotura 1: tomar la invitación deja creado el contrato sin esperar el sí. La detectan 10 pruebas. Rotura 2: aceptar sin mirar la huella. La detectan 2. Rotura 3: mostrar los daños sin haberlos compartido. La detecta 1.
 - Pruebas existentes modificadas: `alertas-feed` (totales) y `validar-contenido-archivo.spec` (una ruta de subida más).
 
+## G8 · Cierre de la etapa
+
+**Plan**
+1. Pendientes: `porResponder` lee lo mismo para los dos roles (cobros, acuerdos y cuotas vencidas), una consulta por bloque. Lo que solo espera a quien vive ahí va dentro de la lectura de sus contratos. Sin migración.
+2. Cierre del mes: descuentos, cobros, cuotas y entregas. Entran en la huella solo si ese mes los tiene.
+3. Los campos que G1 agregó a las facturas cambian la huella de cierres ya aceptados: se dejan por fuera de ella.
+4. El tablero «al día» cuenta lo que las cuotas le abonaron a un mes.
+5. Revisar todos los lectores de pagos y escribir qué hacen con `ARREGLO` y `CUOTA_ACUERDO`.
+6. Asistente: qué cuota sigue, sin contar como mora lo que está en un acuerdo al día. Sin herramientas nuevas.
+7. Un cierre aceptado con el código de main y leído con el de ahora; los cinco caminos por HTTP; `AGENTS.md`.
+
+**Hecho**
+- Pendientes: seis bloques nuevos en el inicio de quien vive ahí y tres en el Panel. `porResponder` es la misma lectura para los dos.
+- Cierre del mes con descuentos, cobros, cuotas y entregas. La historia ya los traía desde cada fase.
+- Dos errores encontrados y corregidos: los campos que G1 agregó a las facturas cambiaban la huella de cierres viejos, y «al día» no sumaba lo pagado con cuotas.
+- Asistente: sabe qué cuota sigue y no cuenta como mora lo que está en un acuerdo al día. Sin herramientas nuevas.
+- Pruebas nuevas: `cierre-etapa-4` (7) y 4 casos unitarios del asistente. Existentes modificadas: `pendientes-inicio` (las seis llaves nuevas, vacías) y `alertas-feed` (totales).
+- Roturas: (1) contar los campos nuevos de la factura en la huella, la detecta 1 prueba; (2) meter en la huella las listas vacías, 1; (3) ver como pendiente lo que uno mismo propuso, 4; (4) «al día» sin las cuotas, 1.
+- Sin migración. Sin rutas nuevas.
+
+**Qué hace cada lector de pagos con lo nuevo**
+
+| Lugar | Qué hace con `ARREGLO` | Qué hace con `CUOTA_ACUERDO` |
+|---|---|---|
+| Cuenta del contrato (`calcularCuenta`) | No paga ningún mes: solo baja lo pendiente de su cobro | Se reparte con `loQueCubrio` entre lo cubierto, de lo más viejo a lo más nuevo |
+| `estado_pago` y mora (`estaEnMora`) | No cuenta: un cobro de arreglo nunca pone en mora | Un mes cubierto solo está en mora si hay una cuota vencida |
+| Panel: ingresos del mes, tendencia, año, por inmueble y 12 meses | Suma una vez, el día en que se recibió | Igual |
+| Panel: recaudo del mes | No suma: solo mira el arriendo | No suma |
+| Panel: comprobantes por validar | Cuenta | Cuenta |
+| Puntualidad, historia y «a tiempo» | No cuenta | Un mes pagado con cuotas no sale como «a tiempo» |
+| Por decidir | No cuenta | El mes sale como `EN_ACUERDO` |
+| Saldo de antes | No cuenta | Baja con lo que las cuotas le cubrieron |
+| Tablero «al día» | No cuenta | Suma lo que cubrió de ese mes (corregido en G8) |
+| Cierre del mes | Sale en `cobros` | Sale en `cuotas` y en lo pagado del mes que cubrió |
+| Desacuerdos por mes | Solo el arriendo | Solo el arriendo |
+| Asistente: último pago y mora | No sale como arriendo; se nombra su concepto | Igual; la mora sale de `estaEnMora` y dice qué cuota sigue |
+| Recibos, avisos e historia | Dicen que es de un arreglo | Dicen de qué cuota es |
+| ZIP del inmueble | Va si está aprobado, como `arreglo-…` | Va si está aprobado, como `cuota-de-acuerdo-…` |
+| Precio sugerido | No lee pagos | No lee pagos |
+| Paz y salvo de cánones y completo | No procede con un cobro aceptado pendiente | No procede con un acuerdo vigente |
+| Expediente, mis datos y baja | Salen todos, con su concepto | Igual |
+
+**Cierre del bloque C**
+- `npx tsc --noEmit`, `npm run lint` y `npm run build`: sin errores.
+- `npx jest --maxWorkers=2`: 129 suites, 1.599 pruebas, todas pasan.
+- e2e, 97 archivos en 14 grupos: 80, 111, 88 (y 1 falla), 92, 78, 95, 59, 98, 107, 103, 102, 108, 74 (y 1 falla) y 62. Total: 1.257 pasan y 2 fallan. Una es la de noche de `avisos-celular`. La otra, de `solicitud-mantenimiento`, fue un 500 al crear el inmueble de prueba porque la base tardó más de 2 segundos en dar una conexión; repetida 3 veces sola y 2 con su grupo completo, pasa.
+- OpenAPI: 248 rutas, 280 operaciones, 456 esquemas; las mismas 4 diferencias conocidas con main.
+- Prueba manual por HTTP: los cinco caminos y el expediente, 90 pasos, todos con lo esperado. Un cierre aceptado por los dos con el código de main sigue aceptado, con la misma huella, leído con el código de esta rama.
+
 ## Decisiones y dudas
 
 - **G1.** El recibo anulado va en rutas propias (`…/recibo/anulado/pdf`). `GET /pagos/:id/recibo` responde JSON y sigue en 409 para un pago anulado, porque la app publicada lo usa. Si nunca hubo recibo, 404.
@@ -251,3 +300,9 @@ Si la sesión se corta: `git log --oneline cb8fe70..` y las etiquetas `bk2-g*` d
 - G7: una invitación tomada que espera respuesta se ve en `GET /inquilino/mi-arriendo` (`invitacion.estado` = `TOMADA`) y no en `GET /inquilino/contratos`: todavía no hay contrato.
 - G7: la baja de quien vive ahí borra estas notas con sus archivos, porque no son de nadie más. El contrato que haya nacido de ellas se conserva.
 - `avisos-celular`, de noche: la falla puede salir en «una consulta o una petición que falla no despachan» o en la anterior. Es la misma promesa rechazada sin dueño.
+- G8: la anulación de un paz y salvo solo la pide quien arrienda, así que solo espera a quien vive ahí.
+- G8: un arreglo resuelto antes de BK2 no pide respuesta: no tiene `contrato_id`.
+- G8: los pendientes no llevan nombres ni textos escritos por personas. `que` dice qué se espera: `PROPUESTA`, `QUITAR_DESCUENTO` o `TERMINAR`.
+- G8: una invitación tomada espera en `GET /inquilino/mi-arriendo`, porque todavía no hay contrato donde mostrarla.
+- G8: en el cierre, un cobro va en el mes en que se aceptó y una entrega en el mes en que se envió. De un acuerdo que ya no vale solo salen las cuotas con algo pagado.
+- G8: el Panel hace una consulta más solo cuando hay algo por responder; el número no crece con los contratos.

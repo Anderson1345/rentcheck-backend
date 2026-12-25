@@ -2,6 +2,9 @@ import { ApiProperty } from '@nestjs/swagger';
 import { ESTADOS_OCUPACION_UNIDAD } from '../../common/panel-arrendador.util';
 import type { EstadoOcupacionUnidad } from '../../common/panel-arrendador.util';
 import {
+  AcuerdosDelPanelDto,
+  CobrosDelPanelDto,
+  CuotasDelPanelDto,
   DesacuerdosDelPanelDto,
   PartesDelPanelDto,
   ReclamosDelPanelDto,
@@ -383,6 +386,18 @@ export class PendientesPanelDto {
   /** Servicios que el inquilino dice que pagó, sin comprobante y sin confirmar. */
   @ApiProperty({ type: () => ServiciosDelPanelDto })
   servicios_por_confirmar!: ServiciosDelPanelDto;
+
+  /** Quién paga un arreglo: lo que propuso el inquilino y falta responder. */
+  @ApiProperty({ type: () => CobrosDelPanelDto })
+  cobros_por_responder!: CobrosDelPanelDto;
+
+  /** Acuerdos de pago que propuso el inquilino, o que pidió terminar. */
+  @ApiProperty({ type: () => AcuerdosDelPanelDto })
+  acuerdos_por_responder!: AcuerdosDelPanelDto;
+
+  /** Cuotas de un acuerdo vigente que ya vencieron sin completarse. */
+  @ApiProperty({ type: () => CuotasDelPanelDto })
+  cuotas_vencidas!: CuotasDelPanelDto;
 }
 
 export class InmuebleDelMesPanelDto {

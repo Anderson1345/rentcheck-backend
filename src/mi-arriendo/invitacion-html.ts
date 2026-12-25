@@ -62,7 +62,7 @@ function compartio({ fotos, danos }: DatosDeInvitacion): string {
     danos ? `${danos} ${danos === 1 ? 'daño' : 'daños'}` : '',
   ].filter(Boolean);
   return partes.length > 0
-    ? `<p class="nota">También compartió ${partes.join(' y ')}. Se ven al abrir esta invitación con una cuenta.</p>`
+    ? `<p class="nota">También compartió ${partes.join(' y ')}. Eso se ve al abrir esta invitación con una cuenta.</p>`
     : '';
 }
 

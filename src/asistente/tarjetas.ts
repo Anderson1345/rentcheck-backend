@@ -249,6 +249,7 @@ const ESTADO_PERIODO: Record<string, { nombre: string; tono: Tono }> = {
   EN_REVISION: { nombre: 'En revisión', tono: 'ATENCION' },
   PENDIENTE: { nombre: 'Próximo pago', tono: 'NEUTRO' },
   PAGADO: { nombre: 'Pagado', tono: 'BIEN' },
+  EN_ACUERDO: { nombre: 'En un acuerdo de pago', tono: 'NEUTRO' },
 };
 
 /** Los meses que importan: en mora, en revisión y el próximo; si no hay ninguno, el último pagado. */

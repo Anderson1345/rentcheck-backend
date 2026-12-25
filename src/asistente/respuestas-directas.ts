@@ -121,6 +121,7 @@ function textoDelProximoPago(datos: Record<string, unknown>): string | null {
   const varios = contratos.length > 1;
   const lineas = contratos.flatMap((c) => {
     const proximo = comoRegistro(c.proximo_periodo);
+    const cuota = comoRegistro(comoRegistro(c.acuerdo_de_pago).cuota_que_sigue);
     const de = varios ? ` de ${texto(c.unidad) ?? 'tu unidad'}` : '';
     const meses = numero(c.periodos_en_mora) ?? 0;
     return [
@@ -136,6 +137,11 @@ function textoDelProximoPago(datos: Record<string, unknown>): string | null {
       ...(meses > 0
         ? [
             `${c.proximo_periodo ? 'Además, tienes' : 'Tienes'} ${contar(meses, 'mes vencido', 'meses vencidos')}${de} por ${texto(c.saldo_en_mora_cop)}.`,
+          ]
+        : []),
+      ...(c.acuerdo_de_pago
+        ? [
+            `De tu acuerdo de pago${de}, la cuota que sigue es de ${texto(cuota.valor_cop)}: ${cuota.vencida === true ? 'venció' : 'vence'} el ${dia(cuota.fecha_limite)}.`,
           ]
         : []),
     ];

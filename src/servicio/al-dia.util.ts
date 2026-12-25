@@ -99,6 +99,8 @@ export interface ArriendoAlDia {
   vence: Date | null;
   dicho_por: RolSolicitante | null;
   con_comprobante: boolean;
+  /** Solo si el mes se paga en las cuotas de un acuerdo vigente. */
+  en_acuerdo?: true;
 }
 
 /**
@@ -108,9 +110,11 @@ export interface ArriendoAlDia {
 export function arriendoAlDia(
   periodo: Pick<
     PeriodoEstadoCuenta,
-    'canon_vigente_centavos' | 'descuento_centavos' | 'fecha_limite'
+    'canon_vigente_centavos' | 'descuento_centavos' | 'fecha_limite' | 'acuerdo'
   > | null,
   pagos: PagoDelArriendo[],
+  /** Lo que las cuotas de un acuerdo le abonaron a este mes (BK2 G5). */
+  por_cuotas_centavos = 0,
 ): ArriendoAlDia {
   if (!periodo) {
     return {
@@ -129,7 +133,10 @@ export function arriendoAlDia(
     (p) =>
       p.estado === 'PENDIENTE' || (p.estado === 'APROBADO' && p.en_desacuerdo),
   );
-  const pagado = firmes.reduce((suma, p) => suma + p.monto_centavos, 0);
+  const pagado = firmes.reduce(
+    (suma, p) => suma + p.monto_centavos,
+    por_cuotas_centavos,
+  );
   const valor_centavos = aPagarDelMes(periodo);
   const completo = pagado >= valor_centavos;
   const mostrados = completo || dudosos.length === 0 ? firmes : dudosos;
@@ -144,6 +151,7 @@ export function arriendoAlDia(
     vence: periodo.fecha_limite,
     dicho_por: mostrados.at(-1)?.registrado_por ?? null,
     con_comprobante: mostrados.some((p) => p.comprobante_ruta !== null),
+    ...(periodo.acuerdo ? { en_acuerdo: true } : {}),
   };
 }
 

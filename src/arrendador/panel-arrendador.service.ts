@@ -143,7 +143,7 @@ export class PanelArrendadorService {
         where: { arrendador_id: arrendadorId, ...contratosPorDecidir(hoy) },
         select: { fecha_fin: true, tipo_plantilla: true },
       }),
-      pendientesPorResponder(this.prisma, arrendadorId),
+      pendientesPorResponder(this.prisma, arrendadorId, hoy),
     ]);
 
     const direccionDe = new Map(inmuebles.map((i) => [i.id, i.direccion]));

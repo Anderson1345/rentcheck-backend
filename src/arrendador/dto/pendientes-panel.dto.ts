@@ -1,9 +1,14 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, IntersectionType } from '@nestjs/swagger';
 import {
   MotivoReclamoParte,
   TipoDesacuerdo,
   TipoServicio,
 } from '@prisma/client';
+import {
+  AcuerdoPorResponderDto,
+  CobroPorResponderDto,
+  CuotaVencidaDto,
+} from '../../common/dto-por-responder';
 
 // Lo que espera a quien arrienda (BK1-C). Cada bloque trae la cantidad de verdad y hasta 5 elementos, primero los más
 // viejos, con los ids para abrirlos. Nunca llevan el nombre de una persona ni textos que alguien escribió.
@@ -79,6 +84,45 @@ export class ServicioDelPanelDto extends DeUnReciboDto {
   /** El día en que dice que le pagó a la empresa. */
   @ApiProperty({ type: String, format: 'date-time' })
   pagada_en!: Date;
+}
+
+export class CobroDelPanelDto extends IntersectionType(
+  DeUnaUnidadDto,
+  CobroPorResponderDto,
+) {}
+
+export class AcuerdoDelPanelDto extends IntersectionType(
+  DeUnaUnidadDto,
+  AcuerdoPorResponderDto,
+) {}
+
+export class CuotaDelPanelDto extends IntersectionType(
+  DeUnaUnidadDto,
+  CuotaVencidaDto,
+) {}
+
+export class CobrosDelPanelDto {
+  @ApiProperty({ example: 1 })
+  cantidad!: number;
+
+  @ApiProperty({ type: () => [CobroDelPanelDto] })
+  elementos!: CobroDelPanelDto[];
+}
+
+export class AcuerdosDelPanelDto {
+  @ApiProperty({ example: 1 })
+  cantidad!: number;
+
+  @ApiProperty({ type: () => [AcuerdoDelPanelDto] })
+  elementos!: AcuerdoDelPanelDto[];
+}
+
+export class CuotasDelPanelDto {
+  @ApiProperty({ example: 1 })
+  cantidad!: number;
+
+  @ApiProperty({ type: () => [CuotaDelPanelDto] })
+  elementos!: CuotaDelPanelDto[];
 }
 
 export class DesacuerdosDelPanelDto {

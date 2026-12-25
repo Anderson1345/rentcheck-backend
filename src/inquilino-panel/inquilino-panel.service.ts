@@ -29,6 +29,7 @@ import {
 import { diasEntreUTC } from '../common/fechas-contrato.util';
 import { firmarFotoOpcional, prefijoFotoUnidad } from '../common/foto-perfil';
 import { hoyEnBogota } from '../common/hoy-bogota.util';
+import { porResponder } from '../common/por-responder';
 import { compararContratosDelInquilino } from '../common/orden-contratos-inquilino';
 import { Puntualidad, puntualidad } from '../common/puntualidad.util';
 import {
@@ -223,15 +224,22 @@ export class InquilinoPanelService {
   async listarContratos(
     inquilinoId: string,
   ): Promise<ContratoDeListaInquilinoDto[]> {
+    const suyos = {
+      inquilino_id: inquilinoId,
+      vinculado_en: { not: null },
+      estado: { not: EstadoContrato.CANCELADO },
+    } satisfies Prisma.ContratoWhereInput;
+    const hoy = hoyEnBogota();
     const contratos = await this.prisma.contrato.findMany({
-      where: {
-        inquilino_id: inquilinoId,
-        vinculado_en: { not: null },
-        estado: { not: EstadoContrato.CANCELADO },
-      },
+      where: suyos,
       select: SELECT_CONTRATO_LISTA,
     });
-    const hoy = hoyEnBogota();
+    const espera = await porResponder(
+      this.prisma,
+      RolSolicitante.INQUILINO,
+      suyos,
+      hoy,
+    );
 
     const ordenados = [...contratos].sort(compararContratosDelInquilino);
 
@@ -255,7 +263,7 @@ export class InquilinoPanelService {
               this.periodosDe(contrato as ContratoConCuenta, hoy),
             ).estadoPago
           : null,
-      pendientes: pendientesDelContrato(contrato),
+      pendientes: pendientesDelContrato(contrato, espera),
     }));
   }
 

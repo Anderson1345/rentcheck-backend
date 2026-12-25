@@ -339,6 +339,10 @@ export class ArriendoAlDiaDto {
 
   @ApiProperty()
   con_comprobante!: boolean;
+
+  /** Solo viene si el mes se paga en las cuotas de un acuerdo vigente. */
+  @ApiPropertyOptional({ type: Boolean })
+  en_acuerdo?: true;
 }
 
 export class ServicioAlDiaDto {
