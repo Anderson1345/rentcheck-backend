@@ -328,7 +328,8 @@ export class FacturaServicioService {
     );
   }
 
-  async vista(factura: FacturaLeida): Promise<FacturaServicioDto> {
+  /** Lo que se ve de una factura, sin firmar sus archivos: no sale a la red, así que sirve con una transacción abierta. */
+  vistaSinEnlaces(factura: FacturaLeida): FacturaServicioDto {
     const {
       foto_ruta,
       comprobante_ruta,
@@ -339,13 +340,6 @@ export class FacturaServicioService {
       mes,
       ...resto
     } = factura;
-    const firmar = (ruta: string | null, que: string) =>
-      firmarTolerante(
-        this.almacenamiento,
-        ruta,
-        this.logger,
-        `${que} de la factura ${factura.id}`,
-      );
     return {
       ...resto,
       inmueble_id,
@@ -361,8 +355,23 @@ export class FacturaServicioService {
       con_comprobante: comprobante_ruta !== null,
       foto_tipo: tipoDeComprobante(foto_ruta),
       comprobante_tipo: tipoDeComprobante(comprobante_ruta),
-      foto_url: await firmar(foto_ruta, 'la foto'),
-      comprobante_url: await firmar(comprobante_ruta, 'el comprobante'),
+      foto_url: null,
+      comprobante_url: null,
+    };
+  }
+
+  async vista(factura: FacturaLeida): Promise<FacturaServicioDto> {
+    const firmar = (ruta: string | null, que: string) =>
+      firmarTolerante(
+        this.almacenamiento,
+        ruta,
+        this.logger,
+        `${que} de la factura ${factura.id}`,
+      );
+    return {
+      ...this.vistaSinEnlaces(factura),
+      foto_url: await firmar(factura.foto_ruta, 'la foto'),
+      comprobante_url: await firmar(factura.comprobante_ruta, 'el comprobante'),
     };
   }
 

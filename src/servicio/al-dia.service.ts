@@ -11,6 +11,7 @@ import {
   periodosDelContrato,
   SELECT_PARA_ESTADO_CUENTA,
 } from '../common/recalcular-estado-pago';
+import type { ClienteDeTransaccion } from '../hecho/registrar-hecho';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   arriendoAlDia,
@@ -23,6 +24,7 @@ import {
 } from './al-dia.util';
 import { AlDiaDto, ServicioAlDiaDto } from './dto/servicio.dto';
 import {
+  FacturaLeida,
   FacturaServicioService,
   Quien,
   SELECT_FACTURA,
@@ -44,18 +46,21 @@ export class AlDiaService {
     private readonly facturas: FacturaServicioService,
   ) {}
 
+  /** Con `tx` lee todo por esa conexión y las facturas salen sin enlaces: no se firma con una transacción abierta. */
   async delMes(
     quien: Quien,
     contratoId: string,
     textoMes?: string,
+    tx?: ClienteDeTransaccion,
   ): Promise<AlDiaDto> {
-    const contrato = await this.contrato(quien, contratoId);
+    const db = tx ?? this.prisma;
+    const contrato = await this.contrato(db, quien, contratoId);
     const mes = mesDelContrato(contrato, textoMes);
     const periodo =
       periodosDelContrato(contrato).find(
         (p) => p.periodo.getTime() === mes.getTime(),
       ) ?? null;
-    const pagos = await this.prisma.pago.findMany({
+    const pagos = await db.pago.findMany({
       where: { contrato_id: contratoId, periodo: mes, concepto: 'CANON' },
       orderBy: { creado_en: 'asc' },
       select: {
@@ -80,20 +85,22 @@ export class AlDiaService {
           periodo: mes,
         }),
       ),
-      servicios: await this.servicios(contrato, mes),
+      servicios: await this.servicios(contrato, mes, tx),
     };
   }
 
   private async servicios(
     contrato: Prisma.ContratoGetPayload<{ select: typeof SELECT_CONTRATO }>,
     mes: Date,
+    tx?: ClienteDeTransaccion,
   ): Promise<ServicioAlDiaDto[]> {
-    const facturas = await this.prisma.facturaServicio.findMany({
+    const db = tx ?? this.prisma;
+    const facturas = await db.facturaServicio.findMany({
       where: { contrato_id: contrato.id, mes, anulada_en: null },
       orderBy: [{ creado_en: 'asc' }, { id: 'asc' }],
       select: SELECT_FACTURA,
     });
-    const partes = await this.partes(contrato.id, mes);
+    const partes = await this.partes(db, contrato.id, mes);
     const tablero: ServicioAlDiaDto[] = [];
     for (const servicio of SERVICIOS) {
       const regla = filaEnMes(contrato.unidad.servicios, servicio, mes);
@@ -103,6 +110,7 @@ export class AlDiaService {
           await this.repartido(
             servicio,
             partes.filter((p) => p.factura.servicio === servicio),
+            tx,
           ),
         );
         continue;
@@ -123,17 +131,19 @@ export class AlDiaService {
           suyas.filter((f) => f.pago_anotado_por).at(-1)?.pago_anotado_por ??
           null,
         con_comprobante: suyas.some((f) => f.comprobante_ruta !== null),
-        facturas: await Promise.all(
-          suyas.map((factura) => this.facturas.vista(factura)),
-        ),
+        facturas: await this.vistas(suyas, tx),
       });
     }
     return tablero;
   }
 
   /** Su parte en la última versión de cada recibo compartido de ese mes. */
-  private async partes(contratoId: string, mes: Date) {
-    const facturas = await this.prisma.facturaServicio.findMany({
+  private async partes(
+    db: Prisma.TransactionClient,
+    contratoId: string,
+    mes: Date,
+  ) {
+    const facturas = await db.facturaServicio.findMany({
       where: {
         contrato_id: null,
         mes,
@@ -165,6 +175,7 @@ export class AlDiaService {
   private async repartido(
     servicio: TipoServicio,
     partes: Awaited<ReturnType<AlDiaService['partes']>>,
+    tx?: ClienteDeTransaccion,
   ): Promise<ServicioAlDiaDto> {
     const dadas = partes.filter(
       (p) => p.valor_centavos > 0 && p.estado !== 'POR_DAR',
@@ -186,22 +197,28 @@ export class AlDiaService {
               ? RolSolicitante.ARRENDADOR
               : null,
       con_comprobante: false,
-      facturas: await Promise.all(
-        partes.map(({ factura }) => this.facturas.vista(factura)),
+      facturas: await this.vistas(
+        partes.map(({ factura }) => factura),
+        tx,
       ),
     };
   }
 
-  private async contrato({ rol, id }: Quien, contratoId: string) {
+  private async vistas(facturas: FacturaLeida[], tx?: ClienteDeTransaccion) {
+    return tx
+      ? facturas.map((factura) => this.facturas.vistaSinEnlaces(factura))
+      : Promise.all(facturas.map((factura) => this.facturas.vista(factura)));
+  }
+
+  private async contrato(
+    db: Prisma.TransactionClient,
+    { rol, id }: Quien,
+    contratoId: string,
+  ) {
     if (rol === RolSolicitante.INQUILINO) {
-      return contratoVinculadoDelInquilino(
-        this.prisma,
-        id,
-        contratoId,
-        SELECT_CONTRATO,
-      );
+      return contratoVinculadoDelInquilino(db, id, contratoId, SELECT_CONTRATO);
     }
-    const contrato = await this.prisma.contrato.findFirst({
+    const contrato = await db.contrato.findFirst({
       where: { id: contratoId, arrendador_id: id },
       select: SELECT_CONTRATO,
     });
