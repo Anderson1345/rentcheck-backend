@@ -13,10 +13,18 @@ export const COLOR_SECUNDARIO = '#6b7280';
 export const COLOR_ANULADO = '#b91c1c';
 const COLOR_LINEA = '#d1d5db';
 
-export const nuevoPdf = (info: { titulo: string; asunto: string }) =>
+export interface InfoPdf {
+  titulo: string;
+  asunto: string;
+  /** Guarda el texto de las páginas hasta el final, para volver a ellas (índice y numeración). Las fotos no esperan. */
+  paginasAlFinal?: boolean;
+}
+
+export const nuevoPdf = (info: InfoPdf) =>
   new PDFDocument({
     size: 'A4',
     margin: MARGEN,
+    bufferPages: info.paginasAlFinal ?? false,
     info: { Title: info.titulo, Author: 'RentCheck', Subject: info.asunto },
   });
 

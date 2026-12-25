@@ -2,6 +2,7 @@ import type {
   EstadoAcuerdoPago,
   TipoHecho,
   TipoServicio,
+  TipoSoporte,
 } from '@prisma/client';
 import type { DatosDeHecho, PagoEnHecho } from '../hecho/hecho.tipos';
 import { fechaLarga, mesYAnio, montoEnPesos } from '../recibo/formato-recibo';
@@ -28,6 +29,12 @@ const elPago = (p: PagoEnHecho) => unPago(p).replace(/^un /, 'el ');
 
 const servicioDe = (f: { servicio: TipoServicio; mes: string }) =>
   `${NOMBRE_SERVICIO[f.servicio]} de ${mes(f.mes)}`;
+
+const SOPORTE: Record<TipoSoporte, string> = {
+  RESPUESTA_EMPRESA: 'la respuesta de una empresa',
+  COMUNICACION: 'una comunicación',
+  OTRO: 'un documento',
+};
 
 const ESTADO_ARREGLO = {
   PENDIENTE: 'pendiente',
@@ -178,6 +185,14 @@ export const TEXTO_DE_HECHO: {
   ACUERDO_TERMINAR_PEDIDO: () => 'Se pidió terminar el acuerdo de pago.',
   ACUERDO_TERMINAR_NO_ACEPTADO: () =>
     'No se aceptó terminar el acuerdo de pago: sigue vigente.',
+  // «Abrió», nunca «envió»: es lo único que se sabe.
+  AVISO_COBRO_ABIERTO: ({ despues }) =>
+    `Quien arrienda abrió ${despues.medio === 'WHATSAPP' ? 'el mensaje de cobro en WhatsApp' : 'la llamada para cobrar'}${despues.mes ? `, por ${mes(despues.mes)}` : ''}.`,
+  SOPORTE_GUARDADO: ({ despues }) => `Se guardó ${SOPORTE[despues.tipo]}.`,
+  SOPORTE_RETIRADO: ({ despues }) =>
+    `Se retiró ${SOPORTE[despues.tipo]} que se había guardado.`,
+  EXPEDIENTE_PEDIDO: ({ despues }) =>
+    `Pediste el expediente en ${despues.formato}. Solo tú lo ves.`,
   ENTREGA_ENVIADA: ({ despues }) =>
     `Se envió la ${MOMENTO[despues.momento]} del lugar, versión ${despues.version}.`,
   ENTREGA_RESPONDIDA: ({ despues }) =>

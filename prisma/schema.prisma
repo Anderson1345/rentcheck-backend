@@ -285,6 +285,7 @@ model Contrato {
   actas_entrega         ActaEntrega[]
   descuentos_canon      DescuentoCanon[]
   acuerdos_pago         AcuerdoPago[]
+  soportes              SoporteContrato[]
   hechos                Hecho[]
   desacuerdos           Desacuerdo[]
   enlaces               EnlacePrivado[]
@@ -847,8 +848,35 @@ enum EstadoAcuerdoPago {
   TERMINADO
 }
 
+enum TipoSoporte {
+  /// Lo que contestó la empresa de un servicio.
+  RESPUESTA_EMPRESA
+  COMUNICACION
+  OTRO
+}
+
+/// Un papel que una de las partes guarda con el arriendo (BK2 G6). No se borra ni se cambia: se retira con motivo.
+model SoporteContrato {
+  id              String         @id @default(uuid()) @db.Uuid
+  contrato_id     String         @db.Uuid
+  contrato        Contrato       @relation(fields: [contrato_id], references: [id], onDelete: Restrict)
+  subido_por      RolSolicitante
+  tipo            TipoSoporte
+  titulo          String
+  /// La que dice el documento.
+  fecha_documento DateTime       @db.Date
+  ruta            String
+  /// SHA-256 del archivo tal como se subió.
+  huella          String
+  creado_en       DateTime       @default(now()) @db.Timestamptz(3)
+  retirado_en     DateTime?      @db.Timestamptz(3)
+  motivo_retiro   String?
+
+  @@index([contrato_id, creado_en])
+}
+
 /// Pagar en cuotas lo que se debe (BK2 G5). No tiene intereses ni cambia el contrato. Hay como máximo uno PROPUESTO y uno
-/// VIGENTE por contrato: se comprueba con el contrato bloqueado. El total es la suma de sus cuotas.
+/// VIGENTE por contrato (índices parciales en la migración). El total es la suma de sus cuotas.
 model AcuerdoPago {
   id                  String             @id @default(uuid()) @db.Uuid
   contrato_id         String             @db.Uuid
@@ -1279,6 +1307,10 @@ enum TipoHecho {
   ACUERDO_CAMBIO_ESTADO
   ACUERDO_TERMINAR_PEDIDO
   ACUERDO_TERMINAR_NO_ACEPTADO
+  AVISO_COBRO_ABIERTO
+  SOPORTE_GUARDADO
+  SOPORTE_RETIRADO
+  EXPEDIENTE_PEDIDO
 }
 
 enum ActorHecho {

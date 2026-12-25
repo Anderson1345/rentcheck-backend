@@ -17,14 +17,17 @@ import {
   MotivoAnulacionPazYSalvo,
   MotivoRechazoPago,
   OrigenContrato,
+  Prisma,
   PropositoEnlace,
   ResolucionDesacuerdo,
   SentidoCobroArreglo,
   RespuestaInquilinoPago,
+  RolSolicitante,
   TipoDesacuerdo,
   TipoHecho,
   TipoProrroga,
   TipoSeguimientoArreglo,
+  TipoSoporte,
   TipoServicio,
   UrgenciaMantenimiento,
 } from '@prisma/client';
@@ -226,6 +229,14 @@ export interface DatosDeHecho {
   };
   ACUERDO_TERMINAR_PEDIDO: { antes: null; despues: null };
   ACUERDO_TERMINAR_NO_ACEPTADO: { antes: null; despues: null };
+  /** Se abrió; RentCheck no sabe si se envió ni si contestaron. */
+  AVISO_COBRO_ABIERTO: {
+    antes: null;
+    despues: { medio: 'WHATSAPP' | 'LLAMADA'; mes: string | null };
+  };
+  SOPORTE_GUARDADO: { antes: null; despues: { tipo: TipoSoporte } };
+  SOPORTE_RETIRADO: { antes: null; despues: { tipo: TipoSoporte } };
+  EXPEDIENTE_PEDIDO: { antes: null; despues: { formato: 'PDF' | 'ZIP' } };
   ENTREGA_ENVIADA: {
     antes: null;
     despues: { momento: Momento; version: number; fotos: number };
@@ -421,6 +432,10 @@ export const VISIBLE_PARA_INQUILINO: Record<TipoHecho, boolean> = {
   ACUERDO_CAMBIO_ESTADO: true,
   ACUERDO_TERMINAR_PEDIDO: true,
   ACUERDO_TERMINAR_NO_ACEPTADO: true,
+  AVISO_COBRO_ABIERTO: true,
+  SOPORTE_GUARDADO: true,
+  SOPORTE_RETIRADO: true,
+  EXPEDIENTE_PEDIDO: true,
   ENTREGA_ENVIADA: true,
   ENTREGA_RESPONDIDA: true,
   FOTO_INVENTARIO_AGREGADA: true,
@@ -466,3 +481,11 @@ export const VISIBLE_PARA_INQUILINO: Record<TipoHecho, boolean> = {
 export const TIPOS_VISIBLES_PARA_INQUILINO: TipoHecho[] = Object.values(
   TipoHecho,
 ).filter((tipo) => VISIBLE_PARA_INQUILINO[tipo]);
+
+/** Solo los ve quien los hizo. Todo lector de hechos lo agrega a su filtro. */
+export const soloLoQueVe = (rol: RolSolicitante): Prisma.HechoWhereInput => ({
+  NOT: { tipo: TipoHecho.EXPEDIENTE_PEDIDO, actor: { not: rol } },
+  ...(rol === RolSolicitante.INQUILINO
+    ? { tipo: { in: TIPOS_VISIBLES_PARA_INQUILINO } }
+    : {}),
+});

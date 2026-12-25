@@ -857,6 +857,39 @@ describe('Registro de hechos (e2e, BK1 F1)', () => {
     ]);
   });
 
+  it('BK2 G6: aviso de cobro, soportes y expediente', async () => {
+    const { inquilino, id: contratoId } = await vinculado();
+    const base = `/contratos/${contratoId}`;
+    await post(`${base}/avisos-cobro`, token, {
+      medio: 'WHATSAPP',
+      mes: primerDiaDelMes().slice(0, 7),
+    }).expect(HttpStatus.CREATED);
+    const soporte = await request(servidor())
+      .post(`/inquilino${base}/soportes`)
+      .set(como(inquilino))
+      .field('tipo', 'COMUNICACION')
+      .field('titulo', MOTIVO_LIBRE)
+      .field('fecha_documento', enDias(-1))
+      .attach('archivo', archivoDePrueba('pdf'), {
+        filename: 'c.pdf',
+        contentType: 'application/pdf',
+      })
+      .expect(HttpStatus.CREATED);
+    await post(`/inquilino${base}/soportes/${id(soporte)}/retirar`, inquilino, {
+      motivo: MOTIVO_LIBRE,
+    }).expect(HttpStatus.OK);
+    await request(servidor())
+      .get(`${base}/expediente/pdf`)
+      .set(como(token))
+      .expect(HttpStatus.OK);
+    expect((await tiposDe(contratoId)).slice(2)).toEqual([
+      'AVISO_COBRO_ABIERTO',
+      'SOPORTE_GUARDADO',
+      'SOPORTE_RETIRADO',
+      'EXPEDIENTE_PEDIDO',
+    ]);
+  });
+
   it('BK1 F5: cerrar la cuenta', async () => {
     const { inquilino, id: contratoId } = await vinculado();
     await post('/cuenta/baja', inquilino, {
@@ -1149,6 +1182,7 @@ describe('Registro de hechos (e2e, BK1 F1)', () => {
       'notas',
       'cuotas',
       'total_centavos',
+      'formato',
       'quitado',
       'peso',
       ...CAMPOS_FICHA,

@@ -136,10 +136,22 @@ export class HistoriaService {
 
   /** De lo más nuevo a lo más viejo, ya sin lo que solo es de la otra parte. */
   async completa(
-    { rol, id }: Quien,
+    quien: Quien,
     contratoId: string,
     grupo?: GrupoHistoria,
   ): Promise<Entrada[]> {
+    const { contrato, entradas } = await this.leer(quien, contratoId);
+    return agruparPagosATiempo(entradas, this.meses(contrato))
+      .filter((e) => !grupo || e.grupo === grupo)
+      .sort(porFecha);
+  }
+
+  /** Lo mismo, sin juntar los meses pagados a tiempo: en el expediente cada pago va aparte (BK2 G6). */
+  async sinAgrupar(quien: Quien, contratoId: string): Promise<Entrada[]> {
+    return (await this.leer(quien, contratoId)).entradas.sort(porFecha);
+  }
+
+  private async leer({ rol, id }: Quien, contratoId: string) {
     const esInquilino = rol === RolSolicitante.INQUILINO;
     if (esInquilino) {
       await contratoVinculadoDelInquilino(this.prisma, id, contratoId, {
@@ -160,12 +172,14 @@ export class HistoriaService {
       ...hechos.map(deHecho),
       ...reconstruir(contrato, await this.arreglos(contrato), hechos),
     ].filter(
-      ({ tipo }) =>
-        !esInquilino || tipo === PAGOS_A_TIEMPO || VISIBLE_PARA_INQUILINO[tipo],
+      ({ tipo, actor }) =>
+        // Quién pidió un expediente solo lo ve quien lo pidió.
+        (tipo !== 'EXPEDIENTE_PEDIDO' || actor === rol) &&
+        (!esInquilino ||
+          tipo === PAGOS_A_TIEMPO ||
+          VISIBLE_PARA_INQUILINO[tipo]),
     );
-    return agruparPagosATiempo(entradas, this.meses(contrato))
-      .filter((e) => !grupo || e.grupo === grupo)
-      .sort(porFecha);
+    return { contrato, entradas };
   }
 
   private meses(

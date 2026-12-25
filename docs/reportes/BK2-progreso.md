@@ -18,7 +18,7 @@ Si la sesión se corta: `git log --oneline cb8fe70..` y las etiquetas `bk2-g*` d
 | G3 | cerrada | etiqueta `bk2-g3` | `20261228000000_bk2g3_cobros_arreglo` |
 | G4 | cerrada | etiqueta `bk2-g4` | `20261229000000_bk2g4_entrega_aceptada` |
 | G5 | cerrada | etiqueta `bk2-g5` | `20261230000000_bk2g5_acuerdo_pago` |
-| G6 | | | |
+| G6 | cerrada | etiqueta `bk2-g6` | `20261231000000_bk2g6_expediente` |
 | G7 | | | |
 | G8 | | | |
 
@@ -151,6 +151,31 @@ Si la sesión se corta: `git log --oneline cb8fe70..` y las etiquetas `bk2-g*` d
 - Rotura 1: dejar que quien propuso acepte. La detectan 2 pruebas. Rotura 2: no mirar la cuota vencida al decidir la mora. La detecta 1 prueba.
 - La prueba de memoria del acta fallaba a veces con la máquina ocupada (174 MB contra 150) porque medía basura sin recoger. Ahora recoge antes de medir: 48 MB en uso.
 
+## G6 · Expediente, soportes y avisos de cobro
+
+**Plan**
+1. Una migración: tabla `SoporteContrato` y cuatro tipos de hecho. Los avisos de cobro no llevan tabla: son hechos.
+2. Avisos de cobro: el texto dice «abrió», nunca «envió». Dos toques en un minuto son uno. `GET` y `POST` devuelven el último de cada medio.
+3. Soportes de los dos roles, hasta 50 sin retirar, con la huella del archivo y `Idempotency-Key`. Retira solo quien lo subió, con motivo.
+4. `leerExpediente` arma las nueve secciones una sola vez, filtradas por rol. El PDF, el ZIP y la vista previa leen de ahí, para que no digan cosas distintas.
+5. PDF por flujo, de a una foto, con el índice escrito al final. ZIP con el PDF, los originales e `INDICE.csv`.
+6. Límite de 5 por hora por persona contando los hechos `EXPEDIENTE_PEDIDO`, con la cuenta bloqueada. Ese hecho lo ve solo quien lo pidió.
+7. Mis datos, política, limpieza y siembra. Prueba de memoria con 24 meses y 60 fotos.
+
+**Hecho**
+- 14 operaciones: avisos de cobro (quien arrienda), soportes y expediente (vista previa, PDF y ZIP) para los dos roles.
+- `test/expediente.e2e-spec.ts` (7 pruebas), `src/expediente/expediente-pdf.spec.ts` y 4 casos en `hechos`.
+- Memoria, con 24 meses y 60 fotos de 6 MB: el PDF manda 360 MB con un pico de 94 a 111 MB de más; el ZIP manda 864 MB con un pico de 65 a 69 MB.
+- Rotura 1: dejar que el inquilino vea el costo. La detecta 1 prueba. Rotura 2: mostrar a la otra parte quién pidió el expediente. La detecta 1 prueba.
+- La prueba manual mostró que lo de un mismo día salía al revés en el PDF. Se corrigió, con su prueba.
+- Pruebas existentes modificadas: `alertas-feed` (totales), `hechos` (4 casos) y `validar-contenido-archivo.spec` (una ruta de subida más).
+
+**Cierre del bloque B**
+- Unitarias: 129 suites, 1.595 pasan. tsc, eslint, build y lint en orden. OpenAPI: 229 rutas, 257 operaciones, 392 esquemas; las mismas 4 diferencias conocidas con main.
+- e2e en 14 grupos: 80, 111, 89 (y 1 falla), 95, 87, 86, 56, 91, 98, 108, 122, 93, 71, 44. En total 1.231 pasan y 1 falla: `avisos-celular` › «una consulta o una petición que falla no despachan», que también falla en main entre las 9 p. m. y las 7 a. m. de Bogotá.
+- Después de esa corrida solo cambió el orden dentro de un día en el expediente; se repitieron `expediente`, `hechos` e `historia`: 44 pasan.
+- Prueba manual por HTTP: camino 4 completo (deuda, acuerdo, cuota vencida, cambio y cumplimiento) y expediente de los dos roles. Todo respondió lo esperado.
+
 ## Decisiones y dudas
 
 - **G1.** El recibo anulado va en rutas propias (`…/recibo/anulado/pdf`). `GET /pagos/:id/recibo` responde JSON y sigue en 409 para un pago anulado, porque la app publicada lo usa. Si nunca hubo recibo, 404.
@@ -193,3 +218,9 @@ Si la sesión se corta: `git log --oneline cb8fe70..` y las etiquetas `bk2-g*` d
 - G5: si la primera cuota ya pasó al aceptar, responde `PRIMERA_CUOTA_VENCIDA`.
 - G5: el total del acuerdo no se guarda: es la suma de sus cuotas.
 - G5: la baja emite los documentos de acuerdo que falten antes de anonimizar.
+- G6: abrir un mensaje de cobro queda solo como hecho, sin tabla. Repetir el mismo medio en 60 segundos no agrega otro. Hay además un `GET` que el encargo no pedía, para que la app muestre el último.
+- G6: el archivo de un soporte retirado solo lo abre quien lo subió, y solo va en su propio ZIP. El tope de soportes cuenta los no retirados.
+- G6: el expediente nunca dice quién arregló, tampoco en el de quien arrienda: es una tercera persona.
+- G6: el inquilino ve el costo de un arreglo solo si se le propuso pagar una parte.
+- G6: el tope de 5 por hora suma PDF y ZIP de todos los arriendos de la persona. La vista previa no gasta cupo.
+- G6: `INDICE.csv` va con punto y coma y marca de UTF-8, para que Excel lo abra bien, y protegido contra fórmulas.

@@ -115,6 +115,18 @@ const SELECT_CONTRATO = {
       },
     },
   },
+  soportes: {
+    orderBy: { creado_en: 'asc' },
+    select: {
+      tipo: true,
+      titulo: true,
+      fecha_documento: true,
+      subido_por: true,
+      creado_en: true,
+      retirado_en: true,
+      motivo_retiro: true,
+    },
+  },
   acuerdos_pago: {
     orderBy: { propuesto_en: 'asc' },
     select: {
@@ -461,6 +473,10 @@ export class MisDatosService {
       ),
       entregas: c.actas_entrega,
       acuerdos_de_pago: c.acuerdos_pago,
+      soportes: c.soportes.map((s) => ({
+        ...s,
+        fecha_documento: dia(s.fecha_documento),
+      })),
       pagos: c.pagos.map((pago) => ({
         mes: dia(pago.periodo),
         concepto: pago.concepto,

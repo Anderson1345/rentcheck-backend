@@ -5,6 +5,7 @@ import {
   ANCHO,
   COLOR_SECUNDARIO,
   COLOR_TEXTO,
+  type InfoPdf,
   MARGEN,
   nuevoPdf,
 } from './pdf-comun';
@@ -26,7 +27,7 @@ const descomprimir = promisify<Buffer, { maxOutputLength: number }, unknown>(
  * lo pidió cierra la conexión, no se baja nada más.
  */
 export function crearPdfConFotos(
-  info: { titulo: string; asunto: string },
+  info: InfoPdf,
   dibujar: (doc: PDFKit.PDFDocument) => Promise<void>,
 ): PDFKit.PDFDocument {
   const doc = nuevoPdf(info);

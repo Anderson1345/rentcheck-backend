@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, RolSolicitante } from '@prisma/client';
 import { exigirContratoDelArrendador } from '../common/contrato-del-arrendador';
 import { contratoVinculadoDelInquilino } from '../common/contrato-vinculado-inquilino';
 import { PrismaService } from '../prisma/prisma.service';
@@ -12,7 +12,7 @@ import {
   codificarCursorHecho,
   decodificarCursorHecho,
 } from './hecho-cursor.util';
-import { TIPOS_VISIBLES_PARA_INQUILINO } from './hecho.tipos';
+import { soloLoQueVe } from './hecho.tipos';
 
 const SELECT_HECHO = {
   id: true,
@@ -40,7 +40,10 @@ export class HechoService {
     query: HechosQueryDto,
   ): Promise<PaginaHechosDto> {
     await exigirContratoDelArrendador(this.prisma, arrendadorId, contratoId);
-    return this.pagina({ contrato_id: contratoId }, query);
+    return this.pagina(
+      { contrato_id: contratoId, ...soloLoQueVe(RolSolicitante.ARRENDADOR) },
+      query,
+    );
   }
 
   async deInquilino(
@@ -52,7 +55,7 @@ export class HechoService {
       id: true,
     });
     return this.pagina(
-      { contrato_id: contratoId, tipo: { in: TIPOS_VISIBLES_PARA_INQUILINO } },
+      { contrato_id: contratoId, ...soloLoQueVe(RolSolicitante.INQUILINO) },
       query,
     );
   }

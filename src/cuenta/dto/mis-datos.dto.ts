@@ -21,6 +21,7 @@ import {
 import { AcuerdoDto } from '../../acuerdo/dto/acuerdo.dto';
 import { CuotaDto } from '../../common/dto-acuerdo-vigente';
 import { ResumenActaDto } from '../../entrega/dto/entrega.dto';
+import { SoporteDto } from '../../expediente/dto/expediente.dto';
 import { DatosFichaDto } from '../../inmueble/ficha/dto/ficha.dto';
 import { CobroArregloDto } from '../../solicitud-mantenimiento/dto/cobro-arreglo.dto';
 import { AnulacionPazYSalvoDto } from '../../recibo/dto/anulacion-paz-y-salvo.dto';
@@ -431,6 +432,16 @@ export class MiAcuerdoDto extends PickType(AcuerdoDto, [
   cuotas!: CuotaDto[];
 }
 
+export class MiSoporteDto extends PickType(SoporteDto, [
+  'tipo',
+  'titulo',
+  'fecha_documento',
+  'subido_por',
+  'creado_en',
+  'retirado_en',
+  'motivo_retiro',
+] as const) {}
+
 export class MiContratoDto {
   @ApiProperty()
   unidad!: string;
@@ -501,6 +512,10 @@ export class MiContratoDto {
   /** Los acuerdos para pagar por cuotas, también los que no se aceptaron. */
   @ApiProperty({ type: () => [MiAcuerdoDto] })
   acuerdos_de_pago!: MiAcuerdoDto[];
+
+  /** Los papeles que se guardaron con el arriendo, también los retirados. */
+  @ApiProperty({ type: () => [MiSoporteDto] })
+  soportes!: MiSoporteDto[];
 
   @ApiProperty({ type: () => [MiPagoDto] })
   pagos!: MiPagoDto[];

@@ -101,6 +101,7 @@ async function limpiarDatosDeNegocio() {
   await prisma.fotoDeActa.deleteMany();
   await prisma.fotoInventario.deleteMany();
   await prisma.actaEntrega.deleteMany();
+  await prisma.soporteContrato.deleteMany();
   await prisma.fotoUnidad.deleteMany();
   await prisma.descuentoCanon.deleteMany();
   await prisma.pago.updateMany({

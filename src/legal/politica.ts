@@ -206,6 +206,11 @@ export const DATOS_POR_TABLA: Record<Prisma.ModelName, DatoGuardado | null> = {
     para: 'Llevar la cuenta de lo que se paga por cuotas.',
     cuanto: VALOR_LEGAL,
   },
+  SoporteContrato: {
+    que: 'Los papeles que una de las partes guarda con el arriendo: archivo, título, fecha, quién lo subió y, si se retiró, por qué.',
+    para: 'Que las dos partes tengan los mismos documentos.',
+    cuanto: VALOR_LEGAL,
+  },
   EnlacePrivado: {
     que: 'Los enlaces que quien arrienda manda para ver un recibo o responder: cuándo vencen y qué se respondió. El código del enlace no se guarda.',
     para: 'Que alguien sin la app pueda ver su recibo y responder.',

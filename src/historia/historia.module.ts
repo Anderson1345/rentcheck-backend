@@ -24,5 +24,6 @@ import { HistoriaService } from './historia.service';
     DocumentosHistoriaService,
     PrismaService,
   ],
+  exports: [HistoriaService],
 })
 export class HistoriaModule {}
