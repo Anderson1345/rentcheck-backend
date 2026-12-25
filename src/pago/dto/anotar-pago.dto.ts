@@ -15,7 +15,7 @@ import {
   MENSAJE_MAX_CENTAVOS_INT,
 } from '../../common/dinero.constants';
 import { NoEsFechaFutura } from '../../common/validadores-fecha';
-import { QueCobro, QueSePaga } from './concepto-de-pago';
+import { QueCobro, QueCuota, QueSePaga } from './concepto-de-pago';
 import { NombreCorto } from './texto-corto';
 
 /** Cuerpo de `POST /contratos/:id/pagos`: lo que el arrendador anota de un pago que ya recibió. */
@@ -45,6 +45,9 @@ export class AnotarPagoDto {
 
   @QueCobro()
   cobro_arreglo_id?: string;
+
+  @QueCuota()
+  cuota_id?: string;
 
   @ApiProperty({ enum: MedioPago, enumName: 'MedioPago' })
   @IsEnum(MedioPago)

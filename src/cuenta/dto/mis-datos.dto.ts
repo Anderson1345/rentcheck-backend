@@ -18,6 +18,8 @@ import {
   TipoServicio,
   UrgenciaMantenimiento,
 } from '@prisma/client';
+import { AcuerdoDto } from '../../acuerdo/dto/acuerdo.dto';
+import { CuotaDto } from '../../common/dto-acuerdo-vigente';
 import { ResumenActaDto } from '../../entrega/dto/entrega.dto';
 import { DatosFichaDto } from '../../inmueble/ficha/dto/ficha.dto';
 import { CobroArregloDto } from '../../solicitud-mantenimiento/dto/cobro-arreglo.dto';
@@ -419,6 +421,16 @@ export class MiEntregaDto extends PickType(ResumenActaDto, [
   notas!: MiNotaDeEntregaDto[];
 }
 
+export class MiAcuerdoDto extends PickType(AcuerdoDto, [
+  'estado',
+  'propuesto_por',
+  'propuesto_en',
+  'aceptado_en',
+] as const) {
+  @ApiProperty({ type: () => [CuotaDto] })
+  cuotas!: CuotaDto[];
+}
+
 export class MiContratoDto {
   @ApiProperty()
   unidad!: string;
@@ -485,6 +497,10 @@ export class MiContratoDto {
   /** Las entregas y devoluciones que se enviaron, con sus notas. */
   @ApiProperty({ type: () => [MiEntregaDto] })
   entregas!: MiEntregaDto[];
+
+  /** Los acuerdos para pagar por cuotas, también los que no se aceptaron. */
+  @ApiProperty({ type: () => [MiAcuerdoDto] })
+  acuerdos_de_pago!: MiAcuerdoDto[];
 
   @ApiProperty({ type: () => [MiPagoDto] })
   pagos!: MiPagoDto[];

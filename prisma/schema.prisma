@@ -284,6 +284,7 @@ model Contrato {
   cobros_arreglo        CobroArreglo[]
   actas_entrega         ActaEntrega[]
   descuentos_canon      DescuentoCanon[]
+  acuerdos_pago         AcuerdoPago[]
   hechos                Hecho[]
   desacuerdos           Desacuerdo[]
   enlaces               EnlacePrivado[]
@@ -321,6 +322,8 @@ enum ConceptoPago {
   SALDO_ANTERIOR
   /// Abona a un cobro aparte por un arreglo (BK2 G3). Tampoco es de ningún mes.
   ARREGLO
+  /// Una cuota de un acuerdo de pago (BK2 G5). Cubre lo del acuerdo, de lo más viejo a lo más nuevo.
+  CUOTA_ACUERDO
 }
 
 
@@ -504,6 +507,9 @@ model Pago {
   /// Solo con concepto ARREGLO: a qué cobro abona.
   cobro_arreglo_id String?       @db.Uuid
   cobro_arreglo   CobroArreglo?  @relation(fields: [cobro_arreglo_id], references: [id], onDelete: Restrict)
+  /// Solo con concepto CUOTA_ACUERDO: qué cuota paga.
+  cuota_id        String?        @db.Uuid
+  cuota           CuotaAcuerdo?  @relation(fields: [cuota_id], references: [id], onDelete: Restrict)
   /// Quién entregó y quién recibió la plata, si se escribió: a veces es un familiar (hasta 80 caracteres).
   entregado_por   String?
   recibido_por    String?
@@ -525,6 +531,7 @@ model Pago {
   enlaces         EnlacePrivado[]
 
   @@index([cobro_arreglo_id])
+  @@index([cuota_id])
 }
 
 enum TipoDesacuerdo {
@@ -624,6 +631,7 @@ model EnlacePrivado {
 enum TipoDocumentoEmitido {
   RECIBO
   PAZ_Y_SALVO
+  ACUERDO_PAGO
 }
 
 enum AlcancePazYSalvo {
@@ -649,6 +657,9 @@ model DocumentoEmitido {
   emitido_en          DateTime             @default(now())
   pago_id             String?              @unique @db.Uuid
   pago                Pago?                @relation(fields: [pago_id], references: [id], onDelete: Restrict)
+  /// Solo en ACUERDO_PAGO: uno por acuerdo aceptado (BK2 G5).
+  acuerdo_id          String?              @unique @db.Uuid
+  acuerdo             AcuerdoPago?         @relation(fields: [acuerdo_id], references: [id], onDelete: Restrict)
   fecha_corte         DateTime?            @db.Date
   /// Solo en PAZ_Y_SALVO; nulo es el de cánones de siempre (BK1 F13).
   alcance             AlcancePazYSalvo?
@@ -818,9 +829,84 @@ model CobroArreglo {
   quitar_pedido_en  DateTime?              @db.Timestamptz(3)
   pagos             Pago[]
   descuentos        DescuentoCanon[]
+  acuerdos          CubiertoPorAcuerdo[]
 
   @@index([solicitud_id, creado_en])
   @@index([contrato_id])
+}
+
+enum EstadoAcuerdoPago {
+  PROPUESTO
+  VIGENTE
+  CUMPLIDO
+  NO_ACEPTADO
+  RETIRADO
+  /// Otro ocupó su lugar: una contrapropuesta, o un cambio que se aceptó.
+  REEMPLAZADO
+  /// Se dejó antes de completarse: lo que faltaba volvió a sus meses.
+  TERMINADO
+}
+
+/// Pagar en cuotas lo que se debe (BK2 G5). No tiene intereses ni cambia el contrato. Hay como máximo uno PROPUESTO y uno
+/// VIGENTE por contrato: se comprueba con el contrato bloqueado. El total es la suma de sus cuotas.
+model AcuerdoPago {
+  id                  String             @id @default(uuid()) @db.Uuid
+  contrato_id         String             @db.Uuid
+  contrato            Contrato           @relation(fields: [contrato_id], references: [id], onDelete: Restrict)
+  estado              EstadoAcuerdoPago  @default(PROPUESTO)
+  propuesto_por       RolSolicitante
+  /// Huella de la deuda que se vio al proponer: si al aceptar es otra, no se acepta.
+  huella              String
+  /// El que reemplazó.
+  anterior_id         String?            @db.Uuid
+  anterior            AcuerdoPago?       @relation("AcuerdoAnterior", fields: [anterior_id], references: [id], onDelete: Restrict)
+  siguientes          AcuerdoPago[]      @relation("AcuerdoAnterior")
+  propuesto_en        DateTime           @default(now()) @db.Timestamptz(3)
+  aceptado_en         DateTime?          @db.Timestamptz(3)
+  /// Cuándo dejó de estar PROPUESTO o VIGENTE.
+  cerrado_en          DateTime?          @db.Timestamptz(3)
+  /// Quién pidió terminarlo. Nulo si nadie, o si la otra parte ya respondió.
+  terminar_pedido_por RolSolicitante?
+  terminar_pedido_en  DateTime?          @db.Timestamptz(3)
+  cubiertos           CubiertoPorAcuerdo[]
+  cuotas              CuotaAcuerdo[]
+  documento           DocumentoEmitido?
+
+  @@index([contrato_id, propuesto_en])
+}
+
+/// Qué cubre un acuerdo: un mes, el saldo de antes o un cobro de un arreglo, con lo que faltaba al proponerlo.
+model CubiertoPorAcuerdo {
+  id               String        @id @default(uuid()) @db.Uuid
+  acuerdo_id       String        @db.Uuid
+  acuerdo          AcuerdoPago   @relation(fields: [acuerdo_id], references: [id], onDelete: Restrict)
+  /// De lo más viejo a lo más nuevo: así lo llenan las cuotas.
+  orden            Int
+  concepto         ConceptoPago
+  /// Solo con CANON: primer día del mes.
+  periodo          DateTime?     @db.Date
+  /// Solo con ARREGLO.
+  cobro_arreglo_id String?       @db.Uuid
+  cobro_arreglo    CobroArreglo? @relation(fields: [cobro_arreglo_id], references: [id], onDelete: Restrict)
+  valor_centavos   Int
+
+  @@unique([acuerdo_id, orden])
+}
+
+model CuotaAcuerdo {
+  id                 String      @id @default(uuid()) @db.Uuid
+  acuerdo_id         String      @db.Uuid
+  acuerdo            AcuerdoPago @relation(fields: [acuerdo_id], references: [id], onDelete: Restrict)
+  numero             Int
+  valor_centavos     Int
+  vence              DateTime    @db.Date
+  /// Los dos avisos de cada cuota salen una sola vez.
+  recordada_en       DateTime?   @db.Timestamptz(3)
+  vencida_avisada_en DateTime?   @db.Timestamptz(3)
+  pagos              Pago[]
+
+  @@unique([acuerdo_id, numero])
+  @@index([vence])
 }
 
 /// Lo que se le descuenta al arriendo de un mes por un cobro aceptado. No es un pago: no suma en ingresos.
@@ -890,6 +976,15 @@ enum TipoAlerta {
   ENTREGA_ENVIADA
   ENTREGA_RESPONDIDA
   ENTREGA_SIN_RESPONDER
+  ACUERDO_PROPUESTO
+  ACUERDO_RESPONDIDO
+  ACUERDO_RETIRADO
+  ACUERDO_TERMINAR_PEDIDO
+  ACUERDO_TERMINAR_NO_ACEPTADO
+  ACUERDO_TERMINADO
+  ACUERDO_CUMPLIDO
+  CUOTA_POR_VENCER
+  CUOTA_VENCIDA
 }
 
 /// Destinatario: exactamente uno de arrendador_id e inquilino_id (CHECK alerta_un_solo_destinatario, escrito a mano
@@ -1180,6 +1275,10 @@ enum TipoHecho {
   DESCUENTO_QUITAR_RESPONDIDO
   ENTREGA_ENVIADA
   ENTREGA_RESPONDIDA
+  ACUERDO_PROPUESTO
+  ACUERDO_CAMBIO_ESTADO
+  ACUERDO_TERMINAR_PEDIDO
+  ACUERDO_TERMINAR_NO_ACEPTADO
 }
 
 enum ActorHecho {

@@ -16,12 +16,16 @@ export class OtroCobroDto {
   @ApiProperty()
   total!: number;
 
-  /** Suma de los pagos aprobados. */
+  /** Los pagos aprobados y lo que abonaron las cuotas de un acuerdo. */
   @ApiProperty()
   pagado!: number;
 
   @ApiProperty()
   pendiente!: number;
+
+  /** Cuándo se aceptó. */
+  @ApiProperty({ type: String, format: 'date-time' })
+  desde!: Date;
 }
 
 /** Lo que se acordó descontar del arriendo de un mes. */

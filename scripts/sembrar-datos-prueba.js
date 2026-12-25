@@ -103,7 +103,10 @@ async function limpiarDatosDeNegocio() {
   await prisma.actaEntrega.deleteMany();
   await prisma.fotoUnidad.deleteMany();
   await prisma.descuentoCanon.deleteMany();
-  await prisma.pago.updateMany({ data: { cobro_arreglo_id: null } });
+  await prisma.pago.updateMany({
+    data: { cobro_arreglo_id: null, cuota_id: null },
+  });
+  await prisma.cubiertoPorAcuerdo.deleteMany();
   await prisma.cobroArreglo.deleteMany();
   await prisma.seguimientoArreglo.deleteMany();
   await prisma.solicitudMantenimiento.deleteMany();
@@ -120,6 +123,9 @@ async function limpiarDatosDeNegocio() {
   await prisma.facturaServicio.deleteMany();
   await prisma.servicioUnidad.deleteMany();
   await prisma.pago.deleteMany();
+  await prisma.cuotaAcuerdo.deleteMany();
+  await prisma.acuerdoPago.updateMany({ data: { anterior_id: null } });
+  await prisma.acuerdoPago.deleteMany();
   await prisma.intentoCodigo.deleteMany();
   await prisma.avisoNoRenovacion.deleteMany();
   await prisma.documentoContrato.deleteMany();

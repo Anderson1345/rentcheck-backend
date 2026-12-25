@@ -37,6 +37,7 @@ import {
 import { PrismaService } from '../../prisma/prisma.service';
 import { ReciboService } from '../../recibo/recibo.service';
 import { AnularPagoDto, validarMotivoAnulacion } from '../dto/anular-pago.dto';
+import { revisarAcuerdoDeCuota } from '../../acuerdo/revisar-acuerdo';
 import { AbonoPorAprobar, exigirAbonoPosible } from '../abono-saldo';
 import { PagoService } from '../pago.service';
 import {
@@ -77,6 +78,7 @@ const SELECT_PAGO = {
   creado_en: true,
   concepto: true,
   cobro_arreglo_id: true,
+  cuota_id: true,
   monto_centavos: true,
 } as const satisfies Prisma.PagoSelect;
 
@@ -356,6 +358,7 @@ export class PagoDesacuerdoService {
       antes: { estado: EstadoPago.RECHAZADO },
       despues: pagoEnHecho(pago),
     });
+    await revisarAcuerdoDeCuota(tx, pago.cuota_id);
     await recalcularEstadoPagoContrato(tx, pago.contrato_id);
   }
 
@@ -420,6 +423,7 @@ export class PagoDesacuerdoService {
         antes: { estado: EstadoPago.APROBADO },
         despues: { ...pagoEnHecho(anulado), motivo: dto.motivo },
       });
+      await revisarAcuerdoDeCuota(tx, pago.cuota_id);
       await recalcularEstadoPagoContrato(tx, pago.contrato_id);
       await alertarAlInquilinoDelContrato(tx, pago.contrato_id, {
         tipo: TipoAlerta.PAGO_ANULADO,

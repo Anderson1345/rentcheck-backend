@@ -21,7 +21,7 @@ const primerDia = (fecha: Date): Date =>
   new Date(Date.UTC(fecha.getUTCFullYear(), fecha.getUTCMonth(), 1));
 
 /**
- * ÚNICA cuenta de un descuento por mes (BK2 G3): desde el primer mes que no esté pagado ni por revisar, hasta el tope de
+ * ÚNICA cuenta de un descuento por mes (BK2 G3): desde el primer mes que no esté pagado, por revisar ni en un acuerdo, hasta el tope de
  * cada uno (contando otros descuentos y lo que falta por pagar), y lo que sobre sigue en los siguientes. La suma es
  * exactamente el valor. Los meses que aún no existen usan el canon de hoy. null si pasa de MAXIMO_MESES_DE_DESCUENTO.
  */
@@ -53,6 +53,8 @@ export function repartirDescuento(datos: {
     if (
       p.estado === 'PAGADO' ||
       p.estado === 'EN_REVISION' ||
+      // Lo que falta de ese mes ya quedó en cuotas (BK2 G5).
+      p.acuerdo ||
       porRevisar.has(p.periodo.getTime())
     ) {
       continue;

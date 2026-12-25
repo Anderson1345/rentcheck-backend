@@ -11,7 +11,7 @@ import {
   Min,
 } from 'class-validator';
 import { ConceptoPago, MedioPago } from '@prisma/client';
-import { QueCobro, QueSePaga } from './concepto-de-pago';
+import { QueCobro, QueCuota, QueSePaga } from './concepto-de-pago';
 import { NombreCorto } from './texto-corto';
 import { NoEsFechaFutura } from '../../common/validadores-fecha';
 import {
@@ -46,6 +46,9 @@ export class CrearPagoDto {
 
   @QueCobro()
   cobro_arreglo_id?: string;
+
+  @QueCuota()
+  cuota_id?: string;
 
   /** Cómo se pagó. Con EFECTIVO el comprobante es opcional. */
   @IsOptional()

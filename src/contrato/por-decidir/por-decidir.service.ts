@@ -5,8 +5,11 @@ import {
   TipoPlantillaContrato,
 } from '@prisma/client';
 import { AlmacenamientoService } from '../../almacenamiento/almacenamiento.service';
-import { resumirDeuda } from '../../common/deuda-contrato.util';
-import type { PeriodoEstadoCuenta } from '../../common/estado-cuenta.util';
+import { resumirDeuda, sinPagar } from '../../common/deuda-contrato.util';
+import {
+  estaEnMora,
+  type PeriodoEstadoCuenta,
+} from '../../common/estado-cuenta.util';
 import {
   firmarFotoOpcional,
   prefijoFotoUnidad,
@@ -210,7 +213,8 @@ function comoHaPagado(
       a_tiempo: aTiempo,
       tarde: pagados.length - aTiempo,
       debe: deuda.cantidad,
-      por_confirmar: vencidos.length - pagados.length - deuda.cantidad,
+      por_confirmar: vencidos.filter((p) => p.estado === 'EN_REVISION').length,
+      en_acuerdo: sinPagar(vencidos).length - deuda.cantidad,
       deuda_centavos: deuda.total_pendiente_centavos,
     },
     ultimos_12_meses: periodos
@@ -233,5 +237,6 @@ function comoSePago(
   }
   if (periodo.estado === 'EN_REVISION') return 'POR_CONFIRMAR';
   if (periodo.fecha_limite >= hoy) return 'NO_HA_VENCIDO';
+  if (!estaEnMora(periodo)) return 'EN_ACUERDO';
   return periodo.monto_aprobado_centavos > 0 ? 'EN_PARTE' : 'SIN_PAGAR';
 }

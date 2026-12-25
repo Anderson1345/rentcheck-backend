@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { AcuerdoVigenteDto } from './dto-acuerdo-vigente';
 import { DescuentoDeMesDto, OtroCobroDto } from './dto-otros-cobros';
 import { SaldoAnteriorDto } from './dto-saldo-anterior';
 import type { EstadoPeriodo } from './estado-cuenta.util';
@@ -21,6 +22,7 @@ export class PeriodoEstadoCuentaDto {
   })
   estado!: EstadoPeriodo;
 
+  /** Lo pagado de este mes, con lo que le abonaron las cuotas de un acuerdo. */
   @ApiProperty()
   montoAprobadoCentavos!: number;
 
@@ -31,6 +33,14 @@ export class PeriodoEstadoCuentaDto {
   /** Canon menos descuento: con esto recibido, el mes queda PAGADO. */
   @ApiProperty()
   aPagarCentavos!: number;
+
+  /** Lo cubre un acuerdo de pago vigente: se paga en sus cuotas. Pagarlo directo da 409 MES_EN_ACUERDO. */
+  @ApiProperty()
+  en_acuerdo!: boolean;
+
+  /** Está vencido y cuenta como mora. Uno en un acuerdo no, mientras ninguna cuota esté vencida. */
+  @ApiProperty()
+  en_mora!: boolean;
 
   /** Hay un pago de este mes en desacuerdo. No cambia lo que suma. */
   @ApiProperty()
@@ -59,6 +69,10 @@ export class EstadoCuentaDto {
   /** Descuentos acordados de meses que todavía no están en `periodos`. */
   @ApiProperty({ type: () => DescuentoDeMesDto, isArray: true })
   descuentos_por_venir!: DescuentoDeMesDto[];
+
+  /** El acuerdo de pago vigente; null si no hay. */
+  @ApiProperty({ type: () => AcuerdoVigenteDto, nullable: true })
+  acuerdo_vigente!: AcuerdoVigenteDto | null;
 
   /** Solo con el contrato ya terminado: lo que no se alcanzó a descontar. RentCheck no lo paga ni lo compensa. */
   @ApiProperty()

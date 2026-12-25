@@ -187,13 +187,17 @@ export class PagoCreadoDto {
   @ApiProperty({ type: String, format: 'date-time' })
   periodo!: Date;
 
-  /** SALDO_ANTERIOR o ARREGLO: abona al saldo de antes o a un cobro aparte, no a un mes (`periodo` no se muestra y `periodo_cuenta` es null). */
+  /** SALDO_ANTERIOR, ARREGLO o CUOTA_ACUERDO: abona al saldo de antes, a un cobro aparte o a una cuota, no a un mes (`periodo` no se muestra y `periodo_cuenta` es null). */
   @ApiProperty({ enum: ConceptoPago, enumName: 'ConceptoPago' })
   concepto!: ConceptoPago;
 
   /** Solo con ARREGLO: a qué cobro de un arreglo abona. */
   @ApiProperty({ type: String, nullable: true })
   cobro_arreglo_id!: string | null;
+
+  /** Solo con CUOTA_ACUERDO: qué cuota de un acuerdo de pago paga. */
+  @ApiProperty({ type: String, nullable: true })
+  cuota_id!: string | null;
 
   @ApiProperty({ enum: EstadoPago, enumName: 'EstadoPago' })
   estado!: EstadoPago;

@@ -24,6 +24,7 @@ export interface DatosHuellaPago {
   recibido_por?: string;
   concepto?: ConceptoPago;
   cobro_arreglo_id?: string;
+  cuota_id?: string;
 }
 
 export interface DatosHuellaSolicitud {
@@ -47,6 +48,7 @@ export function calcularHuellaPago(datos: DatosHuellaPago): string {
     recibido_por: datos.recibido_por,
     concepto: datos.concepto === 'CANON' ? undefined : datos.concepto,
     cobro_arreglo_id: datos.cobro_arreglo_id,
+    cuota_id: datos.cuota_id,
   });
   return sha256Hex(canonico);
 }

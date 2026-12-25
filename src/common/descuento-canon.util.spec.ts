@@ -43,7 +43,7 @@ describe('repartirDescuento (BK2 G3)', () => {
       contrato,
       [],
       [pago(0)],
-      { descuentos_canon: [] },
+      { descuentos_canon: [], acuerdos_pago: [] },
       HOY,
     );
     expect(
@@ -67,7 +67,7 @@ describe('repartirDescuento (BK2 G3)', () => {
       contrato,
       [],
       [pago(0)],
-      { descuentos_canon: [] },
+      { descuentos_canon: [], acuerdos_pago: [] },
       HOY,
     );
     const [primero] = repartirDescuento({
@@ -112,7 +112,7 @@ describe('repartirDescuento (BK2 G3)', () => {
         cuenta,
         [],
         pagos,
-        { descuentos_canon: previos },
+        { descuentos_canon: previos, acuerdos_pago: [] },
         HOY,
       );
       const valor = 1 + n(canon * 4);
@@ -174,7 +174,13 @@ describe('la cuenta con descuentos (BK2 G3)', () => {
 
   it('el mes queda pagado al recibir canon menos descuento, y la deuda cuenta lo mismo', () => {
     const con = (monto: number) =>
-      calcularCuenta(contrato, [], [pago(0, monto)], { descuentos_canon }, HOY);
+      calcularCuenta(
+        contrato,
+        [],
+        [pago(0, monto)],
+        { descuentos_canon, acuerdos_pago: [] },
+        HOY,
+      );
     expect(con(700_000)[0]).toMatchObject({
       estado: 'PAGADO',
       canon_vigente_centavos: CANON,
@@ -193,7 +199,7 @@ describe('la cuenta con descuentos (BK2 G3)', () => {
       contrato,
       [],
       [pago(0, 700_000)],
-      { descuentos_canon },
+      { descuentos_canon, acuerdos_pago: [] },
       HOY,
     );
     const despues = calcularCuenta(
@@ -206,7 +212,7 @@ describe('la cuenta con descuentos (BK2 G3)', () => {
         },
       ],
       [pago(0, 700_000)],
-      { descuentos_canon },
+      { descuentos_canon, acuerdos_pago: [] },
       HOY,
     );
     expect(despues[0]).toEqual(antes[0]);
@@ -221,7 +227,7 @@ describe('la cuenta con descuentos (BK2 G3)', () => {
       contrato,
       [],
       [],
-      { descuentos_canon: [] },
+      { descuentos_canon: [], acuerdos_pago: [] },
       HOY,
     );
     expect(primero).not.toHaveProperty('descuento_centavos');
@@ -236,7 +242,7 @@ describe('la cuenta con descuentos (BK2 G3)', () => {
       terminado,
       [],
       [],
-      { descuentos_canon },
+      { descuentos_canon, acuerdos_pago: [] },
       HOY,
     );
     expect(

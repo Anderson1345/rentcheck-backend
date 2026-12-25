@@ -14,6 +14,7 @@ import {
   alertarAlInquilinoDelContrato,
   vinculosDelPago,
 } from '../alerta/crear-alerta';
+import { revisarAcuerdoDeCuota } from '../acuerdo/revisar-acuerdo';
 import { textoPagoAnotado } from '../alerta/textos-alerta';
 import { calcularHuellaPago } from '../common/huella-idempotencia.util';
 import {
@@ -39,6 +40,7 @@ const YA_HAY: Record<ConceptoPago, string> = {
   CANON: 'Ya hay un pago reportado de ese mes',
   SALDO_ANTERIOR: 'Ya hay un abono al saldo de antes',
   ARREGLO: 'Ya hay un pago reportado de ese cobro',
+  CUOTA_ACUERDO: 'Ya hay un pago reportado de esa cuota',
 };
 
 /**
@@ -76,6 +78,7 @@ export class PagoAnotadoService {
             recibido_por: dto.recibido_por,
             concepto: dto.concepto,
             cobro_arreglo_id: dto.cobro_arreglo_id,
+            cuota_id: dto.cuota_id,
           }),
         }
       : undefined;
@@ -153,6 +156,7 @@ export class PagoAnotadoService {
         periodo: dto.periodo,
         concepto: dto.concepto,
         cobro_arreglo_id: dto.cobro_arreglo_id,
+        cuota_id: dto.cuota_id,
         monto_centavos: dto.monto_centavos,
       },
       RolSolicitante.ARRENDADOR,
@@ -164,6 +168,7 @@ export class PagoAnotadoService {
       contrato_id: contratoId,
       concepto,
       cobro_arreglo_id: dto.cobro_arreglo_id ?? null,
+      cuota_id: dto.cuota_id ?? null,
     };
     const porRevisar = await cliente.pago.findFirst({
       where: { ...deLoMismo, periodo, estado: EstadoPago.PENDIENTE },
@@ -228,6 +233,7 @@ export class PagoAnotadoService {
             periodo,
             concepto: dto.concepto,
             cobro_arreglo_id: dto.cobro_arreglo_id,
+            cuota_id: dto.cuota_id,
             estado: EstadoPago.APROBADO,
             resuelto_en: new Date(),
             medio: dto.medio,
@@ -247,6 +253,7 @@ export class PagoAnotadoService {
         if (reclamoId) {
           await this.idempotencia.asociarRecurso(tx, reclamoId, pago.id);
         }
+        await revisarAcuerdoDeCuota(tx, pago.cuota_id);
         await recalcularEstadoPagoContrato(tx, contratoId);
         await alertarAlInquilinoDelContrato(tx, contratoId, {
           tipo: TipoAlerta.PAGO_ANOTADO,

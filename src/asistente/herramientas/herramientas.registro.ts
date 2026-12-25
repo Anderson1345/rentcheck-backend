@@ -363,6 +363,7 @@ function saldoDeAntes(pendiente: unknown): Record<string, unknown> {
 const SIN_MES: Partial<Record<string, string>> = {
   SALDO_ANTERIOR: 'SALDO_DE_ANTES',
   ARREGLO: 'ARREGLO',
+  CUOTA_ACUERDO: 'CUOTA_DE_UN_ACUERDO',
 } satisfies Record<Exclude<ConceptoPago, 'CANON'>, string>;
 
 function periodoDePago(
@@ -445,10 +446,16 @@ export function mapearEstadoCuenta(valor: unknown): Record<string, unknown> {
       canon === null || pagado === null
         ? null
         : Math.max(0, canon - descuento - pagado);
+    // Un mes que se paga en un acuerdo sin cuotas vencidas no es mora: para el modelo es otro estado.
+    const sinMora = p.en_acuerdo === true && p.en_mora === false;
+    const estado = texto(p.estado);
     return {
       periodo: fechaDeDia(p.periodo),
       fecha_limite: fechaDeDia(p.fechaLimite) ?? fechaDeDia(p.fecha_limite),
-      estado: texto(p.estado),
+      estado:
+        sinMora && (estado === 'VENCIDO' || estado === 'PARCIAL')
+          ? 'EN_ACUERDO'
+          : estado,
       ...dinero('canon', canon),
       ...(descuento > 0 ? dinero('descuento', descuento) : {}),
       ...dinero('pagado', pagado),
@@ -462,6 +469,7 @@ export function mapearEstadoCuenta(valor: unknown): Record<string, unknown> {
     (p) =>
       p.estado === 'VENCIDO' ||
       p.estado === 'PARCIAL' ||
+      p.estado === 'EN_ACUERDO' ||
       p.estado === 'EN_REVISION',
   );
   const seleccion = periodoRelevante.slice(0, 12);

@@ -248,6 +248,7 @@ export function armarPrecargaInquilino(
     .slice(0, MAXIMO_CONTRATOS_PRECARGA);
   const cuentas: CuentaParaTarjeta[] = [];
   const lista = elegidos.map((c) => {
+    const saldoDeAntes = saldoAnteriorDe({ ...c, ...extrasDe(c) });
     const deuda =
       c.estado === EstadoContrato.PROGRAMADO
         ? { cantidad: 0, total_pendiente_centavos: 0 }
@@ -285,8 +286,8 @@ export function armarPrecargaInquilino(
       ...pesos('saldo_en_mora', deuda.total_pendiente_centavos),
       periodos_en_mora: deuda.cantidad,
       // No es mora ni un mes: va aparte, y solo si falta algo.
-      ...(saldoAnteriorDe(c)?.pendiente
-        ? pesos('saldo_de_antes_por_pagar', saldoAnteriorDe(c)?.pendiente)
+      ...(saldoDeAntes?.pendiente
+        ? pesos('saldo_de_antes_por_pagar', saldoDeAntes.pendiente)
         : {}),
       proximo_periodo: proximo
         ? {

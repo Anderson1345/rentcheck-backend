@@ -17,7 +17,7 @@ Si la sesión se corta: `git log --oneline cb8fe70..` y las etiquetas `bk2-g*` d
 | G2 | cerrada | etiqueta `bk2-g2` | `20261227000000_bk2g2_arreglos_completos` |
 | G3 | cerrada | etiqueta `bk2-g3` | `20261228000000_bk2g3_cobros_arreglo` |
 | G4 | cerrada | etiqueta `bk2-g4` | `20261229000000_bk2g4_entrega_aceptada` |
-| G5 | | | |
+| G5 | cerrada | etiqueta `bk2-g5` | `20261230000000_bk2g5_acuerdo_pago` |
 | G6 | | | |
 | G7 | | | |
 | G8 | | | |
@@ -110,6 +110,47 @@ Si la sesión se corta: `git log --oneline cb8fe70..` y las etiquetas `bk2-g*` d
 - OpenAPI: 202 rutas, 225 operaciones y 361 esquemas. 35 operaciones nuevas y ninguna perdida.
 - Prueba manual por HTTP de los caminos 1 a 3 contra `rentcheck` en `localhost:5432`: todos los pasos dieron lo esperado.
 
+## G5 · Acuerdo de pago por cuotas
+
+**Plan**
+1. `AcuerdoPago`, `CubiertoPorAcuerdo` y `CuotaAcuerdo`; `Pago.cuota_id` y el concepto `CUOTA_ACUERDO`. Uno abierto (propuesto) y uno vigente por contrato, con índices únicos parciales.
+2. Una sola función pura (`loQueCubrio`) reparte lo pagado en cuotas entre lo cubierto, de lo más viejo a lo más nuevo. La cuenta, el saldo y los cobros de arreglo leen de ahí.
+3. Los meses cubiertos dicen `en_acuerdo` y no ponen en mora mientras no haya una cuota vencida. Sin acuerdo, la cuenta es la misma de main: los acuerdos son obligatorios en el tipo y van vacíos.
+4. Proponer con vista previa y huella de la deuda; aceptar solo el otro, desde su cuenta, con la deuda leída otra vez y el contrato bloqueado.
+5. La cuota se paga por los dos caminos de siempre. Un mes cubierto no se paga directo (`MES_EN_ACUERDO`).
+6. Terminar, cambiar y cumplir pasan por una sola transición; anular el pago de una cuota recalcula todo.
+7. Documento `AP-` numerado, con página pública sin nombres ni valores de cada mes.
+8. Avisos, hechos, historia, mis datos, política, baja, paz y salvo, limpieza y siembra.
+
+**Lugares que usan la cuenta del contrato, revisados antes de cambiarla**
+
+| Lugar | Qué hace con un mes en acuerdo |
+|---|---|
+| `common/estado-cuenta.util` | Lo marca `en_acuerdo` y suma lo cubierto por cuotas |
+| `common/recalcular-estado-pago` | Lee los acuerdos; `estado_pago` sale de `estaEnMora` |
+| `common/deuda-contrato.util` | Sigue siendo deuda; «el próximo mes por pagar» salta los cubiertos |
+| `common/saldo-anterior.util`, `pago/abono-saldo`, `pago/desacuerdo/saldo-anterior.service` | El saldo cubierto baja con las cuotas; no se abona ni se corrige directo |
+| `common/descuento-canon.util`, `solicitud-mantenimiento/reparto-descuento` | Un descuento nuevo no cae en un mes cubierto |
+| `common/puntualidad.util` | Sin cambio: mira cuándo se pagó cada mes |
+| `alerta/alerta-scheduler.service` | Mora: no avisa por un mes cubierto al día. Recalcula también los contratos cerrados con acuerdo |
+| `arrendador/panel-arrendador` | Mora y vencidos con `estaEnMora`; ingresos cuentan la cuota una vez |
+| `contrato/contrato.service` | Detalle y estado de cuenta traen `acuerdo_vigente` |
+| `contrato/vinculacion`, `inquilino-panel` | Lo vencido y el próximo pago, sin los meses en acuerdo |
+| `contrato/por-decidir.service` | Estado `EN_ACUERDO` en cómo se paga |
+| `pago/pago.service`, `pago/pago-anotado.service`, `pago/resolver-periodo-pago`, `pago/periodo-cuenta.util`, `pago/desacuerdo` | Pagar un mes cubierto se rechaza; la cuota tiene su propio camino |
+| `recibo/recibo.service` | El recibo dice de qué cuota es |
+| `recibo/paz-y-salvo.service`, `recibo/completo/leer-completo` | No procede con un acuerdo vigente |
+| `historia/historia.service`, `historia/cierre.service` | Los meses pagados a tiempo no cambian; el cierre se revisa en G8 |
+| `asistente/precarga`, `asistente/herramientas` | Se revisa en G8 |
+
+**Hecho**
+- 18 rutas con sesión (las mismas para los dos roles) y la página pública `GET /verificar/acuerdo-de-pago/:codigo`.
+- `test/acuerdo-pago.e2e-spec.ts` (8 pruebas) y `src/acuerdo/plan-acuerdo.spec.ts` (casos generados: la suma de las cuotas y lo que cubren da exacto).
+- e2e que tocan la cuenta, sin cambiar lo que esperaban: 7 archivos, 177; 9 archivos, 110; 10 archivos, 152. Todas pasan.
+- Unitarias: 128 suites, 1.590 pasan. tsc, eslint y build en orden. OpenAPI: 218 rutas y 243 operaciones; las mismas 4 diferencias conocidas con main.
+- Rotura 1: dejar que quien propuso acepte. La detectan 2 pruebas. Rotura 2: no mirar la cuota vencida al decidir la mora. La detecta 1 prueba.
+- La prueba de memoria del acta fallaba a veces con la máquina ocupada (174 MB contra 150) porque medía basura sin recoger. Ahora recoge antes de medir: 48 MB en uso.
+
 ## Decisiones y dudas
 
 - **G1.** El recibo anulado va en rutas propias (`…/recibo/anulado/pdf`). `GET /pagos/:id/recibo` responde JSON y sigue en 409 para un pago anulado, porque la app publicada lo usa. Si nunca hubo recibo, 404.
@@ -142,3 +183,13 @@ Si la sesión se corta: `git log --oneline cb8fe70..` y las etiquetas `bk2-g*` d
 - **G4.** El acta se puede enviar aunque el inquilino todavía no tenga cuenta. El recordatorio de los 3 días cuenta desde que la tiene.
 - **G4.** La entrega se arma con el contrato PROGRAMADO o ACTIVO; la devolución, con el contrato ACTIVO, VENCIDO o terminado antes.
 - **G4.** Topes: 40 fotos y 100 notas del inquilino por acta.
+- G5: el saldo de antes o un arreglo cubiertos por un acuerdo con una cuota vencida no crean mora por sí solos; un mes cubierto sí la recupera.
+- G5: proponer un acuerdo no recibe `Idempotency-Key`: solo cabe uno propuesto, así que repetirlo da 409 y no otro.
+- G5: aprobar el pago de una cuota no exige el orden de las cuotas, porque la plata ya se entregó. Reportarlo sí.
+- G5: un pago de un mes cubierto se rechaza con `MES_EN_ACUERDO`, también si se había rechazado antes: se anota como cuota.
+- G5: con un acuerdo vigente, uno nuevo incluye todo lo que falta del vigente y lo reemplaza al aceptarse.
+- G5: mientras el saldo de antes esté cubierto no se corrige (`ACUERDO_VIGENTE`). Los descuentos se saltan los meses cubiertos.
+- G5: anular el pago de una cuota devuelve un acuerdo cumplido a vigente, o a terminado si ya hay otro vigente.
+- G5: si la primera cuota ya pasó al aceptar, responde `PRIMERA_CUOTA_VENCIDA`.
+- G5: el total del acuerdo no se guarda: es la suma de sus cuotas.
+- G5: la baja emite los documentos de acuerdo que falten antes de anonimizar.

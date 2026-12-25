@@ -4,7 +4,7 @@ import { alertarAlArrendadorDelContrato } from '../alerta/crear-alerta';
 import {
   periodosDeContrato,
   recaudoVisible,
-  resumirDeuda,
+  sinPagar,
   SELECT_PARA_CUENTA,
 } from '../common/deuda-contrato.util';
 import { hoyEnBogota } from '../common/hoy-bogota.util';
@@ -247,6 +247,6 @@ export class VinculacionContratoService {
       where: { id: contratoId },
       select: SELECT_PARA_CUENTA,
     });
-    return resumirDeuda(periodosDeContrato(cuenta, hoyEnBogota())).cantidad;
+    return sinPagar(periodosDeContrato(cuenta, hoyEnBogota())).length;
   }
 }

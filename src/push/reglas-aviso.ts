@@ -206,6 +206,42 @@ export const AVISOS: Record<TipoAlerta, ReglaDeAviso> = {
     'Reparto de servicios',
     'Cambió cómo se reparte un servicio. Mira desde cuándo.',
   ),
+  ACUERDO_PROPUESTO: pagos(
+    'Una propuesta espera tu respuesta',
+    'Proponen pagar por cuotas lo que se debe. Mírala y responde.',
+  ),
+  ACUERDO_RESPONDIDO: pagos(
+    'Respondieron tu propuesta',
+    'Ya hay respuesta sobre el acuerdo de pago.',
+  ),
+  ACUERDO_RETIRADO: pagos(
+    'Propuesta retirada',
+    'Se retiró la propuesta de acuerdo de pago.',
+  ),
+  ACUERDO_TERMINAR_PEDIDO: pagos(
+    'Piden terminar un acuerdo',
+    'Piden terminar el acuerdo de pago. Mira y responde.',
+  ),
+  ACUERDO_TERMINAR_NO_ACEPTADO: pagos(
+    'El acuerdo sigue',
+    'No aceptaron terminar el acuerdo de pago.',
+  ),
+  ACUERDO_TERMINADO: pagos(
+    'Acuerdo terminado',
+    'Se terminó el acuerdo de pago. Mira cómo quedó la cuenta.',
+  ),
+  ACUERDO_CUMPLIDO: pagos(
+    'Acuerdo cumplido',
+    'Se pagó la última cuota del acuerdo de pago.',
+  ),
+  CUOTA_POR_VENCER: pagos(
+    'Se acerca una cuota',
+    'Pronto vence una cuota del acuerdo de pago.',
+  ),
+  CUOTA_VENCIDA: pagos(
+    'Cuota vencida',
+    'Se venció una cuota del acuerdo de pago. Ábrelo para verla.',
+  ),
   PARTE_ENVIADA: pagos(
     'Tu parte de un recibo',
     'Ya puedes ver tu parte de un recibo compartido.',

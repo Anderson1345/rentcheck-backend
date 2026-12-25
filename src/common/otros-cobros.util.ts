@@ -7,6 +7,11 @@ import {
   type Prisma,
   SentidoCobroArreglo,
 } from '@prisma/client';
+import {
+  abonadoPorAcuerdos,
+  acuerdoEnLaCuenta,
+  SELECT_ACUERDOS_PARA_CUENTA,
+} from './acuerdo-cuenta.util';
 import { descuentosPorVenir, saldoAFavorDe } from './descuento-canon.util';
 import type { ExtrasDeCuenta, PeriodoEstadoCuenta } from './estado-cuenta.util';
 import { sumar } from './sumar';
@@ -16,6 +21,7 @@ import { sumar } from './sumar';
  * contrato en mora ni entran en `resumirDeuda`. Uno que no se ha aceptado no se lee: no es deuda.
  */
 export const SELECT_OTROS_COBROS = {
+  acuerdos_pago: SELECT_ACUERDOS_PARA_CUENTA,
   cobros_arreglo: {
     where: {
       estado: EstadoCobroArreglo.ACEPTADO,
@@ -25,6 +31,8 @@ export const SELECT_OTROS_COBROS = {
     select: {
       id: true,
       solicitud_id: true,
+      creado_en: true,
+      cerrado_en: true,
       valor_centavos: true,
       solicitud: { select: { titulo: true } },
       pagos: {
@@ -47,11 +55,21 @@ export interface OtroCobro {
   total: number;
   pagado: number;
   pendiente: number;
+  /** Cuándo se aceptó. */
+  desde: Date;
 }
 
-export function otrosCobrosDe({ cobros_arreglo }: ConOtrosCobros): OtroCobro[] {
+export function otrosCobrosDe({
+  cobros_arreglo,
+  acuerdos_pago,
+}: ConOtrosCobros): OtroCobro[] {
   return cobros_arreglo.map((c) => {
-    const pagado = sumar(c.pagos.map((p) => p.monto_centavos));
+    const pagado =
+      sumar(c.pagos.map((p) => p.monto_centavos)) +
+      abonadoPorAcuerdos(acuerdos_pago, {
+        concepto: 'ARREGLO',
+        cobro_arreglo_id: c.id,
+      });
     return {
       cobro_arreglo_id: c.id,
       solicitud_id: c.solicitud_id,
@@ -59,6 +77,7 @@ export function otrosCobrosDe({ cobros_arreglo }: ConOtrosCobros): OtroCobro[] {
       total: c.valor_centavos,
       pagado,
       pendiente: Math.max(0, c.valor_centavos - pagado),
+      desde: c.cerrado_en ?? c.creado_en,
     };
   });
 }
@@ -67,8 +86,10 @@ export function otrosCobrosDe({ cobros_arreglo }: ConOtrosCobros): OtroCobro[] {
 export function loAparteDeLaCuenta(
   contrato: ConOtrosCobros & ExtrasDeCuenta & { estado: EstadoContrato },
   periodos: PeriodoEstadoCuenta[],
+  hoy: Date,
 ) {
   return {
+    acuerdo_vigente: acuerdoEnLaCuenta(contrato.acuerdos_pago, hoy),
     otros_cobros: otrosCobrosDe(contrato),
     descuentos_por_venir: descuentosPorVenir(
       periodos,

@@ -18,6 +18,7 @@ import {
   SELECT_PARA_CUENTA,
 } from '../common/deuda-contrato.util';
 import { firmarTolerante } from '../common/firma-tolerante';
+import { acuerdoVigente } from '../common/acuerdo-cuenta.util';
 import { hoyEnBogota } from '../common/hoy-bogota.util';
 import { saldoAnteriorDe } from '../common/saldo-anterior.util';
 import { bloquearContrato } from '../contrato/reglas-contrato';
@@ -62,6 +63,8 @@ const MENSAJE_NO_PROCEDE = {
   DESACUERDO_ABIERTO:
     'Hay un desacuerdo abierto: ciérrenlo antes de emitir el paz y salvo.',
   SALDO_ANTERIOR_PENDIENTE: 'Todavía queda saldo de antes por pagar.',
+  ACUERDO_VIGENTE:
+    'Hay un acuerdo de pago vigente: todavía faltan cuotas por pagar.',
   OTROS_COBROS_PENDIENTES: 'Falta pagar la parte de un arreglo que se aceptó.',
   PARTES_SIN_DAR:
     'Falta dar o confirmar la parte de algún recibo de servicios.',
@@ -167,6 +170,7 @@ export class PazYSalvoService {
         estadoContrato: contrato.estado,
         periodos: periodosDeContrato(contrato, hoy),
         hoy,
+        conAcuerdoVigente: acuerdoVigente(contrato.acuerdos_pago) !== null,
         pagoPorConfirmar: contrato.pagos.some(
           (p) => p.estado === EstadoPago.PENDIENTE,
         ),

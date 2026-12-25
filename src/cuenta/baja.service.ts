@@ -14,6 +14,7 @@ import {
 } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import { alertarAlArrendadorDelContrato } from '../alerta/crear-alerta';
+import { DocumentoAcuerdoService } from '../acuerdo/documento-acuerdo.service';
 import { AlmacenamientoService } from '../almacenamiento/almacenamiento.service';
 import { borrarFotoPropia } from '../common/foto-perfil';
 import { DocumentoContratoService } from '../contrato/documento-contrato.service';
@@ -64,6 +65,7 @@ export class BajaService {
     private readonly intentos: IntentosCodigoService,
     private readonly documentos: DocumentoContratoService,
     private readonly recibos: ReciboService,
+    private readonly acuerdos: DocumentoAcuerdoService,
   ) {}
 
   /** Cinco contraseñas equivocadas seguidas bloquean 15 minutos: un token robado no sirve para adivinarla. */
@@ -107,7 +109,10 @@ export class BajaService {
       // Un contrato nuevo de esta cuenta espera este bloqueo (su clave foránea lo pide).
       await tx.$queryRaw`SELECT id FROM "Arrendador" WHERE id = ${id}::uuid FOR UPDATE`;
       await this.exigirSinVigentes(tx, id);
-      if ((await this.pagosSinRecibo(tx, id)).length > 0) {
+      if (
+        (await this.pagosSinRecibo(tx, id)).length > 0 ||
+        (await this.acuerdosSinDocumento(tx, id)).length > 0
+      ) {
         throw faltanDocumentos();
       }
       const ahora = new Date();
@@ -217,6 +222,21 @@ export class BajaService {
     });
   }
 
+  private acuerdosSinDocumento(
+    db: Pick<Prisma.TransactionClient, 'acuerdoPago'>,
+    arrendadorId: string,
+  ) {
+    return db.acuerdoPago.findMany({
+      where: {
+        contrato: { arrendador_id: arrendadorId },
+        aceptado_en: { not: null },
+        documento: null,
+      },
+      orderBy: { aceptado_en: 'asc' },
+      select: { id: true },
+    });
+  }
+
   /** De a uno, en orden. Si alguno falla, la baja no sigue; lo ya emitido se conserva. */
   private async emitirLoQueFalta(arrendadorId: string) {
     try {
@@ -233,6 +253,12 @@ export class BajaService {
         arrendadorId,
       )) {
         await this.recibos.emitirParaPago(id);
+      }
+      for (const { id } of await this.acuerdosSinDocumento(
+        this.prisma,
+        arrendadorId,
+      )) {
+        await this.acuerdos.emitir(id);
       }
     } catch {
       this.logger.error(

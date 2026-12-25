@@ -191,6 +191,21 @@ export const DATOS_POR_TABLA: Record<Prisma.ModelName, DatoGuardado | null> = {
     para: 'Llevar la cuenta de cada mes.',
     cuanto: VALOR_LEGAL,
   },
+  AcuerdoPago: {
+    que: 'Los acuerdos para pagar por cuotas: quién lo propuso, cuándo se aceptó y cómo terminó.',
+    para: 'Que las dos partes sepan qué acordaron.',
+    cuanto: VALOR_LEGAL,
+  },
+  CubiertoPorAcuerdo: {
+    que: 'Qué meses, saldo o cobros entraron en un acuerdo y con qué valor.',
+    para: 'Llevar la cuenta de lo que se paga por cuotas.',
+    cuanto: VALOR_LEGAL,
+  },
+  CuotaAcuerdo: {
+    que: 'Las cuotas de un acuerdo: valor, fecha y cuándo se avisó.',
+    para: 'Llevar la cuenta de lo que se paga por cuotas.',
+    cuanto: VALOR_LEGAL,
+  },
   EnlacePrivado: {
     que: 'Los enlaces que quien arrienda manda para ver un recibo o responder: cuándo vencen y qué se respondió. El código del enlace no se guarda.',
     para: 'Que alguien sin la app pueda ver su recibo y responder.',

@@ -20,6 +20,7 @@ import {
   periodosDeContrato,
   recaudoVisible,
   resumirDeuda,
+  sinPagar,
 } from '../common/deuda-contrato.util';
 import {
   construirRespuestaEstadoCuenta,
@@ -48,6 +49,7 @@ import {
   SELECT_OTROS_COBROS,
 } from '../common/otros-cobros.util';
 import { aPagarDelMes } from '../common/valor-del-mes.util';
+import { sePagaDirecto } from '../pago/resolver-periodo-pago';
 import { PrismaService } from '../prisma/prisma.service';
 import type { ContratoDeListaInquilinoDto } from './dto/contrato-lista-inquilino.dto';
 import {
@@ -305,7 +307,7 @@ export class InquilinoPanelService {
       };
     }
 
-    const proximo = periodos.find((p) => p.estado !== 'PAGADO');
+    const proximo = periodos.find(sePagaDirecto);
 
     return {
       contrato_id: contrato.id,
@@ -408,7 +410,8 @@ export class InquilinoPanelService {
       contratoId,
       SELECT_CONTRATO_PORTAL,
     );
-    const periodos = this.periodosDe(contrato, hoyEnBogota());
+    const hoy = hoyEnBogota();
+    const periodos = this.periodosDe(contrato, hoy);
     return {
       ...conDesacuerdos(
         construirRespuestaEstadoCuenta(periodos, (periodo) =>
@@ -417,7 +420,7 @@ export class InquilinoPanelService {
         await mesesEnDesacuerdo(this.prisma, contrato.id),
       ),
       saldo_anterior: resumenSaldoAnterior(contrato),
-      ...loAparteDeLaCuenta(contrato, periodos),
+      ...loAparteDeLaCuenta(contrato, periodos, hoy),
     };
   }
 
@@ -628,7 +631,7 @@ export class InquilinoPanelService {
     };
   }
 
-  /** Cantidad, total y detalle de los períodos VENCIDO o PARCIAL (la fórmula de siempre del panel). */
+  /** Cantidad, total y detalle de los períodos en mora (la fórmula de siempre del panel). */
   private deudaVencida(
     contratoId: string,
     periodos: PeriodoEstadoCuenta[],
@@ -652,7 +655,7 @@ export class InquilinoPanelService {
     ) {
       return 0;
     }
-    return resumirDeuda(this.periodosDe(contrato, hoyEnBogota())).cantidad;
+    return sinPagar(this.periodosDe(contrato, hoyEnBogota())).length;
   }
 
   private async exponerUrlFirmada<

@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import {
+  EstadoAcuerdoPago,
   EstadoContrato,
   EstadoPagoContrato,
   EstadoSolicitudMantenimiento,
@@ -11,6 +12,7 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import {
   calcularCuenta,
+  estaEnMora,
   SELECT_EXTRAS_DE_CUENTA,
 } from '../common/estado-cuenta.util';
 import { sumarDiasUTC, sumarMesesUTC } from '../common/fechas-contrato.util';
@@ -27,6 +29,7 @@ import {
   mesesParaProrrogar,
 } from '../contrato/aplicar-prorroga';
 import { DocumentoContratoService } from '../contrato/documento-contrato.service';
+import { avisarCuotas } from '../acuerdo/avisar-cuotas';
 import { recordarEntregas } from '../entrega/recordar-entregas';
 import { registrarHecho, SISTEMA } from '../hecho/registrar-hecho';
 import { alertarAlInquilinoDelContrato, crearAlerta } from './crear-alerta';
@@ -161,6 +164,7 @@ export class AlertaSchedulerService {
           () => this.ejecutarMantenimientoSinAtender(ahora),
         ],
         ['entrega_sin_responder', () => recordarEntregas(this.prisma, ahora)],
+        ['cuotas_de_acuerdos', () => avisarCuotas(this.prisma, ahora)],
         ['ajuste_ipc_pendiente', () => this.ejecutarAjusteIpcPendiente(ahora)],
         ['purga_alertas_leidas', () => this.purgarAlertasLeidas(ahora)],
         ['limpieza', () => this.limpieza.limpiar(ahora)],
@@ -1034,10 +1038,7 @@ export class AlertaSchedulerService {
       }
       enMora += 1;
 
-      const periodoEnMoraMasAntiguo = periodos.find(
-        (periodo) =>
-          periodo.estado === 'VENCIDO' || periodo.estado === 'PARCIAL',
-      );
+      const periodoEnMoraMasAntiguo = periodos.find(estaEnMora);
       if (!periodoEnMoraMasAntiguo) {
         continue;
       }
@@ -1075,6 +1076,8 @@ export class AlertaSchedulerService {
         },
         OR: [
           { estado_pago: { not: EstadoPagoContrato.AL_DIA } },
+          // Con una cuota vencida, lo que cubre el acuerdo vuelve a ser mora.
+          { acuerdos_pago: { some: { estado: EstadoAcuerdoPago.VIGENTE } } },
           {
             fecha_fin: {
               gte: sumarDiasUTC(hoy, -DIAS_RECALCULO_CONTRATOS_CERRADOS),

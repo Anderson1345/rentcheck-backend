@@ -1,4 +1,8 @@
-import type { TipoHecho, TipoServicio } from '@prisma/client';
+import type {
+  EstadoAcuerdoPago,
+  TipoHecho,
+  TipoServicio,
+} from '@prisma/client';
 import type { DatosDeHecho, PagoEnHecho } from '../hecho/hecho.tipos';
 import { fechaLarga, mesYAnio, montoEnPesos } from '../recibo/formato-recibo';
 import { conDe, NOMBRE_SERVICIO } from '../servicio/reparto/textos-reparto';
@@ -16,6 +20,8 @@ const unPago = (p: PagoEnHecho) => {
       return `un abono de ${valor} al saldo de antes`;
     case 'ARREGLO':
       return `un pago de ${valor} por un arreglo`;
+    case 'CUOTA_ACUERDO':
+      return `un pago de ${valor} de una cuota del acuerdo`;
   }
 };
 const elPago = (p: PagoEnHecho) => unPago(p).replace(/^un /, 'el ');
@@ -27,6 +33,15 @@ const ESTADO_ARREGLO = {
   PENDIENTE: 'pendiente',
   EN_PROCESO: 'en proceso',
   RESUELTO: 'resuelto',
+};
+const ACUERDO: Record<EstadoAcuerdoPago, string> = {
+  PROPUESTO: 'se propuso',
+  VIGENTE: 'quedó vigente',
+  CUMPLIDO: 'quedó cumplido',
+  NO_ACEPTADO: 'no se aceptó',
+  RETIRADO: 'se retiró',
+  REEMPLAZADO: 'se cambió por otro',
+  TERMINADO: 'se terminó antes de completarse',
 };
 const FRANJA = { MANANA: 'mañana', TARDE: 'tarde' };
 const SEGUIMIENTO = {
@@ -156,6 +171,13 @@ export const TEXTO_DE_HECHO: {
   TERMINACION_CONFIRMADA: ({ despues }) =>
     `Se confirmó terminar el contrato${despues.fecha_efectiva ? ` el ${dia(despues.fecha_efectiva)}` : ''}.`,
   TERMINACION_CANCELADA: () => 'Se canceló la solicitud de terminar antes.',
+  ACUERDO_PROPUESTO: ({ despues }) =>
+    `Se propuso pagar ${montoEnPesos(despues.total_centavos)} en ${despues.cuotas} cuotas.`,
+  ACUERDO_CAMBIO_ESTADO: ({ despues }) =>
+    `El acuerdo de pago por ${montoEnPesos(despues.total_centavos)} ${ACUERDO[despues.estado]}.`,
+  ACUERDO_TERMINAR_PEDIDO: () => 'Se pidió terminar el acuerdo de pago.',
+  ACUERDO_TERMINAR_NO_ACEPTADO: () =>
+    'No se aceptó terminar el acuerdo de pago: sigue vigente.',
   ENTREGA_ENVIADA: ({ despues }) =>
     `Se envió la ${MOMENTO[despues.momento]} del lugar, versión ${despues.version}.`,
   ENTREGA_RESPONDIDA: ({ despues }) =>

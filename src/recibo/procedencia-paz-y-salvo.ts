@@ -7,7 +7,7 @@ import { faltaDelMes } from '../common/valor-del-mes.util';
 
 export type ProcedenciaPazYSalvo =
   | { procede: true }
-  | { procede: false; motivo: 'ESTADO_CONTRATO' }
+  | { procede: false; motivo: 'ESTADO_CONTRATO' | 'ACUERDO_VIGENTE' }
   | {
       procede: false;
       motivo: 'DEUDA_VENCIDA';
@@ -38,6 +38,7 @@ const ESTADOS_QUE_ADMITEN = new Set<EstadoContrato>([
 /**
  * ¿Se puede emitir el paz y salvo con corte en `hoy`? (Regla de N1-B2.)
  * 1. El contrato debe estar ACTIVO, VENCIDO o TERMINADO_ANTICIPADAMENTE (ESTADO_CONTRATO).
+ *    Con un acuerdo de pago vigente falta pagar, aunque esté al día (BK2 G5) → ACUERDO_VIGENTE.
  * 2. Ningún período en mora: VENCIDO o PARCIAL (la regla de `resumirDeuda`) ni PENDIENTE con fecha límite
  *    anterior a hoy (si el cálculo aún no lo marcó) → DEUDA_VENCIDA, con cantidad y total pendiente.
  * 3. Ningún período EN_REVISION: un comprobante sin resolver impide certificar → PAGO_EN_REVISION.
@@ -52,6 +53,7 @@ export function evaluarProcedencia(datos: {
   estadoContrato: EstadoContrato;
   periodos: PeriodoEstadoCuenta[];
   hoy: Date;
+  conAcuerdoVigente?: boolean;
   pagoPorConfirmar?: boolean;
   desacuerdoAbierto?: boolean;
   saldoAnterior?: SaldoAnterior | null;
@@ -60,6 +62,10 @@ export function evaluarProcedencia(datos: {
 }): ProcedenciaPazYSalvo {
   if (!ESTADOS_QUE_ADMITEN.has(datos.estadoContrato)) {
     return { procede: false, motivo: 'ESTADO_CONTRATO' };
+  }
+
+  if (datos.conAcuerdoVigente) {
+    return { procede: false, motivo: 'ACUERDO_VIGENTE' };
   }
 
   const deuda = resumirDeuda(datos.periodos);

@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AcuerdoModule } from '../acuerdo/acuerdo.module';
 import { AlmacenamientoModule } from '../almacenamiento/almacenamiento.module';
 import { AuthModule } from '../auth/auth.module';
 import { ContratoModule } from '../contrato/contrato.module';
@@ -16,6 +17,7 @@ import { MisDatosService } from './mis-datos.service';
     ContratoModule,
     VinculacionModule,
     ReciboModule,
+    AcuerdoModule,
   ],
   controllers: [CuentaController],
   providers: [BajaService, MisDatosService, PrismaService],

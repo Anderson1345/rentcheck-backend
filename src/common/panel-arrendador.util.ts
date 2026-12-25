@@ -10,6 +10,7 @@ import {
 import {
   calcularCuenta,
   DatosIncrementoParaEstadoCuenta,
+  estaEnMora,
   extrasDe,
   type ExtrasDeCuenta,
   PeriodoEstadoCuenta,
@@ -34,7 +35,8 @@ import { aPagarDelMes, faltaDelMes } from './valor-del-mes.util';
 //   reportar = lo que falta. Las tres últimas suman siempre el esperado.
 // - Ingresos y tendencia: caja real, pagos APROBADOS por `fecha_reportada`, sin tope por canon.
 // - Mora: períodos VENCIDO o PARCIAL de cualquier contrato con períodos (ACTIVO, VENCIDO,
-//   TERMINADO_ANTICIPADAMENTE); el saldo es canon − aprobado. EN_REVISION no es mora.
+//   TERMINADO_ANTICIPADAMENTE); el saldo es canon − aprobado. EN_REVISION no es mora, ni lo que cubre un acuerdo de pago
+//   al día (`estaEnMora`, BK2 G5).
 // - Nunca se usa `Contrato.estado_pago` guardado ni el canon de hoy para meses pasados.
 //
 // B0.7-B (B-82, D-14): morosos (quién me debe), año en curso frente al anterior, ingresos por inmueble,
@@ -550,7 +552,7 @@ export function construirPanel(
         );
       }
 
-      if (periodo.estado === 'VENCIDO' || periodo.estado === 'PARCIAL') {
+      if (estaEnMora(periodo)) {
         tieneMora = true;
         const saldo = faltaDelMes(periodo);
         mora.periodos += 1;

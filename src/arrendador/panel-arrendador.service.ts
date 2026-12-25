@@ -172,6 +172,7 @@ export class PanelArrendadorService {
       incrementos_ipc: c.incrementos_ipc,
       pagos: c.pagos,
       descuentos_canon: c.descuentos_canon,
+      acuerdos_pago: c.acuerdos_pago,
     }));
 
     const panel = construirPanel(

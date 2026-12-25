@@ -67,6 +67,7 @@ import {
 } from '../hecho/registrar-hecho';
 import { loDeSuMes } from './periodo-cuenta.util';
 import { SELECT_OTROS_COBROS } from '../common/otros-cobros.util';
+import { revisarAcuerdoDeCuota } from '../acuerdo/revisar-acuerdo';
 import { exigirAbonoPosible } from './abono-saldo';
 import {
   abrirDesacuerdo,
@@ -162,6 +163,7 @@ export class PagoService {
           recibido_por: dto.recibido_por,
           concepto: dto.concepto,
           cobro_arreglo_id: dto.cobro_arreglo_id,
+          cuota_id: dto.cuota_id,
         }),
       };
       const recursoId =
@@ -264,6 +266,7 @@ export class PagoService {
         periodo: dto.periodo,
         concepto: dto.concepto,
         cobro_arreglo_id: dto.cobro_arreglo_id,
+        cuota_id: dto.cuota_id,
         monto_centavos: dto.monto_centavos,
       },
       RolSolicitante.INQUILINO,
@@ -294,6 +297,7 @@ export class PagoService {
           periodo,
           concepto: datos.dto.concepto ?? ConceptoPago.CANON,
           cobro_arreglo_id: datos.dto.cobro_arreglo_id ?? null,
+          cuota_id: datos.dto.cuota_id ?? null,
         };
         const datosNuevoPago: Prisma.PagoUncheckedCreateInput = {
           arrendador_id: contrato.unidad.inmueble.arrendador_id,
@@ -510,6 +514,7 @@ export class PagoService {
             medio: true,
             concepto: true,
             cobro_arreglo_id: true,
+            cuota_id: true,
             monto_centavos: true,
           },
         });
@@ -553,6 +558,7 @@ export class PagoService {
           });
         }
 
+        await revisarAcuerdoDeCuota(tx, pagoExistente.cuota_id);
         // El recálculo ya devuelve los períodos con el pago actualizado: de ahí sale `periodo_cuenta`
         // (mismo cálculo, sin otra lectura y sin alargar la transacción).
         const { periodos } = await recalcularEstadoPagoContrato(

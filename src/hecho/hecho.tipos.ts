@@ -1,5 +1,6 @@
 import {
   ConceptoPago,
+  EstadoAcuerdoPago,
   EstadoCobroArreglo,
   EstadoContrato,
   EstadoPago,
@@ -214,6 +215,17 @@ export interface DatosDeHecho {
     antes: null;
     despues: { quitado: boolean; valor_centavos: number };
   };
+  /** `cuotas` es cuántas. */
+  ACUERDO_PROPUESTO: {
+    antes: null;
+    despues: { total_centavos: number; cuotas: number };
+  };
+  ACUERDO_CAMBIO_ESTADO: {
+    antes: { estado: EstadoAcuerdoPago };
+    despues: { estado: EstadoAcuerdoPago; total_centavos: number };
+  };
+  ACUERDO_TERMINAR_PEDIDO: { antes: null; despues: null };
+  ACUERDO_TERMINAR_NO_ACEPTADO: { antes: null; despues: null };
   ENTREGA_ENVIADA: {
     antes: null;
     despues: { momento: Momento; version: number; fotos: number };
@@ -405,6 +417,10 @@ export const VISIBLE_PARA_INQUILINO: Record<TipoHecho, boolean> = {
   COBRO_ARREGLO_RETIRADO: true,
   DESCUENTO_QUITAR_PEDIDO: true,
   DESCUENTO_QUITAR_RESPONDIDO: true,
+  ACUERDO_PROPUESTO: true,
+  ACUERDO_CAMBIO_ESTADO: true,
+  ACUERDO_TERMINAR_PEDIDO: true,
+  ACUERDO_TERMINAR_NO_ACEPTADO: true,
   ENTREGA_ENVIADA: true,
   ENTREGA_RESPONDIDA: true,
   FOTO_INVENTARIO_AGREGADA: true,

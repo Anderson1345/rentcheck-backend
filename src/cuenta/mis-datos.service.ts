@@ -115,6 +115,19 @@ const SELECT_CONTRATO = {
       },
     },
   },
+  acuerdos_pago: {
+    orderBy: { propuesto_en: 'asc' },
+    select: {
+      estado: true,
+      propuesto_por: true,
+      propuesto_en: true,
+      aceptado_en: true,
+      cuotas: {
+        orderBy: { numero: 'asc' },
+        select: { numero: true, valor_centavos: true, vence: true },
+      },
+    },
+  },
   pagos: {
     select: {
       periodo: true,
@@ -447,6 +460,7 @@ export class MisDatosService {
         ({ zona, momento }) => `${zona} (${momento})`,
       ),
       entregas: c.actas_entrega,
+      acuerdos_de_pago: c.acuerdos_pago,
       pagos: c.pagos.map((pago) => ({
         mes: dia(pago.periodo),
         concepto: pago.concepto,

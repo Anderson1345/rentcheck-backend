@@ -824,6 +824,39 @@ describe('Registro de hechos (e2e, BK1 F1)', () => {
     ]);
   });
 
+  it('BK2 G5: proponer, aceptar y terminar un acuerdo de pago', async () => {
+    const { inquilino, id: contratoId } = await vinculado({
+      fecha_inicio: enDias(-70),
+    });
+    const base = `/contratos/${contratoId}/acuerdos`;
+    const { se_puede_cubrir } = (
+      await request(servidor()).get(base).set(como(token)).expect(200)
+    ).body as { se_puede_cubrir: { concepto: string; periodo: string }[] };
+    const propuesta = await post(`/inquilino${base}`, inquilino, {
+      cubre: se_puede_cubrir.map(({ concepto, periodo }) => ({
+        concepto,
+        periodo,
+      })),
+      iguales: { cantidad: 2, primera: enDias(3) },
+    }).expect(HttpStatus.CREATED);
+    const acuerdo = `${base}/${id(propuesta)}`;
+    await post(`${acuerdo}/aceptar`, token, { entiendo: true }).expect(200);
+    for (const respuesta of ['NO_ACEPTO', 'ACEPTO']) {
+      await post(`${acuerdo}/terminar`, token, {}).expect(200);
+      await post(`/inquilino${acuerdo}/terminar/respuesta`, inquilino, {
+        respuesta,
+      }).expect(HttpStatus.OK);
+    }
+    expect((await tiposDe(contratoId)).slice(2)).toEqual([
+      'ACUERDO_PROPUESTO',
+      'ACUERDO_CAMBIO_ESTADO',
+      'ACUERDO_TERMINAR_PEDIDO',
+      'ACUERDO_TERMINAR_NO_ACEPTADO',
+      'ACUERDO_TERMINAR_PEDIDO',
+      'ACUERDO_CAMBIO_ESTADO',
+    ]);
+  });
+
   it('BK1 F5: cerrar la cuenta', async () => {
     const { inquilino, id: contratoId } = await vinculado();
     await post('/cuenta/baja', inquilino, {
@@ -1114,6 +1147,8 @@ describe('Registro de hechos (e2e, BK1 F1)', () => {
       'sentido',
       'fotos',
       'notas',
+      'cuotas',
+      'total_centavos',
       'quitado',
       'peso',
       ...CAMPOS_FICHA,

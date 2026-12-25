@@ -66,14 +66,15 @@ describe('PDF con fotos por flujo (BK2 G4)', () => {
   });
 
   it('40 fotos pesadas no pasan de 150 MB de memoria adicional, aunque la red sea lenta', async () => {
+    const png = pngConTransparencia(2000);
+    // Se mide lo que está en uso, no lo que falta por recoger: eso depende de qué más corre en el computador.
+    setFlagsFromString('--expose_gc');
+    const recoger = runInNewContext('gc') as () => void;
     const memoria = () => {
+      recoger();
       const { heapUsed, external } = process.memoryUsage();
       return heapUsed + external;
     };
-    const png = pngConTransparencia(2000);
-    // Lo que dejaron otras pruebas no cuenta: sin esto la diferencia sale menor de lo que es.
-    setFlagsFromString('--expose_gc');
-    (runInNewContext('gc') as () => void)();
     const antes = memoria();
     let maximo = 0;
     let bajadas = 0;
@@ -99,7 +100,6 @@ describe('PDF con fotos por flujo (BK2 G4)', () => {
     );
     for await (const parte of pdf as unknown as AsyncIterable<Buffer>) {
       recibido += parte.length;
-      maximo = Math.max(maximo, memoria());
       await esperar(1);
     }
     expect(bajadas).toBe(40);

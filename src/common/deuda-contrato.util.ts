@@ -3,6 +3,7 @@ import {
   calcularCuenta,
   DatosIncrementoParaEstadoCuenta,
   DatosPagoParaEstadoCuenta,
+  estaEnMora,
   extrasDe,
   type ExtrasDeCuenta,
   PeriodoEstadoCuenta,
@@ -145,17 +146,21 @@ export function proximoPeriodoPorPagar(
 }
 
 export interface ResumenDeuda {
-  /** Períodos en mora: VENCIDO o PARCIAL (la regla del panel ACTIVO). */
+  /** Los que están en mora (`estaEnMora`). */
   vencidos: PeriodoEstadoCuenta[];
   cantidad: number;
   total_pendiente_centavos: number;
 }
 
-/** La deuda vencida de un contrato: los períodos VENCIDO o PARCIAL y lo que falta por pagar. */
+/** Los meses vencidos a los que les falta algo, también los que cubre un acuerdo y por eso no son mora. */
+export const sinPagar = (
+  periodos: PeriodoEstadoCuenta[],
+): PeriodoEstadoCuenta[] =>
+  periodos.filter((p) => p.estado === 'VENCIDO' || p.estado === 'PARCIAL');
+
+/** La deuda vencida de un contrato: los períodos en mora y lo que falta por pagar. */
 export function resumirDeuda(periodos: PeriodoEstadoCuenta[]): ResumenDeuda {
-  const vencidos = periodos.filter(
-    (p) => p.estado === 'VENCIDO' || p.estado === 'PARCIAL',
-  );
+  const vencidos = periodos.filter(estaEnMora);
   return {
     vencidos,
     cantidad: vencidos.length,

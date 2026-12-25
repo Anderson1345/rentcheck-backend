@@ -52,6 +52,7 @@ export function medioEnTexto(medio: MedioPago): string {
 const SIN_MES: Record<Exclude<ConceptoPago, 'CANON'>, string> = {
   SALDO_ANTERIOR: 'Saldo de antes',
   ARREGLO: 'Parte de un arreglo',
+  CUOTA_ACUERDO: 'Cuota de un acuerdo de pago',
 };
 
 /** Qué paga un recibo, en el PDF y en la página pública: el mes, o lo que no es de ningún mes. */

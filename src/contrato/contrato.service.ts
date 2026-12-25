@@ -265,6 +265,7 @@ export class ContratoService {
           select: { codigo: true, expira_en: true },
         },
         pagos: SELECT_PARA_SALDO_ANTERIOR.pagos,
+        acuerdos_pago: SELECT_PARA_SALDO_ANTERIOR.acuerdos_pago,
         desacuerdos: SELECT_RESUMEN_SALDO_ANTERIOR.desacuerdos,
       },
     });
@@ -272,12 +273,13 @@ export class ContratoService {
     if (!encontrado) {
       return null;
     }
-    const { pagos, desacuerdos, ...contrato } = encontrado;
+    const { pagos, acuerdos_pago, desacuerdos, ...contrato } = encontrado;
     return {
       ...(await this.exponerUrlFirmada(conInquilinoDeLaCopia(contrato))),
       saldo_anterior: resumenSaldoAnterior({
         saldo_anterior_centavos: contrato.saldo_anterior_centavos,
         pagos,
+        acuerdos_pago,
         desacuerdos,
       }),
       vinculado: contrato.vinculado_en !== null,
@@ -328,7 +330,7 @@ export class ContratoService {
         await mesesEnDesacuerdo(this.prisma, id),
       ),
       saldo_anterior: resumenSaldoAnterior(contrato),
-      ...loAparteDeLaCuenta(contrato, periodos),
+      ...loAparteDeLaCuenta(contrato, periodos, hoyEnBogota()),
     };
   }
 
