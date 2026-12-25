@@ -1,3 +1,4 @@
+import { Client } from 'pg';
 import type {
   CierreMesDto,
   EntradaHistoriaDto,
@@ -377,6 +378,155 @@ describe('Historia y cierre del mes (BK1 F11)', () => {
       const despues = await cierre('A', -2);
       expect(despues.arreglos[0].estado).toBe('PENDIENTE');
       expect(despues.aviso).toBeNull();
+    });
+  });
+
+  describe('aceptar el cierre con la transacción abierta (SV2)', () => {
+    /** Una factura propia y un recibo repartido, los dos con foto y comprobante: cuatro enlaces por firmar. */
+    beforeEach(async () => {
+      await viejo([{ n: -1, d: 3 }]);
+      const { prisma } = entorno;
+      const { unidad } = await prisma.contrato.findUniqueOrThrow({
+        where: { id: k.id },
+        select: { unidad: { select: { id: true, inmueble_id: true } } },
+      });
+      await prisma.servicioUnidad.createMany({
+        data: [
+          { servicio: 'LUZ' as const, modo: 'QUIEN_VIVE_AHI' as const },
+          { servicio: 'AGUA' as const, modo: 'SE_REPARTE' as const },
+        ].map((fila) => ({
+          ...fila,
+          unidad_id: unidad.id,
+          vigente_desde: dia(-3),
+          creado_en: dia(-3),
+        })),
+      });
+      const factura = {
+        inmueble_id: unidad.inmueble_id,
+        mes: dia(-1),
+        valor_centavos: 9_000_000,
+        subida_por: 'ARRENDADOR' as const,
+        creado_en: dia(-1, 8),
+        pagada_en: dia(-1, 9),
+        pago_anotado_por: 'ARRENDADOR' as const,
+        pago_anotado_en: dia(-1, 9),
+      };
+      await prisma.facturaServicio.create({
+        data: {
+          ...factura,
+          servicio: 'LUZ',
+          unidad_id: unidad.id,
+          contrato_id: k.id,
+          foto_ruta: 'facturas/luz.pdf',
+          comprobante_ruta: 'facturas/luz-pago.png',
+        },
+      });
+      await prisma.facturaServicio.create({
+        data: {
+          ...factura,
+          servicio: 'AGUA',
+          foto_ruta: 'facturas/agua.pdf',
+          comprobante_ruta: 'facturas/agua-pago.png',
+          repartos: {
+            create: {
+              version: 1,
+              metodo: 'PARTES_IGUALES',
+              huella: 'x',
+              creado_en: dia(-1, 8),
+              partes: {
+                create: {
+                  contrato_id: k.id,
+                  peso: 1,
+                  valor_centavos: 4_500_000,
+                  orden: 1,
+                  estado: 'POR_DAR',
+                },
+              },
+            },
+          },
+        },
+      });
+    });
+
+    const aceptados = () =>
+      entorno.prisma.hecho.groupBy({
+        by: ['actor'],
+        where: { contrato_id: k.id, tipo: 'CIERRE_ACEPTADO' },
+        orderBy: { actor: 'asc' },
+        _count: true,
+      });
+
+    it('diez a la vez, de los dos roles: todas responden, un hecho por rol y sin trabarse', async () => {
+      const { huella } = await cierre();
+      const inicio = performance.now();
+      const respuestas = await Promise.all(
+        Array.from({ length: 10 }, (_, i) =>
+          conforme(i % 2 ? 'I' : 'A', huella),
+        ),
+      );
+      const tardo = performance.now() - inicio;
+      expect(respuestas.map((r) => r.status)).toEqual(Array(10).fill(200));
+      expect(await aceptados()).toEqual([
+        { actor: 'ARRENDADOR', _count: 1 },
+        { actor: 'INQUILINO', _count: 1 },
+      ]);
+      // Si se esperan entre ellas, nada avanza hasta que vence la transacción, a los 5 s.
+      expect(tardo).toBeLessThan(4_000);
+    });
+
+    it('con la transacción abierta no firma nada ni usa otra conexión; los enlaces llegan al responder', async () => {
+      const { huella } = await cierre();
+      const abiertas = new Set<unknown>();
+      const mal: string[] = [];
+      let transacciones = 0;
+      const cliente = Client.prototype as unknown as {
+        query: (...args: unknown[]) => unknown;
+      };
+      const consultar = cliente.query;
+      const consultas = jest
+        .spyOn(cliente, 'query')
+        .mockImplementation(function (this: unknown, ...args: unknown[]) {
+          const que = args[0] as string | { text: string };
+          const sql = typeof que === 'string' ? que : que.text;
+          if (/^BEGIN/i.test(sql)) {
+            abiertas.add(this);
+            transacciones += 1;
+          } else if (/^(COMMIT|ROLLBACK)/i.test(sql)) {
+            abiertas.delete(this);
+          } else if (abiertas.size > 0 && !abiertas.has(this)) {
+            mal.push(`otra conexión: ${sql.slice(0, 80)}`);
+          }
+          return consultar.apply(this, args);
+        });
+      const firmar = entorno.bucket.generarUrlFirmada.bind(entorno.bucket) as (
+        ruta: string,
+      ) => Promise<string>;
+      const firmas = jest
+        .spyOn(entorno.bucket, 'generarUrlFirmada')
+        .mockImplementation((ruta) => {
+          if (abiertas.size > 0) mal.push(`firma: ${ruta}`);
+          return firmar(ruta);
+        });
+      try {
+        const aceptado = cuerpo<CierreMesDto>(
+          await conforme('A', huella).expect(200),
+        );
+        expect(mal).toEqual([]);
+        expect(transacciones).toBe(1);
+        expect(firmas).toHaveBeenCalledTimes(4);
+        const facturas = aceptado.servicios.flatMap((s) => s.facturas);
+        expect(facturas).toHaveLength(2);
+        for (const { foto_url, comprobante_url } of facturas) {
+          expect([foto_url, comprobante_url]).toEqual([
+            expect.stringContaining('https://'),
+            expect.stringContaining('https://'),
+          ]);
+        }
+        expect(aceptado.huella).toBe(huella);
+      } finally {
+        consultas.mockRestore();
+        firmas.mockRestore();
+      }
     });
   });
 

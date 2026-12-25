@@ -7,7 +7,11 @@ import { Prisma, RolSolicitante } from '@prisma/client';
 import { createHash } from 'node:crypto';
 import { hoyEnBogota, inicioDelDiaBogota } from '../common/hoy-bogota.util';
 import { bloquearContrato } from '../contrato/reglas-contrato';
-import { quienEs, registrarHecho } from '../hecho/registrar-hecho';
+import {
+  type ClienteDeTransaccion,
+  quienEs,
+  registrarHecho,
+} from '../hecho/registrar-hecho';
 import { PrismaService } from '../prisma/prisma.service';
 import { AlDiaService } from '../servicio/al-dia.service';
 import { mesDeTexto, primerDiaDe } from '../servicio/al-dia.util';
@@ -34,30 +38,34 @@ export class CierreService {
     private readonly alDia: AlDiaService,
   ) {}
 
+  /** Con `tx` lee todo por esa conexión y las facturas salen sin enlaces; la huella es la misma, porque no los cuenta. */
   async ver(
     quien: Quien,
     contratoId: string,
     textoMes: string,
+    tx?: ClienteDeTransaccion,
   ): Promise<CierreMesDto> {
+    const db = tx ?? this.prisma;
     const mes = this.mesTerminado(textoMes);
     // También comprueba que el contrato sea suyo y que el mes sea de ese contrato.
     const { arriendo, servicios } = await this.alDia.delMes(
       quien,
       contratoId,
       textoMes,
+      tx,
     );
     const resumen = {
       contrato_id: contratoId,
       mes: textoMes,
       arriendo,
-      pagos: await this.pagos(contratoId, mes),
+      pagos: await this.pagos(db, contratoId, mes),
       servicios,
-      arreglos: await this.arreglos(contratoId, mes),
-      desacuerdos: await this.desacuerdos(contratoId, mes),
+      arreglos: await this.arreglos(db, contratoId, mes),
+      desacuerdos: await this.desacuerdos(db, contratoId, mes),
     };
-    const nuevo = await loNuevoDelMes(this.prisma, contratoId, mes);
+    const nuevo = await loNuevoDelMes(db, contratoId, mes);
     const huella = huellaDe({ ...resumen, ...soloLoQueHay(nuevo) });
-    const conformes = await this.conformes(contratoId, textoMes, huella);
+    const conformes = await this.conformes(db, contratoId, textoMes, huella);
     const cambio = Object.values(conformes).some((c) => c.estado === 'CAMBIO');
     return {
       ...resumen,
@@ -78,7 +86,7 @@ export class CierreService {
     await this.prisma.$transaction(
       async (tx) => {
         await bloquearContrato(tx, contratoId);
-        const actual = await this.ver(quien, contratoId, textoMes);
+        const actual = await this.ver(quien, contratoId, textoMes, tx);
         if (actual.huella !== huella) {
           throw new ConflictException({
             codigo: 'CIERRE_CAMBIO',
@@ -122,10 +130,11 @@ export class CierreService {
   }
 
   private async pagos(
+    db: Prisma.TransactionClient,
     contratoId: string,
     mes: Date,
   ): Promise<PagoDelCierreDto[]> {
-    const pagos = await this.prisma.pago.findMany({
+    const pagos = await db.pago.findMany({
       where: { contrato_id: contratoId, periodo: mes, concepto: 'CANON' },
       orderBy: [{ creado_en: 'asc' }, { id: 'asc' }],
       select: {
@@ -154,17 +163,18 @@ export class CierreService {
 
   /** Cómo estaban al terminar el mes: que uno se arregle después no cambia lo que ese mes fue. */
   private async arreglos(
+    db: Prisma.TransactionClient,
     contratoId: string,
     mes: Date,
   ): Promise<ArregloDelCierreDto[]> {
     const siguiente = inicioDelDiaBogota(
       new Date(Date.UTC(mes.getUTCFullYear(), mes.getUTCMonth() + 1, 1)),
     );
-    const contrato = await this.prisma.contrato.findUniqueOrThrow({
+    const contrato = await db.contrato.findUniqueOrThrow({
       where: { id: contratoId },
       select: { unidad_id: true, inquilino_id: true },
     });
-    const solicitudes = await this.prisma.solicitudMantenimiento.findMany({
+    const solicitudes = await db.solicitudMantenimiento.findMany({
       where: {
         ...contrato,
         creado_en: { gte: inicioDelDiaBogota(mes), lt: siguiente },
@@ -197,10 +207,11 @@ export class CierreService {
   }
 
   private async desacuerdos(
+    db: Prisma.TransactionClient,
     contratoId: string,
     mes: Date,
   ): Promise<DesacuerdoDelCierreDto[]> {
-    const dePagos = await this.prisma.desacuerdo.findMany({
+    const dePagos = await db.desacuerdo.findMany({
       where: {
         contrato_id: contratoId,
         pago: { periodo: mes, concepto: 'CANON' },
@@ -208,7 +219,7 @@ export class CierreService {
       orderBy: [{ abierto_en: 'asc' }, { id: 'asc' }],
       select: { id: true, tipo: true, pago_id: true, resuelto_en: true },
     });
-    const dePartes = await this.prisma.reclamoParte.findMany({
+    const dePartes = await db.reclamoParte.findMany({
       where: {
         contrato_id: contratoId,
         factura: { mes, anulada_en: null },
@@ -236,8 +247,13 @@ export class CierreService {
     ];
   }
 
-  private async conformes(contratoId: string, mes: string, huella: string) {
-    const hechos = await this.prisma.hecho.findMany({
+  private async conformes(
+    db: Prisma.TransactionClient,
+    contratoId: string,
+    mes: string,
+    huella: string,
+  ) {
+    const hechos = await db.hecho.findMany({
       where: {
         contrato_id: contratoId,
         tipo: 'CIERRE_ACEPTADO',
