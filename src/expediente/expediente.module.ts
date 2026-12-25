@@ -3,7 +3,6 @@ import { AlmacenamientoModule } from '../almacenamiento/almacenamiento.module';
 import { AuthModule } from '../auth/auth.module';
 import { HistoriaModule } from '../historia/historia.module';
 import { IdempotenciaModule } from '../idempotencia/idempotencia.module';
-import { PrismaService } from '../prisma/prisma.service';
 import { AvisoCobroService } from './aviso-cobro.service';
 import {
   AvisoCobroController,
@@ -29,11 +28,6 @@ import { SoporteService } from './soporte.service';
     ExpedienteArrendadorController,
     ExpedienteInquilinoController,
   ],
-  providers: [
-    AvisoCobroService,
-    SoporteService,
-    ExpedienteService,
-    PrismaService,
-  ],
+  providers: [AvisoCobroService, SoporteService, ExpedienteService],
 })
 export class ExpedienteModule {}

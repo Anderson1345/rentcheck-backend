@@ -1,6 +1,5 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
-import { PrismaService } from '../prisma/prisma.service';
 import { TopeCanonController } from './tope-canon.controller';
 import { TopeCanonService } from './tope-canon.service';
 
@@ -8,7 +7,7 @@ import { TopeCanonService } from './tope-canon.service';
 @Module({
   imports: [AuthModule],
   controllers: [TopeCanonController],
-  providers: [TopeCanonService, PrismaService],
+  providers: [TopeCanonService],
   exports: [TopeCanonService],
 })
 export class TopeCanonModule {}

@@ -4,7 +4,6 @@ import { AuthModule } from '../auth/auth.module';
 import { IaModule } from '../ia/ia.module';
 import { IdempotenciaModule } from '../idempotencia/idempotencia.module';
 import { ReciboModule } from '../recibo/recibo.module';
-import { PrismaService } from '../prisma/prisma.service';
 import {
   ConfirmarPagosController,
   PagoAnotadoController,
@@ -47,7 +46,6 @@ import { PagoService } from './pago.service';
     SaldoAnteriorService,
     FotoVersionService,
     LectorComprobanteService,
-    PrismaService,
   ],
   exports: [PagoService],
 })

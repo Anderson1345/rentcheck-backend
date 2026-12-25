@@ -8,6 +8,7 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AlertaModule } from './alerta/alerta.module';
 import { InternoModule } from './interno/interno.module';
+import { PrismaModule } from './prisma/prisma.module';
 import { ArrendadorModule } from './arrendador/arrendador.module';
 import { InmuebleModule } from './inmueble/inmueble.module';
 import { InquilinoModule } from './inquilino/inquilino.module';
@@ -36,6 +37,7 @@ import { PrecioSugeridoModule } from './precio-sugerido/precio-sugerido.module';
 
 @Module({
   imports: [
+    PrismaModule,
     ConfigModule.forRoot({ isGlobal: true }),
     ScheduleModule.forRoot(),
     ThrottlerModule.forRoot([{ ttl: 60000, limit: 100 }]),

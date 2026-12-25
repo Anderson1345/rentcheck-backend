@@ -1,7 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AlmacenamientoModule } from '../almacenamiento/almacenamiento.module';
 import { AuthModule } from '../auth/auth.module';
-import { PrismaService } from '../prisma/prisma.service';
 import {
   PazYSalvoController,
   PazYSalvoInquilinoController,
@@ -32,7 +31,6 @@ import { VerificacionController } from './verificacion.controller';
     PazYSalvoService,
     AnulacionPazYSalvoService,
     HojaEmpresaService,
-    PrismaService,
   ],
   exports: [ReciboService, PazYSalvoService],
 })

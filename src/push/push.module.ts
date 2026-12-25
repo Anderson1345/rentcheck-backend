@@ -2,7 +2,6 @@ import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { APP_INTERCEPTOR } from '@nestjs/core';
 import { AuthModule } from '../auth/auth.module';
-import { PrismaService } from '../prisma/prisma.service';
 import { AvisosController } from './avisos.controller';
 import { AvisosService } from './avisos.service';
 import { CANAL_PUSH } from './canal-push.interface';
@@ -31,7 +30,6 @@ import { leerConfiguracionPush } from './push.config';
     { provide: APP_INTERCEPTOR, useClass: DespacharDespuesInterceptor },
     AvisosService,
     DespachoService,
-    PrismaService,
   ],
   exports: [DespachoService],
 })
