@@ -2,6 +2,8 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
+  HttpStatus,
   Param,
   Post,
   Res,
@@ -21,6 +23,7 @@ import {
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
+import { RolSolicitante } from '@prisma/client';
 import type { Response } from 'express';
 import {
   ArrendadorActual,
@@ -29,16 +32,20 @@ import {
   InquilinoGuard,
   JwtAuthGuard,
 } from '../auth/auth.module';
+import { ResponderPropuestaDto } from '../common/dto-respuesta-parte';
 import { ParseIdPipe } from '../common/pipes/parse-id.pipe';
+import { AnulacionPazYSalvoService } from './anulacion-paz-y-salvo.service';
 import {
   EmitirPazYSalvoDto,
   VistaPreviaPazYSalvoDto,
 } from './completo/completo.dto';
 import { HojaEmpresaService } from './hoja-empresa.service';
+import { PedirAnulacionPazYSalvoDto } from './dto/anulacion-paz-y-salvo.dto';
 import { PazYSalvoRespuestaDto } from './dto/paz-y-salvo-respuesta.dto';
 import { PazYSalvoService } from './paz-y-salvo.service';
 
 const SIN_SESION = 'Falta el token, está vencido o no es del rol esperado.';
+const NO_ESTA = 'El contrato o el documento no existen, o no son tuyos.';
 
 /** Paz y salvo de cánones de un contrato: lo emite y lo lee el arrendador dueño. */
 @ApiTags('Paz y salvo')
@@ -49,6 +56,7 @@ export class PazYSalvoController {
   constructor(
     private readonly pazYSalvo: PazYSalvoService,
     private readonly hojas: HojaEmpresaService,
+    private readonly anulaciones: AnulacionPazYSalvoService,
   ) {}
 
   @Get(':id/hoja-empresa/pdf')
@@ -112,7 +120,7 @@ export class PazYSalvoController {
   })
   @ApiConflictResponse({
     description:
-      'PAZ_Y_SALVO_NO_PROCEDE. `detalles.motivo` es DEUDA_VENCIDA (con `cantidad` y `total_pendiente_centavos`), PAGO_EN_REVISION, DESACUERDO_ABIERTO, SALDO_ANTERIOR_PENDIENTE, ESTADO_CONTRATO o, en COMPLETO, PARTES_SIN_DAR. PAZ_Y_SALVO_CAMBIO: algo cambió mientras se emitía el completo.',
+      'PAZ_Y_SALVO_NO_PROCEDE. `detalles.motivo` es ACUERDO_VIGENTE, DEUDA_VENCIDA (con `cantidad` y `total_pendiente_centavos`), PAGO_EN_REVISION, DESACUERDO_ABIERTO, SALDO_ANTERIOR_PENDIENTE, OTROS_COBROS_PENDIENTES (con `cantidad` y `total_pendiente_centavos`), ESTADO_CONTRATO o, en COMPLETO, PARTES_SIN_DAR. PAZ_Y_SALVO_CAMBIO: algo cambió mientras se emitía el completo.',
   })
   async emitir(
     @Param('id', ParseIdPipe) id: string,
@@ -127,6 +135,57 @@ export class PazYSalvoController {
     );
     respuesta.status(creado ? 201 : 200);
     return documento;
+  }
+
+  @Post(':id/paz-y-salvo/:documentoId/pedir-anulacion')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Pedirle a quien vive ahí que acepte anular un paz y salvo',
+    description:
+      'Pedirlo no anula nada: el documento sigue vigente hasta que lo acepte desde su cuenta. Sirve para el de cánones y el completo.',
+  })
+  @ApiOkResponse({ type: PazYSalvoRespuestaDto })
+  @ApiBadRequestResponse({
+    description: 'VALIDACION o MENSAJE_REQUERIDO (motivo OTRO sin mensaje).',
+  })
+  @ApiNotFoundResponse({ description: NO_ESTA })
+  @ApiConflictResponse({
+    description:
+      'INQUILINO_SIN_CUENTA, ANULACION_YA_PEDIDA o PAZ_Y_SALVO_ANULADO.',
+  })
+  async pedirAnulacion(
+    @Param('id', ParseIdPipe) contratoId: string,
+    @Param('documentoId', ParseIdPipe) documentoId: string,
+    @Body() dto: PedirAnulacionPazYSalvoDto,
+    @ArrendadorActual() arrendadorId: string,
+  ): Promise<PazYSalvoRespuestaDto> {
+    const quien = { rol: RolSolicitante.ARRENDADOR, id: arrendadorId };
+    await this.anulaciones.pedir({ contratoId, documentoId, quien }, dto);
+    return this.pazYSalvo.obtenerDeArrendador(
+      contratoId,
+      documentoId,
+      arrendadorId,
+    );
+  }
+
+  @Post(':id/paz-y-salvo/:documentoId/retirar-anulacion')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Retirar la solicitud de anular un paz y salvo' })
+  @ApiOkResponse({ type: PazYSalvoRespuestaDto })
+  @ApiNotFoundResponse({ description: NO_ESTA })
+  @ApiConflictResponse({ description: 'SIN_ANULACION_PEDIDA.' })
+  async retirarAnulacion(
+    @Param('id', ParseIdPipe) contratoId: string,
+    @Param('documentoId', ParseIdPipe) documentoId: string,
+    @ArrendadorActual() arrendadorId: string,
+  ): Promise<PazYSalvoRespuestaDto> {
+    const quien = { rol: RolSolicitante.ARRENDADOR, id: arrendadorId };
+    await this.anulaciones.retirar({ contratoId, documentoId, quien });
+    return this.pazYSalvo.obtenerDeArrendador(
+      contratoId,
+      documentoId,
+      arrendadorId,
+    );
   }
 
   @Get(':id/paz-y-salvo')
@@ -175,7 +234,40 @@ export class PazYSalvoController {
 @UseGuards(JwtAuthGuard, InquilinoGuard)
 @ApiBearerAuth()
 export class PazYSalvoInquilinoController {
-  constructor(private readonly pazYSalvo: PazYSalvoService) {}
+  constructor(
+    private readonly pazYSalvo: PazYSalvoService,
+    private readonly anulaciones: AnulacionPazYSalvoService,
+  ) {}
+
+  @Post('contratos/:id/paz-y-salvo/:documentoId/responder-anulacion')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Aceptar o no que se anule un paz y salvo (inquilino)',
+    description:
+      'Solo desde la cuenta. Con ACEPTO deja de valer y la página para comprobarlo lo dice; con NO_ACEPTO, o sin responder, sigue vigente.',
+  })
+  @ApiOkResponse({ type: PazYSalvoRespuestaDto })
+  @ApiBadRequestResponse({ description: 'VALIDACION.' })
+  @ApiUnauthorizedResponse({ description: SIN_SESION })
+  @ApiNotFoundResponse({ description: NO_ESTA })
+  @ApiConflictResponse({ description: 'SIN_ANULACION_PEDIDA.' })
+  async responderAnulacion(
+    @Param('id', ParseIdPipe) contratoId: string,
+    @Param('documentoId', ParseIdPipe) documentoId: string,
+    @Body() { respuesta }: ResponderPropuestaDto,
+    @InquilinoActual() inquilinoId: string,
+  ): Promise<PazYSalvoRespuestaDto> {
+    const quien = { rol: RolSolicitante.INQUILINO, id: inquilinoId };
+    await this.anulaciones.responder(
+      { contratoId, documentoId, quien },
+      respuesta,
+    );
+    return this.pazYSalvo.obtenerDeInquilino(
+      inquilinoId,
+      contratoId,
+      documentoId,
+    );
+  }
 
   @Get('contratos/:id/paz-y-salvo')
   @ApiOperation({

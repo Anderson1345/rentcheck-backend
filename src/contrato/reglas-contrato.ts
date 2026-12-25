@@ -363,3 +363,15 @@ export function avisoSinOtrosi(
 ): { genera_otrosi: false } | Record<string, never> {
   return origen === OrigenContrato.YA_EXISTIA ? { genera_otrosi: false } : {};
 }
+
+/** Los arreglos que se anotaron en un contrato siguen a la persona del contrato cuando su identidad cambia. */
+export async function pasarArreglos(
+  tx: Prisma.TransactionClient,
+  contratoId: string,
+  inquilinoId: string,
+): Promise<void> {
+  await tx.solicitudMantenimiento.updateMany({
+    where: { contrato_id: contratoId },
+    data: { inquilino_id: inquilinoId },
+  });
+}

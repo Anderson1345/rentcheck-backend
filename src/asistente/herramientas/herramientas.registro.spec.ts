@@ -7,6 +7,7 @@ import {
   mapearPanel,
   mapearPazYSalvos,
   mapearRecibos,
+  mapearSolicitudes,
 } from './herramientas.registro';
 
 const SECRETO =
@@ -214,5 +215,45 @@ describe('mapeadores de herramientas', () => {
       },
     ]);
     expect(salida(docs, paz, recibos)).not.toContain(SECRETO);
+  });
+
+  it('un mes en un acuerdo al día no es mora; con una cuota vencida, sí (BK2 G8)', () => {
+    const cuenta = (en_mora: boolean) =>
+      mapearEstadoCuenta({
+        periodos: [
+          {
+            periodo: '2026-10-01',
+            fechaLimite: '2026-10-05',
+            estado: 'VENCIDO',
+            canonVigenteCentavos: 100_000_000,
+            montoAprobadoCentavos: 0,
+            en_acuerdo: true,
+            en_mora,
+          },
+        ],
+      });
+    expect(cuenta(false)).toMatchObject({
+      periodos_vencidos: 0,
+      saldo_en_mora_cop: '$0',
+      periodos: [{ estado: 'EN_ACUERDO', saldo_cop: '$1.000.000' }],
+    });
+    expect(cuenta(true)).toMatchObject({
+      periodos_vencidos: 1,
+      saldo_en_mora_cop: '$1.000.000',
+    });
+  });
+
+  it('de un arreglo no salen el costo ni quién lo hizo (BK2 G8)', () => {
+    const [arreglo] = mapearSolicitudes([
+      {
+        descripcion: 'Gotea el lavamanos',
+        estado: 'RESUELTO',
+        costo_centavos: 12_345_600,
+        lo_arreglo_nombre: SECRETO,
+        lo_arreglo_telefono: SECRETO,
+      },
+    ]);
+    expect(arreglo.descripcion).toBe('Gotea el lavamanos');
+    expect(salida(arreglo)).not.toMatch(/12345600|lo_arreglo|correo@/);
   });
 });

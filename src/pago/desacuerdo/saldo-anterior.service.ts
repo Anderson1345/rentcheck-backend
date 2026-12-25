@@ -40,6 +40,29 @@ import { FotoVersionService } from './foto-version.service';
 import type { Parte } from './pago-desacuerdo.service';
 import { SaldoAnteriorDetalleDto } from './saldo-anterior.dto';
 
+/** Lo que falta del saldo ya se acordó en cuotas: para cambiarlo, primero se termina o se cambia el acuerdo (BK2 G5). */
+async function exigirSaldoFueraDelAcuerdo(
+  tx: Pick<Prisma.TransactionClient, 'acuerdoPago'>,
+  contrato_id: string,
+): Promise<void> {
+  const acuerdo = await tx.acuerdoPago.findFirst({
+    where: {
+      contrato_id,
+      estado: 'VIGENTE',
+      cubiertos: { some: { concepto: 'SALDO_ANTERIOR' } },
+    },
+    select: { id: true },
+  });
+  if (acuerdo) {
+    throw new ConflictException({
+      codigo: 'ACUERDO_VIGENTE',
+      mensaje:
+        'El saldo de antes se está pagando en un acuerdo. Termínenlo o cámbienlo primero.',
+      detalles: { acuerdo_id: acuerdo.id },
+    });
+  }
+}
+
 /**
  * El desacuerdo sobre el saldo de antes (BK1 F3): el mismo camino de los pagos, pero del contrato. Lo abre el
  * inquilino y se cierra cuando acepta el saldo o cuando el arrendador lo corrige.
@@ -201,6 +224,7 @@ export class SaldoAnteriorService {
     const parte: Parte = { rol: RolSolicitante.ARRENDADOR, id: arrendadorId };
     await this.conContratoBloqueado(contratoId, parte, async (tx, saldo) => {
       const desacuerdo = await this.abierto(tx, contratoId);
+      await exigirSaldoFueraDelAcuerdo(tx, contratoId);
       if (nuevo < saldo.pagado) {
         throw new ConflictException({
           codigo: 'SALDO_MENOR_QUE_LO_ABONADO',

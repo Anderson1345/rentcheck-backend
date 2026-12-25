@@ -1,4 +1,9 @@
-import type { TipoHecho, TipoServicio } from '@prisma/client';
+import type {
+  EstadoAcuerdoPago,
+  TipoHecho,
+  TipoServicio,
+  TipoSoporte,
+} from '@prisma/client';
 import type { DatosDeHecho, PagoEnHecho } from '../hecho/hecho.tipos';
 import { fechaLarga, mesYAnio, montoEnPesos } from '../recibo/formato-recibo';
 import { conDe, NOMBRE_SERVICIO } from '../servicio/reparto/textos-reparto';
@@ -7,19 +12,49 @@ const dia = (texto: string) => fechaLarga(new Date(`${texto}T00:00:00Z`));
 const mes = (texto: string) =>
   mesYAnio(new Date(`${texto.slice(0, 7)}-01T00:00:00Z`));
 
-const unPago = (p: PagoEnHecho) =>
-  p.concepto === 'SALDO_ANTERIOR'
-    ? `un abono de ${montoEnPesos(p.monto_centavos)} al saldo de antes`
-    : `un pago de ${montoEnPesos(p.monto_centavos)} de ${mes(p.periodo)}`;
+const unPago = (p: PagoEnHecho) => {
+  const valor = montoEnPesos(p.monto_centavos);
+  switch (p.concepto ?? 'CANON') {
+    case 'CANON':
+      return `un pago de ${valor} de ${mes(p.periodo)}`;
+    case 'SALDO_ANTERIOR':
+      return `un abono de ${valor} al saldo de antes`;
+    case 'ARREGLO':
+      return `un pago de ${valor} por un arreglo`;
+    case 'CUOTA_ACUERDO':
+      return `un pago de ${valor} de una cuota del acuerdo`;
+  }
+};
 const elPago = (p: PagoEnHecho) => unPago(p).replace(/^un /, 'el ');
 
 const servicioDe = (f: { servicio: TipoServicio; mes: string }) =>
   `${NOMBRE_SERVICIO[f.servicio]} de ${mes(f.mes)}`;
 
+const SOPORTE: Record<TipoSoporte, string> = {
+  RESPUESTA_EMPRESA: 'la respuesta de una empresa',
+  COMUNICACION: 'una comunicación',
+  OTRO: 'un documento',
+};
+
 const ESTADO_ARREGLO = {
   PENDIENTE: 'pendiente',
   EN_PROCESO: 'en proceso',
   RESUELTO: 'resuelto',
+};
+const ACUERDO: Record<EstadoAcuerdoPago, string> = {
+  PROPUESTO: 'se propuso',
+  VIGENTE: 'quedó vigente',
+  CUMPLIDO: 'quedó cumplido',
+  NO_ACEPTADO: 'no se aceptó',
+  RETIRADO: 'se retiró',
+  REEMPLAZADO: 'se cambió por otro',
+  TERMINADO: 'se terminó antes de completarse',
+};
+const FRANJA = { MANANA: 'mañana', TARDE: 'tarde' };
+const SEGUIMIENTO = {
+  NOTA: 'una nota',
+  FOTO: 'una foto',
+  FACTURA: 'una factura',
 };
 const MODO = {
   QUIEN_VIVE_AHI: 'lo paga quien vive ahí',
@@ -32,6 +67,8 @@ const MODO = {
  * Qué pasó, en una frase. No dice quién (eso va aparte y solo si se sabe) ni quién tiene la razón. Un tipo nuevo no
  * compila hasta que se escribe aquí.
  */
+const MOMENTO = { ENTREGA: 'entrega', DEVOLUCION: 'devolución' };
+
 export const TEXTO_DE_HECHO: {
   [T in TipoHecho]: (datos: DatosDeHecho[T]) => string;
 } = {
@@ -49,6 +86,14 @@ export const TEXTO_DE_HECHO: {
   RECIBO_EMITIDO: ({ despues }) => `Salió el recibo número ${despues.numero}.`,
   PAZ_Y_SALVO_EMITIDO: ({ despues }) =>
     `Salió el paz y salvo número ${despues.numero}.`,
+  ANULACION_PAZ_Y_SALVO_PEDIDA: ({ despues }) =>
+    `Se pidió anular el paz y salvo número ${despues.numero}. Sigue vigente.`,
+  ANULACION_PAZ_Y_SALVO_RETIRADA: ({ despues }) =>
+    `Se retiró la solicitud de anular el paz y salvo número ${despues.numero}.`,
+  ANULACION_PAZ_Y_SALVO_NO_ACEPTADA: ({ despues }) =>
+    `No se aceptó anular el paz y salvo número ${despues.numero}. Sigue vigente.`,
+  PAZ_Y_SALVO_ANULADO: ({ despues }) =>
+    `Se anuló el paz y salvo número ${despues.numero}, con el acuerdo de las dos partes.`,
   DESACUERDO_ABIERTO: () => 'Se abrió un desacuerdo: hay dos versiones.',
   DESACUERDO_VERSION_AGREGADA: ({ despues }) =>
     `Se agregó una versión al desacuerdo${despues.con_foto ? ', con foto' : ''}.`,
@@ -75,6 +120,41 @@ export const TEXTO_DE_HECHO: {
   ENLACE_ANULADO: () => 'Se anuló un enlace.',
   ARREGLO_PEDIDO: ({ despues }) =>
     `Se pidió un arreglo${despues.urgencia === 'ALTO' ? ' urgente' : ''}.${despues.estado === 'PENDIENTE' ? '' : ` Está ${ESTADO_ARREGLO[despues.estado]}.`}`,
+  ARREGLO_ANOTADO: ({ despues }) =>
+    `Se anotó un arreglo${despues.urgencia === 'ALTO' ? ' urgente' : ''}.${despues.estado === 'PENDIENTE' ? '' : ` Está ${ESTADO_ARREGLO[despues.estado]}.`}`,
+  ARREGLO_VISITA: ({ despues }) =>
+    despues
+      ? `La visita de un arreglo quedó para el ${dia(despues.visita_en)}${despues.visita_franja ? `, en la ${FRANJA[despues.visita_franja]}` : ''}.`
+      : 'Se quitó la fecha de la visita de un arreglo.',
+  ARREGLO_DATOS_CAMBIADOS: () => 'Se completaron los datos de un arreglo.',
+  ARREGLO_SEGUIMIENTO: ({ despues }) =>
+    `Se agregó ${SEGUIMIENTO[despues.tipo]} a un arreglo.`,
+  ARREGLO_QUEDO_BIEN: () => 'Quien vive ahí dijo que un arreglo quedó bien.',
+  ARREGLO_REABIERTO: () =>
+    'Quien vive ahí dijo que sigue dañado. El arreglo volvió a estar en proceso.',
+  COBRO_ARREGLO_PROPUESTO: ({ despues: { sentido, valor_centavos } }) =>
+    sentido === 'LO_PAGA_EL_INQUILINO'
+      ? `Se propuso que quien vive ahí pague ${montoEnPesos(valor_centavos)} de un arreglo. Falta su respuesta.`
+      : `Se pidió descontar del arriendo ${montoEnPesos(valor_centavos)} de un arreglo. Falta la respuesta.`,
+  COBRO_ARREGLO_RESPONDIDO: ({
+    despues: { estado, sentido, valor_centavos },
+  }) => {
+    const valor = montoEnPesos(valor_centavos);
+    if (estado === 'NO_ACEPTADO') {
+      return `No hubo acuerdo sobre ${valor} de un arreglo. No se cobra ni se descuenta.`;
+    }
+    return sentido === 'LO_PAGA_EL_INQUILINO'
+      ? `Quien vive ahí aceptó pagar ${valor} de un arreglo.`
+      : `Se aceptó descontar del arriendo ${valor} de un arreglo.`;
+  },
+  COBRO_ARREGLO_RETIRADO: ({ despues }) =>
+    `Se retiró la propuesta de ${montoEnPesos(despues.valor_centavos)} por un arreglo.`,
+  DESCUENTO_QUITAR_PEDIDO: ({ despues }) =>
+    `Se pidió quitar ${montoEnPesos(despues.valor_centavos)} que faltan por descontar. Falta la respuesta.`,
+  DESCUENTO_QUITAR_RESPONDIDO: ({ despues }) =>
+    despues.quitado
+      ? `Los dos aceptaron quitar ${montoEnPesos(despues.valor_centavos)} que faltaban por descontar.`
+      : 'No se aceptó quitar lo que falta por descontar. Sigue igual.',
   ARREGLO_CAMBIO_ESTADO: ({ despues }) =>
     `Un arreglo pasó a ${ESTADO_ARREGLO[despues.estado]}.`,
   CONTRATO_CREADO: ({ despues }) =>
@@ -98,8 +178,27 @@ export const TEXTO_DE_HECHO: {
   TERMINACION_CONFIRMADA: ({ despues }) =>
     `Se confirmó terminar el contrato${despues.fecha_efectiva ? ` el ${dia(despues.fecha_efectiva)}` : ''}.`,
   TERMINACION_CANCELADA: () => 'Se canceló la solicitud de terminar antes.',
+  ACUERDO_PROPUESTO: ({ despues }) =>
+    `Se propuso pagar ${montoEnPesos(despues.total_centavos)} en ${despues.cuotas} cuotas.`,
+  ACUERDO_CAMBIO_ESTADO: ({ despues }) =>
+    `El acuerdo de pago por ${montoEnPesos(despues.total_centavos)} ${ACUERDO[despues.estado]}.`,
+  ACUERDO_TERMINAR_PEDIDO: () => 'Se pidió terminar el acuerdo de pago.',
+  ACUERDO_TERMINAR_NO_ACEPTADO: () =>
+    'No se aceptó terminar el acuerdo de pago: sigue vigente.',
+  // «Abrió», nunca «envió»: es lo único que se sabe.
+  AVISO_COBRO_ABIERTO: ({ despues }) =>
+    `Quien arrienda abrió ${despues.medio === 'WHATSAPP' ? 'el mensaje de cobro en WhatsApp' : 'la llamada para cobrar'}${despues.mes ? `, por ${mes(despues.mes)}` : ''}.`,
+  SOPORTE_GUARDADO: ({ despues }) => `Se guardó ${SOPORTE[despues.tipo]}.`,
+  SOPORTE_RETIRADO: ({ despues }) =>
+    `Se retiró ${SOPORTE[despues.tipo]} que se había guardado.`,
+  EXPEDIENTE_PEDIDO: ({ despues }) =>
+    `Pediste el expediente en ${despues.formato}. Solo tú lo ves.`,
+  ENTREGA_ENVIADA: ({ despues }) =>
+    `Se envió la ${MOMENTO[despues.momento]} del lugar, versión ${despues.version}.`,
+  ENTREGA_RESPONDIDA: ({ despues }) =>
+    `Quien vive ahí aceptó la ${MOMENTO[despues.momento]} del lugar, versión ${despues.version}, ${despues.notas > 0 ? 'con notas' : 'sin comentarios'}.`,
   FOTO_INVENTARIO_AGREGADA: ({ despues }) =>
-    `Se guardó una foto de la ${despues.momento === 'ENTREGA' ? 'entrega' : 'devolución'} del lugar.`,
+    `Se guardó una foto de la ${MOMENTO[despues.momento]} del lugar.`,
   CODIGO_ACCESO_REGENERADO: () => 'Se creó otro código de acceso.',
   CUENTA_CERRADA: () => 'Quien vive ahí cerró su cuenta en RentCheck.',
   FICHA_CAMBIADA: () => 'Cambió la ficha del lugar.',

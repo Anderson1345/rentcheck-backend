@@ -1,8 +1,11 @@
 import {
   ConceptoPago,
+  EstadoAcuerdoPago,
+  EstadoCobroArreglo,
   EstadoContrato,
   EstadoPago,
   EstadoSolicitudMantenimiento,
+  FranjaVisita,
   MedioPago,
   MetodoReparto,
   ModoServicio,
@@ -11,14 +14,20 @@ import {
   MotivoReclamoParte,
   ResolucionReclamo,
   MotivoAnulacionPago,
+  MotivoAnulacionPazYSalvo,
   MotivoRechazoPago,
   OrigenContrato,
+  Prisma,
   PropositoEnlace,
   ResolucionDesacuerdo,
+  SentidoCobroArreglo,
   RespuestaInquilinoPago,
+  RolSolicitante,
   TipoDesacuerdo,
   TipoHecho,
   TipoProrroga,
+  TipoSeguimientoArreglo,
+  TipoSoporte,
   TipoServicio,
   UrgenciaMantenimiento,
 } from '@prisma/client';
@@ -102,11 +111,21 @@ interface SaldoDeAntesEnHecho {
   cuentas_desde?: Dia;
 }
 
+interface CobroEnHecho {
+  sentido: SentidoCobroArreglo;
+  valor_centavos: number;
+}
+
 /**
  * Forma de `antes` y `despues` de cada tipo de hecho. Solo estados, valores en centavos, fechas de día y
  * motivos de catálogo: NUNCA nombres, cédulas, teléfonos, correos, direcciones, textos escritos por personas,
  * códigos, rutas ni URL. Un tipo nuevo no compila hasta que se describe aquí.
  */
+interface VisitaEnHecho {
+  visita_en: Dia;
+  visita_franja: FranjaVisita | null;
+}
+
 export interface DatosDeHecho {
   PAGO_REPORTADO: { antes: null; despues: PagoEnHecho };
   PAGO_REEMPLAZADO: {
@@ -170,6 +189,63 @@ export interface DatosDeHecho {
     antes: { estado: EstadoSolicitudMantenimiento };
     despues: { estado: EstadoSolicitudMantenimiento };
   };
+  /** Lo anotó quien arrienda. */
+  ARREGLO_ANOTADO: DatosDeHecho['ARREGLO_PEDIDO'];
+  ARREGLO_VISITA: {
+    antes: VisitaEnHecho | null;
+    despues: VisitaEnHecho | null;
+  };
+  /** Solo qué campos: el valor, el nombre y el teléfono de un tercero no van aquí. */
+  ARREGLO_DATOS_CAMBIADOS: { antes: null; despues: { campos: string[] } };
+  ARREGLO_SEGUIMIENTO: {
+    antes: null;
+    despues: { tipo: TipoSeguimientoArreglo };
+  };
+  ARREGLO_QUEDO_BIEN: { antes: null; despues: null };
+  ARREGLO_REABIERTO: {
+    antes: { estado: EstadoSolicitudMantenimiento };
+    despues: { estado: EstadoSolicitudMantenimiento; con_foto: boolean };
+  };
+  COBRO_ARREGLO_PROPUESTO: { antes: null; despues: CobroEnHecho };
+  COBRO_ARREGLO_RESPONDIDO: {
+    antes: { estado: EstadoCobroArreglo };
+    despues: CobroEnHecho & { estado: EstadoCobroArreglo };
+  };
+  COBRO_ARREGLO_RETIRADO: { antes: null; despues: CobroEnHecho };
+  /** El valor es lo que falta por descontar. */
+  DESCUENTO_QUITAR_PEDIDO: { antes: null; despues: { valor_centavos: number } };
+  DESCUENTO_QUITAR_RESPONDIDO: {
+    antes: null;
+    despues: { quitado: boolean; valor_centavos: number };
+  };
+  /** `cuotas` es cuántas. */
+  ACUERDO_PROPUESTO: {
+    antes: null;
+    despues: { total_centavos: number; cuotas: number };
+  };
+  ACUERDO_CAMBIO_ESTADO: {
+    antes: { estado: EstadoAcuerdoPago };
+    despues: { estado: EstadoAcuerdoPago; total_centavos: number };
+  };
+  ACUERDO_TERMINAR_PEDIDO: { antes: null; despues: null };
+  ACUERDO_TERMINAR_NO_ACEPTADO: { antes: null; despues: null };
+  /** Se abrió; RentCheck no sabe si se envió ni si contestaron. */
+  AVISO_COBRO_ABIERTO: {
+    antes: null;
+    despues: { medio: 'WHATSAPP' | 'LLAMADA'; mes: string | null };
+  };
+  SOPORTE_GUARDADO: { antes: null; despues: { tipo: TipoSoporte } };
+  SOPORTE_RETIRADO: { antes: null; despues: { tipo: TipoSoporte } };
+  EXPEDIENTE_PEDIDO: { antes: null; despues: { formato: 'PDF' | 'ZIP' } };
+  ENTREGA_ENVIADA: {
+    antes: null;
+    despues: { momento: Momento; version: number; fotos: number };
+  };
+  /** `notas` es cuántas dejó: lo que dicen queda en su fila. */
+  ENTREGA_RESPONDIDA: {
+    antes: null;
+    despues: { momento: Momento; version: number; notas: number };
+  };
   FOTO_INVENTARIO_AGREGADA: {
     antes: null;
     /** `desde_ficha` solo si es copia de una foto de la ficha. */
@@ -180,6 +256,20 @@ export interface DatosDeHecho {
     antes: null;
     /** `alcance` solo si es el completo (BK1 F13). */
     despues: { numero: number; fecha_corte: Dia | null; alcance?: 'COMPLETO' };
+  };
+  /** Lo que escribió quien la pide queda en su fila: aquí no. */
+  ANULACION_PAZ_Y_SALVO_PEDIDA: {
+    antes: null;
+    despues: { numero: number; motivo: MotivoAnulacionPazYSalvo };
+  };
+  ANULACION_PAZ_Y_SALVO_RETIRADA: { antes: null; despues: { numero: number } };
+  ANULACION_PAZ_Y_SALVO_NO_ACEPTADA: {
+    antes: null;
+    despues: { numero: number };
+  };
+  PAZ_Y_SALVO_ANULADO: {
+    antes: null;
+    despues: { numero: number; motivo: MotivoAnulacionPazYSalvo };
   };
   CODIGO_ACCESO_REGENERADO: { antes: null; despues: null };
   PAGO_ANOTADO: { antes: null; despues: PagoEnHecho };
@@ -327,6 +417,27 @@ export const VISIBLE_PARA_INQUILINO: Record<TipoHecho, boolean> = {
   TERMINACION_CANCELADA: true,
   ARREGLO_PEDIDO: true,
   ARREGLO_CAMBIO_ESTADO: true,
+  ARREGLO_ANOTADO: true,
+  ARREGLO_VISITA: true,
+  ARREGLO_DATOS_CAMBIADOS: false,
+  ARREGLO_SEGUIMIENTO: true,
+  ARREGLO_QUEDO_BIEN: true,
+  ARREGLO_REABIERTO: true,
+  COBRO_ARREGLO_PROPUESTO: true,
+  COBRO_ARREGLO_RESPONDIDO: true,
+  COBRO_ARREGLO_RETIRADO: true,
+  DESCUENTO_QUITAR_PEDIDO: true,
+  DESCUENTO_QUITAR_RESPONDIDO: true,
+  ACUERDO_PROPUESTO: true,
+  ACUERDO_CAMBIO_ESTADO: true,
+  ACUERDO_TERMINAR_PEDIDO: true,
+  ACUERDO_TERMINAR_NO_ACEPTADO: true,
+  AVISO_COBRO_ABIERTO: true,
+  SOPORTE_GUARDADO: true,
+  SOPORTE_RETIRADO: true,
+  EXPEDIENTE_PEDIDO: true,
+  ENTREGA_ENVIADA: true,
+  ENTREGA_RESPONDIDA: true,
   FOTO_INVENTARIO_AGREGADA: true,
   RECIBO_EMITIDO: true,
   PAZ_Y_SALVO_EMITIDO: true,
@@ -361,8 +472,20 @@ export const VISIBLE_PARA_INQUILINO: Record<TipoHecho, boolean> = {
   PARTE_RECLAMADA: true,
   RECLAMO_RESUELTO: true,
   CIERRE_ACEPTADO: true,
+  ANULACION_PAZ_Y_SALVO_PEDIDA: true,
+  ANULACION_PAZ_Y_SALVO_RETIRADA: true,
+  ANULACION_PAZ_Y_SALVO_NO_ACEPTADA: true,
+  PAZ_Y_SALVO_ANULADO: true,
 };
 
 export const TIPOS_VISIBLES_PARA_INQUILINO: TipoHecho[] = Object.values(
   TipoHecho,
 ).filter((tipo) => VISIBLE_PARA_INQUILINO[tipo]);
+
+/** Solo los ve quien los hizo. Todo lector de hechos lo agrega a su filtro. */
+export const soloLoQueVe = (rol: RolSolicitante): Prisma.HechoWhereInput => ({
+  NOT: { tipo: TipoHecho.EXPEDIENTE_PEDIDO, actor: { not: rol } },
+  ...(rol === RolSolicitante.INQUILINO
+    ? { tipo: { in: TIPOS_VISIBLES_PARA_INQUILINO } }
+    : {}),
+});

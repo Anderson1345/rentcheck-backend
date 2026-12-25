@@ -6,6 +6,7 @@ import { IdempotenciaModule } from '../idempotencia/idempotencia.module';
 import { ReciboModule } from '../recibo/recibo.module';
 import { PrismaService } from '../prisma/prisma.service';
 import {
+  ConfirmarPagosController,
   PagoAnotadoController,
   PagoDesacuerdoController,
   PagoDesacuerdoInquilinoController,
@@ -35,6 +36,7 @@ import { PagoService } from './pago.service';
     PagoAnotadoController,
     PagoDesacuerdoController,
     PagoDesacuerdoInquilinoController,
+    ConfirmarPagosController,
     SaldoAnteriorController,
     SaldoAnteriorInquilinoController,
   ],

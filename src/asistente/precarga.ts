@@ -4,13 +4,16 @@ import {
   type EstadoPago,
   type MedioPago,
 } from '@prisma/client';
+import { acuerdoEnLaCuenta, cuotaVencida } from '../common/acuerdo-cuenta.util';
 import {
   type ContratoParaCuenta,
   periodosDeContrato,
   proximoPeriodoPorPagar,
   resumirDeuda,
 } from '../common/deuda-contrato.util';
+import { extrasDe } from '../common/estado-cuenta.util';
 import { saldoAnteriorDe } from '../common/saldo-anterior.util';
+import { faltaDelMes } from '../common/valor-del-mes.util';
 import { compararContratosDelInquilino } from '../common/orden-contratos-inquilino';
 import {
   crearAccion,
@@ -246,15 +249,16 @@ export function armarPrecargaInquilino(
     .slice(0, MAXIMO_CONTRATOS_PRECARGA);
   const cuentas: CuentaParaTarjeta[] = [];
   const lista = elegidos.map((c) => {
+    const saldoDeAntes = saldoAnteriorDe({ ...c, ...extrasDe(c) });
     const deuda =
       c.estado === EstadoContrato.PROGRAMADO
         ? { cantidad: 0, total_pendiente_centavos: 0 }
-        : resumirDeuda(periodosDeContrato(c, hoy));
+        : resumirDeuda(periodosDeContrato({ ...c, ...extrasDe(c) }, hoy));
     const proximo = proximoPeriodoPorPagar(c, hoy);
-    // Lo que falta: con un abono aprobado es menos que el canon.
-    const montoProximo = proximo
-      ? proximo.canon_vigente_centavos - proximo.monto_aprobado_centavos
-      : 0;
+    const acuerdo = acuerdoEnLaCuenta(extrasDe(c).acuerdos_pago, hoy);
+    const cuota = acuerdo?.cuotas.find((q) => q.id === acuerdo.cuota_que_toca);
+    // Lo que falta: con un abono aprobado o un descuento es menos que el canon.
+    const montoProximo = proximo ? faltaDelMes(proximo) : 0;
     cuentas.push({
       contratoId: c.id,
       unidad: c.unidad.nombre,
@@ -285,8 +289,21 @@ export function armarPrecargaInquilino(
       ...pesos('saldo_en_mora', deuda.total_pendiente_centavos),
       periodos_en_mora: deuda.cantidad,
       // No es mora ni un mes: va aparte, y solo si falta algo.
-      ...(saldoAnteriorDe(c)?.pendiente
-        ? pesos('saldo_de_antes_por_pagar', saldoAnteriorDe(c)?.pendiente)
+      ...(saldoDeAntes?.pendiente
+        ? pesos('saldo_de_antes_por_pagar', saldoDeAntes.pendiente)
+        : {}),
+      // Lo que está en un acuerdo vigente no es mora mientras no se venza una cuota (BK2 G5).
+      ...(acuerdo && cuota
+        ? {
+            acuerdo_de_pago: {
+              ...pesos('pendiente', acuerdo.pendiente_centavos),
+              cuota_que_sigue: {
+                ...pesos('valor', cuota.pendiente_centavos),
+                fecha_limite: fechaDeDia(cuota.vence),
+                vencida: cuotaVencida(cuota),
+              },
+            },
+          }
         : {}),
       proximo_periodo: proximo
         ? {

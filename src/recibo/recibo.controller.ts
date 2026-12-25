@@ -1,10 +1,18 @@
-import { Controller, Get, Param, UseGuards } from '@nestjs/common';
+import {
+  applyDecorators,
+  Controller,
+  Get,
+  Param,
+  StreamableFile,
+  UseGuards,
+} from '@nestjs/common';
 import {
   ApiBearerAuth,
   ApiConflictResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
+  ApiProduces,
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
@@ -23,6 +31,22 @@ import {
 import { ReciboService } from './recibo.service';
 
 const SIN_SESION = 'Falta el token, está vencido o no es del rol esperado.';
+
+const ApiReciboAnulado = (rol: string) =>
+  applyDecorators(
+    ApiOperation({
+      summary: `Recibo de un pago anulado, marcado «ANULADO» (${rol})`,
+      description:
+        'Se arma al pedirlo, con el número y el código del original, y no se guarda. El original y su huella no cambian.',
+    }),
+    ApiProduces('application/pdf'),
+    ApiOkResponse({ schema: { type: 'string', format: 'binary' } }),
+    ApiUnauthorizedResponse({ description: SIN_SESION }),
+    ApiNotFoundResponse({
+      description: 'El pago no existe, no es tuyo o nunca tuvo recibo.',
+    }),
+    ApiConflictResponse({ description: 'PAGO_NO_ANULADO.' }),
+  );
 
 /** Recibo de un pago aprobado, para el arrendador dueño del pago. */
 @ApiTags('Recibos')
@@ -54,6 +78,15 @@ export class ReciboController {
     @ArrendadorActual() arrendadorId: string,
   ) {
     return this.recibos.reciboDeArrendador(id, arrendadorId);
+  }
+
+  @Get(':id/recibo/anulado/pdf')
+  @ApiReciboAnulado('arrendador')
+  anulado(
+    @Param('id', ParseIdPipe) id: string,
+    @ArrendadorActual() arrendadorId: string,
+  ): Promise<StreamableFile> {
+    return this.recibos.anuladoDeArrendador(id, arrendadorId);
   }
 }
 
@@ -143,5 +176,15 @@ export class ReciboInquilinoController {
     @InquilinoActual() inquilinoId: string,
   ) {
     return this.recibos.reciboDelInquilino(inquilinoId, id, pagoId);
+  }
+
+  @Get('contratos/:id/pagos/:pagoId/recibo/anulado/pdf')
+  @ApiReciboAnulado('inquilino')
+  anulado(
+    @Param('id', ParseIdPipe) id: string,
+    @Param('pagoId', ParseIdPipe) pagoId: string,
+    @InquilinoActual() inquilinoId: string,
+  ): Promise<StreamableFile> {
+    return this.recibos.anuladoDelInquilino(inquilinoId, id, pagoId);
   }
 }

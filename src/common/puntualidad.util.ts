@@ -1,4 +1,5 @@
 import { PeriodoEstadoCuenta } from './estado-cuenta.util';
+import { aPagarDelMes } from './valor-del-mes.util';
 
 /** Un pago APROBADO con la fecha en que el inquilino dice que pagó. */
 export interface PagoAprobadoConFecha {
@@ -23,7 +24,7 @@ function mismoMesUTC(a: Date, b: Date): boolean {
 
 /**
  * Fecha en que se completó el canon del período: la `fecha_reportada` del pago aprobado que hace que
- * la suma de los aprobados del período alcance el canon. Los pagos se ordenan por `fecha_reportada` y,
+ * la suma de los aprobados del período alcance lo que había que pagar. Los pagos se ordenan por `fecha_reportada` y,
  * a igual fecha, por `creado_en`. `null` si nunca lo alcanzan.
  */
 function fechaEnQueSeCompleto(
@@ -40,7 +41,7 @@ function fechaEnQueSeCompleto(
   let suma = 0;
   for (const pago of delPeriodo) {
     suma += pago.monto_centavos;
-    if (suma >= periodo.canon_vigente_centavos) {
+    if (suma >= aPagarDelMes(periodo)) {
       return pago.fecha_reportada;
     }
   }

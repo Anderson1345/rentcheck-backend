@@ -78,6 +78,8 @@ export function construirPdfCompleto(
         normal(
           `Llaves devueltas: ${dice_arrendador.llaves_devueltas ? 'sí' : 'no'}.`,
         );
+        const { juegos_de_llaves } = dice_arrendador;
+        if (juegos_de_llaves) normal(`Juegos de llaves: ${juegos_de_llaves}.`);
       }
 
       titulo(

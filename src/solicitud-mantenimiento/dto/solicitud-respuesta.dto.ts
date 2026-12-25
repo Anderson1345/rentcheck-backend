@@ -1,10 +1,15 @@
 import { ApiProperty } from '@nestjs/swagger';
 import {
   EstadoSolicitudMantenimiento,
+  FranjaVisita,
+  RespuestaArreglo,
+  RolSolicitante,
+  TipoSeguimientoArreglo,
   TipoUnidad,
   UrgenciaMantenimiento,
   UsoPermitido,
 } from '@prisma/client';
+import { CobroArregloDto } from './cobro-arreglo.dto';
 
 // Respuestas de los endpoints de mantenimiento (B-67). Las clases solo DESCRIBEN lo que ya devuelve
 // el servicio (src/solicitud-mantenimiento/solicitud-mantenimiento.service.ts: `crear`, `listarMias`,
@@ -74,6 +79,81 @@ export class SolicitudBaseDto {
     nullable: true,
   })
   adjunto_tipo!: AdjuntoTipoApi | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  titulo!: string | null;
+
+  /** null en los arreglos anteriores a este dato. */
+  @ApiProperty({ type: String, nullable: true })
+  contrato_id!: string | null;
+
+  /** De quién fue la idea. */
+  @ApiProperty({ enum: RolSolicitante, enumName: 'RolSolicitante' })
+  pedida_por!: RolSolicitante;
+
+  /** Quién lo escribió. ARRENDADOR con `pedida_por` INQUILINO: dice que se lo pidieron de palabra. */
+  @ApiProperty({ enum: RolSolicitante, enumName: 'RolSolicitante' })
+  anotada_por!: RolSolicitante;
+
+  /** Solo si se anotó después: el día en que se pidió (AAAA-MM-DD). */
+  @ApiProperty({ type: String, format: 'date', nullable: true })
+  pedida_el!: string | null;
+
+  /** AAAA-MM-DD. */
+  @ApiProperty({ type: String, format: 'date', nullable: true })
+  visita_en!: string | null;
+
+  @ApiProperty({ enum: FranjaVisita, enumName: 'FranjaVisita', nullable: true })
+  visita_franja!: FranjaVisita | null;
+
+  /** Lo último que respondió quien vive ahí. null: no ha respondido, y eso no es un sí. */
+  @ApiProperty({
+    enum: RespuestaArreglo,
+    enumName: 'RespuestaArreglo',
+    nullable: true,
+  })
+  respuesta_inquilino!: RespuestaArreglo | null;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  respondida_en!: Date | null;
+
+  @ApiProperty()
+  veces_reabierta!: number;
+
+  /** Días entre que se pidió y quedó RESUELTO. null si no está resuelto o no se sabe. */
+  @ApiProperty({ type: Number, nullable: true })
+  dias_que_tomo!: number | null;
+}
+
+export class SeguimientoArregloDto {
+  @ApiProperty()
+  id!: string;
+
+  @ApiProperty({ enum: RolSolicitante, enumName: 'RolSolicitante' })
+  autor!: RolSolicitante;
+
+  @ApiProperty({
+    enum: TipoSeguimientoArreglo,
+    enumName: 'TipoSeguimientoArreglo',
+  })
+  tipo!: TipoSeguimientoArreglo;
+
+  @ApiProperty({ type: String, nullable: true })
+  texto!: string | null;
+
+  /** URL firmada, o null si no tiene archivo o no está disponible. */
+  @ApiProperty({ type: String, nullable: true })
+  archivo_url!: string | null;
+
+  @ApiProperty({
+    enum: ['IMAGEN', 'PDF'],
+    enumName: 'ComprobanteTipo',
+    nullable: true,
+  })
+  archivo_tipo!: 'IMAGEN' | 'PDF' | null;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  creado_en!: Date;
 }
 
 /** Respuesta 201 de `POST /solicitudes-mantenimiento` (y de la repetición idempotente). */
@@ -84,6 +164,20 @@ export class SolicitudCreadaDto extends SolicitudBaseDto {}
  * qué unidad es, usa `unidad_id` o el filtro `?contratoId=` de la lista.
  */
 export class SolicitudInquilinoDto extends SolicitudBaseDto {}
+
+export class DetalleSolicitudInquilinoDto extends SolicitudInquilinoDto {
+  /** Del más viejo al más nuevo. Las facturas de quien arrienda solo salen si propuso cobrar una parte. */
+  @ApiProperty({ type: () => [SeguimientoArregloDto] })
+  seguimientos!: SeguimientoArregloDto[];
+
+  /** Propuestas sobre quién paga, del más viejo al más nuevo. */
+  @ApiProperty({ type: () => [CobroArregloDto] })
+  cobros!: CobroArregloDto[];
+
+  /** Ids de las normas que tratan de arreglos en vivienda. No dicen quién debe pagar este. */
+  @ApiProperty({ type: [String] })
+  base_legal!: string[];
+}
 
 export class InmuebleDeSolicitudDto {
   @ApiProperty()
@@ -178,4 +272,28 @@ export class SolicitudArrendadorDto extends SolicitudBaseDto {
 
   @ApiProperty({ type: () => InquilinoDeSolicitudDto })
   inquilino!: InquilinoDeSolicitudDto;
+
+  @ApiProperty({ type: Number, nullable: true })
+  costo_centavos!: number | null;
+
+  /** De un tercero: solo sale en las respuestas de quien arrienda. */
+  @ApiProperty({ type: String, nullable: true })
+  lo_arreglo_nombre!: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  lo_arreglo_telefono!: string | null;
+}
+
+export class DetalleSolicitudArrendadorDto extends SolicitudArrendadorDto {
+  /** Del más viejo al más nuevo. */
+  @ApiProperty({ type: () => [SeguimientoArregloDto] })
+  seguimientos!: SeguimientoArregloDto[];
+
+  /** Propuestas sobre quién paga, del más viejo al más nuevo. */
+  @ApiProperty({ type: () => [CobroArregloDto] })
+  cobros!: CobroArregloDto[];
+
+  /** Ids de las normas que tratan de arreglos en vivienda. No dicen quién debe pagar este. */
+  @ApiProperty({ type: [String] })
+  base_legal!: string[];
 }

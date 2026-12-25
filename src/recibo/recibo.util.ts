@@ -15,7 +15,16 @@ export const URL_PUBLICA_POR_DEFECTO =
 const PREFIJO_ETIQUETA: Record<TipoDocumentoEmitido, string> = {
   RECIBO: 'R',
   PAZ_Y_SALVO: 'PS',
+  ACUERDO_PAGO: 'AP',
 };
+
+/** Página pública y carpeta del bucket de cada tipo. */
+const LUGAR: Record<TipoDocumentoEmitido, { pagina: string; carpeta: string }> =
+  {
+    RECIBO: { pagina: 'recibo', carpeta: 'recibos' },
+    PAZ_Y_SALVO: { pagina: 'paz-y-salvo', carpeta: 'paz-y-salvo' },
+    ACUERDO_PAGO: { pagina: 'acuerdo-de-pago', carpeta: 'acuerdos-de-pago' },
+  };
 
 /** "R-000123": prefijo del tipo y el número con 6 dígitos (más de 6 no se recorta). */
 export function etiquetaDocumento(
@@ -55,16 +64,14 @@ export function urlBasePublica(): string {
 }
 
 /**
- * Enlace público de verificación (el del QR): `${URL_PUBLICA_BACKEND}/verificar/recibo/${codigo}` o, para el
- * paz y salvo, `.../verificar/paz-y-salvo/${codigo}` (sin barra final en la base). Sin tipo, el del recibo.
+ * Enlace público de verificación (el del QR): `${URL_PUBLICA_BACKEND}/verificar/recibo/${codigo}`, y la
+ * página de `LUGAR` para los demás tipos (sin barra final en la base). Sin tipo, el del recibo.
  */
 export function urlVerificacion(
   codigo: string,
   tipo: TipoDocumentoEmitido = TipoDocumentoEmitido.RECIBO,
 ): string {
-  const ruta =
-    tipo === TipoDocumentoEmitido.PAZ_Y_SALVO ? 'paz-y-salvo' : 'recibo';
-  return `${urlBasePublica()}/verificar/${ruta}/${codigo}`;
+  return `${urlBasePublica()}/verificar/${LUGAR[tipo].pagina}/${codigo}`;
 }
 
 /**
@@ -78,8 +85,6 @@ export function rutaDeDocumento(
   numero: number,
   hashSha256: string,
 ): string {
-  const carpeta =
-    tipo === TipoDocumentoEmitido.RECIBO ? 'recibos' : 'paz-y-salvo';
   const nombre = tipo.toLowerCase().replace(/_/g, '-');
-  return `${carpeta}/${arrendadorId}/${nombre}-${String(numero).padStart(6, '0')}-${hashSha256.slice(0, 10)}.pdf`;
+  return `${LUGAR[tipo].carpeta}/${arrendadorId}/${nombre}-${String(numero).padStart(6, '0')}-${hashSha256.slice(0, 10)}.pdf`;
 }

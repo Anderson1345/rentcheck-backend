@@ -8,29 +8,35 @@ import {
   UrgenciaMantenimiento,
 } from '@prisma/client';
 import {
-  calcularEstadoCuenta,
+  calcularCuenta,
   DatosIncrementoParaEstadoCuenta,
+  estaEnMora,
+  extrasDe,
+  type ExtrasDeCuenta,
   PeriodoEstadoCuenta,
 } from './estado-cuenta.util';
 import { sumarDiasUTC } from './fechas-contrato.util';
 import { incrementoDisponibleDesde } from './incremento-disponible.util';
+import { sumar } from './sumar';
 import {
   DatosTerminacion,
   fechaFinParaEstadoCuenta,
   resumenTerminacion,
 } from './terminacion.util';
+import { aPagarDelMes, faltaDelMes } from './valor-del-mes.util';
 
 // Panel del arrendador (B-58). TODA la regla vive aquí, en una función pura: el servicio solo lee por
 // lote y la llama, y `hoy` llega inyectado (siempre `hoyEnBogota()`), nunca se lee el reloj.
 //
 // Definiciones (decisiones D1 a D8 del diagnóstico de B0.6-A2):
 // - Un período pertenece al mes de su FECHA LÍMITE (así lo hace `calcularEstadoCuenta`).
-// - Recaudo del mes: por período, esperado = canon del período; aprobado = min(aprobado, canon);
+// - Recaudo del mes: por período, esperado = canon del período menos su descuento (BK2 G3); aprobado = min(aprobado, canon);
 //   en revisión = (solo con el período EN_REVISION) min(pagos PENDIENTE, canon − aprobado); sin
 //   reportar = lo que falta. Las tres últimas suman siempre el esperado.
 // - Ingresos y tendencia: caja real, pagos APROBADOS por `fecha_reportada`, sin tope por canon.
 // - Mora: períodos VENCIDO o PARCIAL de cualquier contrato con períodos (ACTIVO, VENCIDO,
-//   TERMINADO_ANTICIPADAMENTE); el saldo es canon − aprobado. EN_REVISION no es mora.
+//   TERMINADO_ANTICIPADAMENTE); el saldo es canon − aprobado. EN_REVISION no es mora, ni lo que cubre un acuerdo de pago
+//   al día (`estaEnMora`, BK2 G5).
 // - Nunca se usa `Contrato.estado_pago` guardado ni el canon de hoy para meses pasados.
 //
 // B0.7-B (B-82, D-14): morosos (quién me debe), año en curso frente al anterior, ingresos por inmueble,
@@ -59,7 +65,11 @@ export interface PagoParaPanel {
   fecha_reportada: Date;
 }
 
-export interface ContratoParaPanel extends DatosTerminacion {
+/** Con todo lo que cambia la cuenta: así lo arma siempre el servicio. */
+export type ContratoDelPanel = ContratoParaPanel & ExtrasDeCuenta;
+
+export interface ContratoParaPanel
+  extends DatosTerminacion, Partial<ExtrasDeCuenta> {
   id: string;
   unidad_id: string;
   /** Nombre de la unidad. */
@@ -138,7 +148,7 @@ export interface PeriodoMorosoPanel {
   /** "AAAA-MM-DD": primer día del mes. */
   periodo: string;
   estado: 'VENCIDO' | 'PARCIAL';
-  /** Canon del período − aprobado. */
+  /** Lo que falta del mes. */
   saldo_centavos: number;
 }
 
@@ -190,6 +200,15 @@ export interface InmueblePanel {
 export interface MesDeLaVentana extends MesAnioPanel {
   /** Todos los inmuebles, en el orden de `por_inmueble`; suman `actual_centavos`. */
   por_inmueble: { inmueble_id: string; ingresos_centavos: number }[];
+}
+
+/** Los meses terminados de la ventana frente a los mismos del año anterior (BK2 G1). */
+export interface ComparacionDeMeses {
+  desde: string;
+  hasta: string;
+  meses: number;
+  actual_centavos: number;
+  anterior_centavos: number;
 }
 
 export const ESTADOS_OCUPACION_UNIDAD = [
@@ -276,7 +295,7 @@ function generaPeriodos(contrato: ContratoParaPanel): boolean {
 }
 
 /**
- * Los mismos períodos que `periodosDelContrato` (única fuente de la regla): `calcularEstadoCuenta`
+ * Los mismos períodos que `periodosDelContrato` (única fuente de la regla): `calcularCuenta`
  * con la fecha de fin efectiva de la terminación. Los pagos RECHAZADO y REEMPLAZADO no cuentan.
  */
 function periodosDe(
@@ -286,7 +305,7 @@ function periodosDe(
   if (!generaPeriodos(contrato)) {
     return [];
   }
-  return calcularEstadoCuenta(
+  return calcularCuenta(
     {
       fecha_inicio: contrato.fecha_inicio,
       fecha_fin: fechaFinParaEstadoCuenta(contrato),
@@ -296,6 +315,7 @@ function periodosDe(
     },
     contrato.incrementos_ipc,
     contrato.pagos,
+    extrasDe(contrato),
     hoy,
   );
 }
@@ -390,13 +410,44 @@ function construirUltimosMeses(
   return mesesHastaHoy(hoy, MESES_DE_LA_VENTANA).map((mes) => ({
     mes,
     actual_centavos: de(mes),
-    anterior_centavos: de(`${Number(mes.slice(0, 4)) - 1}${mes.slice(4)}`),
+    anterior_centavos: de(mesDelAnioAnterior(mes)),
     por_inmueble: inmuebles.map((inmueble_id) => ({
       inmueble_id,
       ingresos_centavos: de(`${mes} ${inmueble_id}`),
     })),
   }));
 }
+
+/**
+ * El mes en curso no entra: está a medias. Tampoco un mes cuyo par es anterior al primer ingreso registrado: ahí no hubo
+ * cero, no se llevaban las cuentas. Si no queda ninguno, no hay con qué comparar.
+ */
+export function compararMeses(
+  ventana: MesDeLaVentana[],
+  contratos: ContratoParaPanel[],
+): ComparacionDeMeses | null {
+  const primero = contratos
+    .flatMap((c) => c.pagos)
+    .filter((p) => p.estado === 'APROBADO')
+    .map((p) => claveMes(p.fecha_reportada))
+    .reduce<string | null>((a, b) => (a === null || b < a ? b : a), null);
+  const comparables = ventana
+    .slice(0, -1)
+    .filter(
+      ({ mes }) => primero !== null && mesDelAnioAnterior(mes) >= primero,
+    );
+  if (comparables.length === 0) return null;
+  return {
+    desde: comparables[0].mes,
+    hasta: comparables[comparables.length - 1].mes,
+    meses: comparables.length,
+    actual_centavos: sumar(comparables.map((m) => m.actual_centavos)),
+    anterior_centavos: sumar(comparables.map((m) => m.anterior_centavos)),
+  };
+}
+
+const mesDelAnioAnterior = (mes: string): string =>
+  `${Number(mes.slice(0, 4)) - 1}${mes.slice(4)}`;
 
 /** Suma en `meses` (índice 0 = enero) los ingresos del año en curso (1 de enero a hoy) de un contrato. */
 function sumarIngresosDelAnio(
@@ -477,7 +528,7 @@ export function construirPanel(
     for (const periodo of periodos) {
       if (claveMes(periodo.periodo) === mes) {
         tienePeriodoEnElMes = true;
-        const canon = periodo.canon_vigente_centavos;
+        const canon = aPagarDelMes(periodo);
         const aprobado = Math.min(periodo.monto_aprobado_centavos, canon);
         const pendiente =
           periodo.estado === 'EN_REVISION'
@@ -501,12 +552,9 @@ export function construirPanel(
         );
       }
 
-      if (periodo.estado === 'VENCIDO' || periodo.estado === 'PARCIAL') {
+      if (estaEnMora(periodo)) {
         tieneMora = true;
-        const saldo = Math.max(
-          0,
-          periodo.canon_vigente_centavos - periodo.monto_aprobado_centavos,
-        );
+        const saldo = faltaDelMes(periodo);
         mora.periodos += 1;
         mora.total_centavos += saldo;
         enMora.push({

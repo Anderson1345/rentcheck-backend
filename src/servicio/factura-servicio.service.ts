@@ -18,6 +18,7 @@ import { alertarAlInquilinoDelContrato } from '../alerta/crear-alerta';
 import { AlmacenamientoService } from '../almacenamiento/almacenamiento.service';
 import { extensionDeComprobante } from '../common/comprobante-tipo.util';
 import { contratoVinculadoDelInquilino } from '../common/contrato-vinculado-inquilino';
+import { tipoDeComprobante } from '../common/comprobante-tipo.util';
 import { firmarTolerante } from '../common/firma-tolerante';
 import { calcularHuellaDeCuerpo } from '../common/huella-idempotencia.util';
 import { bloquearContrato } from '../contrato/reglas-contrato';
@@ -301,6 +302,7 @@ export class FacturaServicioService {
       });
       await alertarAlInquilinoDelContrato(tx, contrato_id, {
         tipo: TipoAlerta.PARTE_CAMBIO,
+        factura_id: factura.id,
         mensaje: textoFacturaAnulada(factura.servicio, factura.mes),
       });
     }
@@ -337,7 +339,6 @@ export class FacturaServicioService {
       mes,
       ...resto
     } = factura;
-    void inmueble_id;
     const firmar = (ruta: string | null, que: string) =>
       firmarTolerante(
         this.almacenamiento,
@@ -347,6 +348,7 @@ export class FacturaServicioService {
       );
     return {
       ...resto,
+      inmueble_id,
       mes: textoDelMes(mes),
       compartida: contrato_id === null,
       subida_en: creado_en,
@@ -355,7 +357,10 @@ export class FacturaServicioService {
         comprobante_ruta,
         pago_confirmado_en,
       }),
+      pago_confirmado: pago_confirmado_en !== null,
       con_comprobante: comprobante_ruta !== null,
+      foto_tipo: tipoDeComprobante(foto_ruta),
+      comprobante_tipo: tipoDeComprobante(comprobante_ruta),
       foto_url: await firmar(foto_ruta, 'la foto'),
       comprobante_url: await firmar(comprobante_ruta, 'el comprobante'),
     };

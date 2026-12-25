@@ -1,7 +1,7 @@
 import type { TipoServicio } from '@prisma/client';
 import { textoDelMes } from '../../servicio/al-dia.util';
 import { NOMBRE_SERVICIO } from '../../servicio/reparto/textos-reparto';
-import { mesYAnio } from '../formato-recibo';
+import { mesYAnio, montoEnPesos } from '../formato-recibo';
 
 export const CONCEPTOS_PAZ_Y_SALVO = [
   'ARRIENDO',
@@ -10,6 +10,7 @@ export const CONCEPTOS_PAZ_Y_SALVO = [
   'GAS',
   'INTERNET',
   'ADMINISTRACION',
+  'ARREGLOS',
   'EMPRESAS_DE_SERVICIOS',
   'DEPOSITO',
 ] as const;
@@ -34,6 +35,12 @@ export interface MesDeServicio {
   servicio: TipoServicio;
   mes: Date;
   con_respaldo: boolean;
+}
+
+/** Lo de quién paga los arreglos que un paz y salvo no puede dar por cerrado (BK2 G3). */
+export interface LoDeArreglos {
+  sin_responder: number;
+  por_descontar_centavos: number;
 }
 
 /** Los meses seguidos van juntos: «de enero de 2026 a marzo de 2026 y mayo de 2026». */
@@ -73,6 +80,7 @@ function renglon(
 export function gruposDelPazYSalvo(datos: {
   mesesPagados: Date[];
   servicios: MesDeServicio[];
+  arreglos?: LoDeArreglos;
 }): GruposDelServidor {
   const con_respaldo: RenglonPazYSalvo[] = [];
   const sin_comprobar: RenglonPazYSalvo[] = [];
@@ -102,7 +110,28 @@ export function gruposDelPazYSalvo(datos: {
       sin_comprobar.push(renglon(concepto, titulo, de(false)));
     }
   }
+  const { sin_responder = 0, por_descontar_centavos = 0 } =
+    datos.arreglos ?? {};
+  const deArreglos = [
+    ...(sin_responder > 0
+      ? [
+          sin_responder === 1
+            ? 'Arreglos: hay una propuesta sobre quién paga uno, sin responder.'
+            : `Arreglos: hay ${sin_responder} propuestas sobre quién los paga, sin responder.`,
+        ]
+      : []),
+    ...(por_descontar_centavos > 0
+      ? [
+          `Saldo a favor de quien vive ahí, por arreglos que pagó y no se han descontado: ${montoEnPesos(por_descontar_centavos)}.`,
+        ]
+      : []),
+  ];
   sin_comprobar.push(
+    ...deArreglos.map((texto) => ({
+      concepto: 'ARREGLOS' as const,
+      meses: [],
+      texto,
+    })),
     {
       concepto: 'EMPRESAS_DE_SERVICIOS',
       meses: [],

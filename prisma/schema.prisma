@@ -37,6 +37,7 @@ model Arrendador {
   /// Cuenta cerrada: sin datos personales y sin poder entrar. La fila se conserva.
   baja_en             DateTime? @db.Timestamptz(3)
   aceptaciones        AceptacionPolitica[]
+  invitaciones_tomadas InvitacionArriendo[]
   dispositivos_push DispositivoPush[]
   preferencias_aviso PreferenciaAviso[]
 }
@@ -178,6 +179,7 @@ model Inquilino {
   sesiones_desde    DateTime?   @db.Timestamptz(3)
   baja_en           DateTime?   @db.Timestamptz(3)
   aceptaciones      AceptacionPolitica[]
+  arriendos_propios ArriendoPropio[]
   dispositivos_push DispositivoPush[]
   preferencias_aviso PreferenciaAviso[]
 }
@@ -279,6 +281,14 @@ model Contrato {
   fotos_inventario      FotoInventario[]
   alertas               Alerta[]
   documentos_emitidos   DocumentoEmitido[]
+  anulaciones_paz_y_salvo AnulacionPazYSalvo[]
+  arreglos              SolicitudMantenimiento[]
+  cobros_arreglo        CobroArreglo[]
+  actas_entrega         ActaEntrega[]
+  descuentos_canon      DescuentoCanon[]
+  acuerdos_pago         AcuerdoPago[]
+  soportes              SoporteContrato[]
+  arriendo_propio       ArriendoPropio?
   hechos                Hecho[]
   desacuerdos           Desacuerdo[]
   enlaces               EnlacePrivado[]
@@ -314,6 +324,10 @@ enum AcuerdoContrato {
 enum ConceptoPago {
   CANON
   SALDO_ANTERIOR
+  /// Abona a un cobro aparte por un arreglo (BK2 G3). Tampoco es de ningún mes.
+  ARREGLO
+  /// Una cuota de un acuerdo de pago (BK2 G5). Cubre lo del acuerdo, de lo más viejo a lo más nuevo.
+  CUOTA_ACUERDO
 }
 
 
@@ -494,6 +508,12 @@ model Pago {
   registrado_por  RolSolicitante @default(INQUILINO)
   /// SALDO_ANTERIOR no es de ningún mes: su `periodo` es el mes anterior a `Contrato.cuentas_desde` (BK1 F3).
   concepto        ConceptoPago   @default(CANON)
+  /// Solo con concepto ARREGLO: a qué cobro abona.
+  cobro_arreglo_id String?       @db.Uuid
+  cobro_arreglo   CobroArreglo?  @relation(fields: [cobro_arreglo_id], references: [id], onDelete: Restrict)
+  /// Solo con concepto CUOTA_ACUERDO: qué cuota paga.
+  cuota_id        String?        @db.Uuid
+  cuota           CuotaAcuerdo?  @relation(fields: [cuota_id], references: [id], onDelete: Restrict)
   /// Quién entregó y quién recibió la plata, si se escribió: a veces es un familiar (hasta 80 caracteres).
   entregado_por   String?
   recibido_por    String?
@@ -513,6 +533,10 @@ model Pago {
   hechos          Hecho[]
   desacuerdos     Desacuerdo[]
   enlaces         EnlacePrivado[]
+  pago_propio     PagoPropio?
+
+  @@index([cobro_arreglo_id])
+  @@index([cuota_id])
 }
 
 enum TipoDesacuerdo {
@@ -612,6 +636,7 @@ model EnlacePrivado {
 enum TipoDocumentoEmitido {
   RECIBO
   PAZ_Y_SALVO
+  ACUERDO_PAGO
 }
 
 enum AlcancePazYSalvo {
@@ -637,6 +662,9 @@ model DocumentoEmitido {
   emitido_en          DateTime             @default(now())
   pago_id             String?              @unique @db.Uuid
   pago                Pago?                @relation(fields: [pago_id], references: [id], onDelete: Restrict)
+  /// Solo en ACUERDO_PAGO: uno por acuerdo aceptado (BK2 G5).
+  acuerdo_id          String?              @unique @db.Uuid
+  acuerdo             AcuerdoPago?         @relation(fields: [acuerdo_id], references: [id], onDelete: Restrict)
   fecha_corte         DateTime?            @db.Date
   /// Solo en PAZ_Y_SALVO; nulo es el de cánones de siempre (BK1 F13).
   alcance             AlcancePazYSalvo?
@@ -644,9 +672,42 @@ model DocumentoEmitido {
   contenido           Json?
   anulado_en          DateTime?
   hechos              Hecho[]
+  anulaciones         AnulacionPazYSalvo[]
 
   @@unique([arrendador_id, tipo, numero])
   @@unique([codigo_verificacion])
+}
+
+enum MotivoAnulacionPazYSalvo {
+  DATO_EQUIVOCADO
+  CUENTA_EQUIVOCADA
+  OTRO
+}
+
+enum EstadoAnulacionPazYSalvo {
+  PEDIDA
+  ACEPTADA
+  NO_ACEPTADA
+  RETIRADA
+}
+
+/// Quien arrienda pide anular un paz y salvo y quien vive ahí responde (BK2 G1). Una PEDIDA por documento: índice único
+/// parcial anulacion_paz_y_salvo_una_abierta, escrito a mano en la migración.
+model AnulacionPazYSalvo {
+  id           String                   @id @default(uuid()) @db.Uuid
+  documento_id String                   @db.Uuid
+  documento    DocumentoEmitido         @relation(fields: [documento_id], references: [id], onDelete: Restrict)
+  contrato_id  String                   @db.Uuid
+  contrato     Contrato                 @relation(fields: [contrato_id], references: [id], onDelete: Restrict)
+  motivo       MotivoAnulacionPazYSalvo
+  mensaje      String?
+  estado       EstadoAnulacionPazYSalvo @default(PEDIDA)
+  pedida_en    DateTime                 @db.Timestamptz(3)
+  /// Cuándo se respondió o se retiró.
+  cerrada_en   DateTime?                @db.Timestamptz(3)
+
+  @@index([documento_id, pedida_en(sort: Desc)])
+  @@index([contrato_id])
 }
 
 enum UrgenciaMantenimiento {
@@ -679,6 +740,223 @@ model SolicitudMantenimiento {
   resuelta_en    DateTime?                    @db.Timestamptz(3)
   alertas        Alerta[]
   hechos         Hecho[]
+
+  // BK2 G2. Todo opcional: un arreglo de antes se queda como estaba.
+  titulo              String?
+  /// Nulo en los de antes: su contrato lo busca `contratoDeSolicitud`.
+  contrato_id         String?            @db.Uuid
+  contrato            Contrato?          @relation(fields: [contrato_id], references: [id], onDelete: Restrict)
+  /// De quién fue la idea.
+  pedida_por          RolSolicitante     @default(INQUILINO)
+  /// Quién lo escribió en la app: quien arrienda puede anotar lo que le pidieron de palabra.
+  anotada_por         RolSolicitante     @default(INQUILINO)
+  /// Solo si se anotó después: el día en que se pidió de verdad.
+  pedida_el           DateTime?          @db.Date
+  visita_en           DateTime?          @db.Date
+  visita_franja       FranjaVisita?
+  /// Datos de un tercero: solo los ve quien arrienda y se borran con su cuenta.
+  lo_arreglo_nombre   String?
+  lo_arreglo_telefono String?
+  /// Solo lo ve quien arrienda, salvo que proponga cobrar una parte.
+  costo_centavos      Int?
+  respuesta_inquilino RespuestaArreglo?
+  respondida_en       DateTime?          @db.Timestamptz(3)
+  veces_reabierta     Int                @default(0)
+  seguimientos        SeguimientoArreglo[]
+  cobros              CobroArreglo[]
+
+  @@index([contrato_id])
+}
+
+enum FranjaVisita {
+  MANANA
+  TARDE
+}
+
+enum RespuestaArreglo {
+  QUEDO_BIEN
+  SIGUE_DANADO
+}
+
+enum TipoSeguimientoArreglo {
+  NOTA
+  FOTO
+  FACTURA
+}
+
+/// Lo que cada parte va contando de un arreglo (BK2 G2). Solo se agrega.
+model SeguimientoArreglo {
+  id           String                 @id @default(uuid()) @db.Uuid
+  solicitud_id String                 @db.Uuid
+  solicitud    SolicitudMantenimiento @relation(fields: [solicitud_id], references: [id], onDelete: Restrict)
+  autor        RolSolicitante
+  tipo         TipoSeguimientoArreglo
+  texto        String?
+  archivo_ruta String?
+  creado_en    DateTime               @default(now()) @db.Timestamptz(3)
+
+  @@index([solicitud_id, creado_en])
+}
+
+enum SentidoCobroArreglo {
+  /// Quien arrienda propone que quien vive ahí pague una parte.
+  LO_PAGA_EL_INQUILINO
+  /// Quien vive ahí lo pagó y pide que se lo descuenten del arriendo.
+  SE_LE_DESCUENTA
+}
+
+enum EstadoCobroArreglo {
+  PROPUESTO
+  ACEPTADO
+  NO_ACEPTADO
+  RETIRADO
+}
+
+/// Solo vale si la otra parte lo acepta desde su cuenta. Nunca más de uno propuesto o aceptado por arreglo y sentido
+/// (índice único parcial en la migración).
+model CobroArreglo {
+  id                String                 @id @default(uuid()) @db.Uuid
+  solicitud_id      String                 @db.Uuid
+  solicitud         SolicitudMantenimiento @relation(fields: [solicitud_id], references: [id], onDelete: Restrict)
+  contrato_id       String                 @db.Uuid
+  contrato          Contrato               @relation(fields: [contrato_id], references: [id], onDelete: Restrict)
+  sentido           SentidoCobroArreglo
+  valor_centavos    Int
+  /// Texto corto de quien lo propuso.
+  motivo            String?
+  estado            EstadoCobroArreglo     @default(PROPUESTO)
+  propuesto_por     RolSolicitante
+  creado_en         DateTime               @default(now()) @db.Timestamptz(3)
+  /// Cuándo se aceptó, no se aceptó o se retiró.
+  cerrado_en        DateTime?              @db.Timestamptz(3)
+  /// Quién pidió quitar lo que falta por descontar. Nulo si nadie, o si la otra parte ya respondió.
+  quitar_pedido_por RolSolicitante?
+  quitar_pedido_en  DateTime?              @db.Timestamptz(3)
+  pagos             Pago[]
+  descuentos        DescuentoCanon[]
+  acuerdos          CubiertoPorAcuerdo[]
+
+  @@index([solicitud_id, creado_en])
+  @@index([contrato_id])
+}
+
+enum EstadoAcuerdoPago {
+  PROPUESTO
+  VIGENTE
+  CUMPLIDO
+  NO_ACEPTADO
+  RETIRADO
+  /// Otro ocupó su lugar: una contrapropuesta, o un cambio que se aceptó.
+  REEMPLAZADO
+  /// Se dejó antes de completarse: lo que faltaba volvió a sus meses.
+  TERMINADO
+}
+
+enum TipoSoporte {
+  /// Lo que contestó la empresa de un servicio.
+  RESPUESTA_EMPRESA
+  COMUNICACION
+  OTRO
+}
+
+/// Un papel que una de las partes guarda con el arriendo (BK2 G6). No se borra ni se cambia: se retira con motivo.
+model SoporteContrato {
+  id              String         @id @default(uuid()) @db.Uuid
+  contrato_id     String         @db.Uuid
+  contrato        Contrato       @relation(fields: [contrato_id], references: [id], onDelete: Restrict)
+  subido_por      RolSolicitante
+  tipo            TipoSoporte
+  titulo          String
+  /// La que dice el documento.
+  fecha_documento DateTime       @db.Date
+  ruta            String
+  /// SHA-256 del archivo tal como se subió.
+  huella          String
+  creado_en       DateTime       @default(now()) @db.Timestamptz(3)
+  retirado_en     DateTime?      @db.Timestamptz(3)
+  motivo_retiro   String?
+
+  @@index([contrato_id, creado_en])
+}
+
+/// Pagar en cuotas lo que se debe (BK2 G5). No tiene intereses ni cambia el contrato. Hay como máximo uno PROPUESTO y uno
+/// VIGENTE por contrato (índices parciales en la migración). El total es la suma de sus cuotas.
+model AcuerdoPago {
+  id                  String             @id @default(uuid()) @db.Uuid
+  contrato_id         String             @db.Uuid
+  contrato            Contrato           @relation(fields: [contrato_id], references: [id], onDelete: Restrict)
+  estado              EstadoAcuerdoPago  @default(PROPUESTO)
+  propuesto_por       RolSolicitante
+  /// Huella de la deuda que se vio al proponer: si al aceptar es otra, no se acepta.
+  huella              String
+  /// El que reemplazó.
+  anterior_id         String?            @db.Uuid
+  anterior            AcuerdoPago?       @relation("AcuerdoAnterior", fields: [anterior_id], references: [id], onDelete: Restrict)
+  siguientes          AcuerdoPago[]      @relation("AcuerdoAnterior")
+  propuesto_en        DateTime           @default(now()) @db.Timestamptz(3)
+  aceptado_en         DateTime?          @db.Timestamptz(3)
+  /// Cuándo dejó de estar PROPUESTO o VIGENTE.
+  cerrado_en          DateTime?          @db.Timestamptz(3)
+  /// Quién pidió terminarlo. Nulo si nadie, o si la otra parte ya respondió.
+  terminar_pedido_por RolSolicitante?
+  terminar_pedido_en  DateTime?          @db.Timestamptz(3)
+  cubiertos           CubiertoPorAcuerdo[]
+  cuotas              CuotaAcuerdo[]
+  documento           DocumentoEmitido?
+
+  @@index([contrato_id, propuesto_en])
+}
+
+/// Qué cubre un acuerdo: un mes, el saldo de antes o un cobro de un arreglo, con lo que faltaba al proponerlo.
+model CubiertoPorAcuerdo {
+  id               String        @id @default(uuid()) @db.Uuid
+  acuerdo_id       String        @db.Uuid
+  acuerdo          AcuerdoPago   @relation(fields: [acuerdo_id], references: [id], onDelete: Restrict)
+  /// De lo más viejo a lo más nuevo: así lo llenan las cuotas.
+  orden            Int
+  concepto         ConceptoPago
+  /// Solo con CANON: primer día del mes.
+  periodo          DateTime?     @db.Date
+  /// Solo con ARREGLO.
+  cobro_arreglo_id String?       @db.Uuid
+  cobro_arreglo    CobroArreglo? @relation(fields: [cobro_arreglo_id], references: [id], onDelete: Restrict)
+  valor_centavos   Int
+
+  @@unique([acuerdo_id, orden])
+}
+
+model CuotaAcuerdo {
+  id                 String      @id @default(uuid()) @db.Uuid
+  acuerdo_id         String      @db.Uuid
+  acuerdo            AcuerdoPago @relation(fields: [acuerdo_id], references: [id], onDelete: Restrict)
+  numero             Int
+  valor_centavos     Int
+  vence              DateTime    @db.Date
+  /// Los dos avisos de cada cuota salen una sola vez.
+  recordada_en       DateTime?   @db.Timestamptz(3)
+  vencida_avisada_en DateTime?   @db.Timestamptz(3)
+  pagos              Pago[]
+
+  @@unique([acuerdo_id, numero])
+  @@index([vence])
+}
+
+/// Lo que se le descuenta al arriendo de un mes por un cobro aceptado. No es un pago: no suma en ingresos.
+model DescuentoCanon {
+  id             String       @id @default(uuid()) @db.Uuid
+  contrato_id    String       @db.Uuid
+  contrato       Contrato     @relation(fields: [contrato_id], references: [id], onDelete: Restrict)
+  cobro_id       String       @db.Uuid
+  cobro          CobroArreglo @relation(fields: [cobro_id], references: [id], onDelete: Restrict)
+  /// Primer día del mes, como `Pago.periodo`.
+  periodo        DateTime     @db.Date
+  valor_centavos Int
+  creado_en      DateTime     @default(now()) @db.Timestamptz(3)
+  /// Se quitó porque los dos quisieron. La fila se queda.
+  quitado_en     DateTime?    @db.Timestamptz(3)
+
+  @@unique([cobro_id, periodo])
+  @@index([contrato_id, periodo])
 }
 
 
@@ -716,6 +994,32 @@ enum TipoAlerta {
   RECLAMO_RESPONDIDO
   CONTRATO_POR_DECIDIR
   PAGO_REPORTADO
+  ANULACION_PAZ_Y_SALVO_PEDIDA
+  ANULACION_PAZ_Y_SALVO_RESPONDIDA
+  ARREGLO_ANOTADO
+  ARREGLO_VISITA
+  ARREGLO_SEGUIMIENTO
+  ARREGLO_REABIERTO
+  COBRO_ARREGLO_PROPUESTO
+  COBRO_ARREGLO_RESPONDIDO
+  COBRO_ARREGLO_RETIRADO
+  DESCUENTO_QUITAR_PEDIDO
+  DESCUENTO_QUITAR_RESPONDIDO
+  ENTREGA_ENVIADA
+  ENTREGA_RESPONDIDA
+  ENTREGA_SIN_RESPONDER
+  ACUERDO_PROPUESTO
+  ACUERDO_RESPONDIDO
+  ACUERDO_RETIRADO
+  ACUERDO_TERMINAR_PEDIDO
+  ACUERDO_TERMINAR_NO_ACEPTADO
+  ACUERDO_TERMINADO
+  ACUERDO_CUMPLIDO
+  CUOTA_POR_VENCER
+  CUOTA_VENCIDA
+  INVITACION_ARRIENDO_MARCADA
+  INVITACION_ARRIENDO_TOMADA
+  INVITACION_ARRIENDO_RESPONDIDA
 }
 
 /// Destinatario: exactamente uno de arrendador_id e inquilino_id (CHECK alerta_un_solo_destinatario, escrito a mano
@@ -734,6 +1038,9 @@ model Alerta {
   solicitud_mantenimiento     SolicitudMantenimiento? @relation(fields: [solicitud_mantenimiento_id], references: [id])
   pago_id                     String?     @db.Uuid
   pago                        Pago?       @relation(fields: [pago_id], references: [id])
+  /// La factura de una parte o de un reclamo (BK2 G1).
+  factura_id                  String?     @db.Uuid
+  factura                     FacturaServicio? @relation(fields: [factura_id], references: [id])
   /// Primer día del mes que cubre el período al que se refiere la alerta (recordatorio, mora, pago).
   periodo                     DateTime?   @db.Date
   leida                       Boolean     @default(false)
@@ -789,9 +1096,80 @@ model FotoInventario {
   foto_unidad_id String?     @db.Uuid
   foto_unidad    FotoUnidad? @relation(fields: [foto_unidad_id], references: [id], onDelete: Restrict)
   tomada_en      DateTime?   @db.Timestamptz(3)
+  subida_por     RolSolicitante @default(ARRENDADOR)
+  /// Solo las de quien vive ahí: el acta que estaba respondiendo cuando la agregó (BK2 G4).
+  acta_id        String?        @db.Uuid
+  acta           ActaEntrega?   @relation("FotosDelInquilino", fields: [acta_id], references: [id], onDelete: Restrict)
+  en_actas       FotoDeActa[]
+  notas          NotaEntrega[]  @relation("SobreLaFoto")
+  en_notas       NotaEntrega[]  @relation("FotoPropia")
 
   @@unique([contrato_id, foto_unidad_id])
   @@index([foto_unidad_id])
+  @@index([acta_id])
+}
+
+enum EstadoActaEntrega {
+  EN_ARMADO
+  ENVIADA
+  ACEPTADA
+  ACEPTADA_CON_NOTAS
+}
+
+/// Una versión de la entrega o de la devolución (BK2 G4). Después de enviada no cambia: lo nuevo va en otra versión.
+model ActaEntrega {
+  id               String            @id @default(uuid()) @db.Uuid
+  contrato_id      String            @db.Uuid
+  contrato         Contrato          @relation(fields: [contrato_id], references: [id], onDelete: Restrict)
+  momento          Momento
+  version          Int
+  estado           EstadoActaEntrega @default(EN_ARMADO)
+  juegos_de_llaves Int?
+  lectura_agua     String?
+  lectura_luz      String?
+  lectura_gas      String?
+  observacion      String?
+  /// SHA-256 de todo lo que se envió.
+  huella           String?
+  creada_en        DateTime          @default(now()) @db.Timestamptz(3)
+  enviada_en       DateTime?         @db.Timestamptz(3)
+  respondida_en    DateTime?         @db.Timestamptz(3)
+  recordada_en     DateTime?         @db.Timestamptz(3)
+  fotos            FotoDeActa[]
+  notas            NotaEntrega[]
+  fotos_inquilino  FotoInventario[]  @relation("FotosDelInquilino")
+
+  @@unique([contrato_id, momento, version])
+}
+
+/// Las fotos que llevaba una versión enviada.
+model FotoDeActa {
+  acta_id String         @db.Uuid
+  acta    ActaEntrega    @relation(fields: [acta_id], references: [id], onDelete: Restrict)
+  foto_id String         @db.Uuid
+  foto    FotoInventario @relation(fields: [foto_id], references: [id], onDelete: Restrict)
+  orden   Int
+
+  @@id([acta_id, foto_id])
+  @@index([foto_id])
+}
+
+/// Lo que anotó quien vive ahí al aceptar: sobre una foto o, sin ella, en general.
+model NotaEntrega {
+  id             String          @id @default(uuid()) @db.Uuid
+  acta_id        String          @db.Uuid
+  acta           ActaEntrega     @relation(fields: [acta_id], references: [id], onDelete: Restrict)
+  foto_id        String?         @db.Uuid
+  foto           FotoInventario? @relation("SobreLaFoto", fields: [foto_id], references: [id], onDelete: Restrict)
+  texto          String
+  foto_propia_id String?         @db.Uuid
+  foto_propia    FotoInventario? @relation("FotoPropia", fields: [foto_propia_id], references: [id], onDelete: Restrict)
+  orden          Int
+  creada_en      DateTime        @default(now()) @db.Timestamptz(3)
+
+  @@index([acta_id])
+  @@index([foto_id])
+  @@index([foto_propia_id])
 }
 
 
@@ -915,6 +1293,31 @@ enum TipoHecho {
   PARTE_RECLAMADA
   RECLAMO_RESUELTO
   CIERRE_ACEPTADO
+  ANULACION_PAZ_Y_SALVO_PEDIDA
+  ANULACION_PAZ_Y_SALVO_RETIRADA
+  ANULACION_PAZ_Y_SALVO_NO_ACEPTADA
+  PAZ_Y_SALVO_ANULADO
+  ARREGLO_ANOTADO
+  ARREGLO_VISITA
+  ARREGLO_DATOS_CAMBIADOS
+  ARREGLO_SEGUIMIENTO
+  ARREGLO_QUEDO_BIEN
+  ARREGLO_REABIERTO
+  COBRO_ARREGLO_PROPUESTO
+  COBRO_ARREGLO_RESPONDIDO
+  COBRO_ARREGLO_RETIRADO
+  DESCUENTO_QUITAR_PEDIDO
+  DESCUENTO_QUITAR_RESPONDIDO
+  ENTREGA_ENVIADA
+  ENTREGA_RESPONDIDA
+  ACUERDO_PROPUESTO
+  ACUERDO_CAMBIO_ESTADO
+  ACUERDO_TERMINAR_PEDIDO
+  ACUERDO_TERMINAR_NO_ACEPTADO
+  AVISO_COBRO_ABIERTO
+  SOPORTE_GUARDADO
+  SOPORTE_RETIRADO
+  EXPEDIENTE_PEDIDO
 }
 
 enum ActorHecho {
@@ -1114,6 +1517,7 @@ model FacturaServicio {
   mensaje_anulacion       String?
   repartos                RepartoFactura[]
   reclamos                ReclamoParte[]
+  alertas                 Alerta[]
 
   @@index([contrato_id, mes])
   @@index([inmueble_id, mes])
@@ -1243,4 +1647,126 @@ model ReclamoParte {
   @@index([factura_id, contrato_id])
   @@index([contrato_id])
   @@index([parte_id])
+}
+
+enum EstadoArriendoPropio {
+  ACTIVO
+  TERMINADO
+  /// Ya es un contrato: aquí queda de solo lectura.
+  PASO_A_CONTRATO
+}
+
+/// «Mi arriendo» (BK2 G7): lo que anota quien vive en arriendo aunque quien le arrienda no use la app. Son anotaciones
+/// SUYAS: nunca suman en Contrato, Pago, Panel ni Ingresos. En la baja se borra todo.
+model ArriendoPropio {
+  id                String               @id @default(uuid()) @db.Uuid
+  inquilino_id      String               @db.Uuid
+  inquilino         Inquilino            @relation(fields: [inquilino_id], references: [id], onDelete: Restrict)
+  /// Cómo le dice al lugar.
+  lugar             String
+  /// Cómo le dice a quien le arrienda. No sale de su cuenta: ni en la página, ni en avisos, ni en hechos.
+  nombre_arrendador String?
+  valor_centavos    Int
+  dia_pago          Int
+  /// Primer día del mes desde el que anota.
+  desde             DateTime             @db.Date
+  estado            EstadoArriendoPropio @default(ACTIVO)
+  contrato_id       String?              @unique @db.Uuid
+  contrato          Contrato?            @relation(fields: [contrato_id], references: [id], onDelete: Restrict)
+  creado_en         DateTime             @default(now()) @db.Timestamptz(3)
+  terminado_en      DateTime?            @db.Timestamptz(3)
+  pagos             PagoPropio[]
+  danos             DanoPropio[]
+  fotos             FotoPropia[]
+  invitaciones      InvitacionArriendo[]
+
+  @@index([inquilino_id, estado])
+}
+
+/// Un pago que anotó quien vive ahí. No se cambia: se anula y se anota otro.
+model PagoPropio {
+  id             String         @id @default(uuid()) @db.Uuid
+  arriendo_id    String         @db.Uuid
+  arriendo       ArriendoPropio @relation(fields: [arriendo_id], references: [id], onDelete: Cascade)
+  /// Primer día del mes que pagó.
+  mes            DateTime       @db.Date
+  valor_centavos Int
+  fecha          DateTime       @db.Date
+  medio          MedioPago
+  nota           String?
+  foto_ruta      String?
+  creado_en      DateTime       @default(now()) @db.Timestamptz(3)
+  anulado_en     DateTime?      @db.Timestamptz(3)
+  /// El pago del contrato que salió de esta anotación, si quien arrienda lo aceptó con su cuenta.
+  pago_id        String?        @unique @db.Uuid
+  pago           Pago?          @relation(fields: [pago_id], references: [id], onDelete: Restrict)
+
+  @@index([arriendo_id, mes])
+}
+
+model DanoPropio {
+  id           String         @id @default(uuid()) @db.Uuid
+  arriendo_id  String         @db.Uuid
+  arriendo     ArriendoPropio @relation(fields: [arriendo_id], references: [id], onDelete: Cascade)
+  que_paso     String
+  avisado_el   DateTime?      @db.Date
+  avisado_como String?
+  arreglado_el DateTime?      @db.Date
+  creado_en    DateTime       @default(now()) @db.Timestamptz(3)
+  fotos        FotoPropia[]
+
+  @@index([arriendo_id, creado_en])
+}
+
+/// Una foto del lugar (con su espacio) o de un daño.
+model FotoPropia {
+  id          String         @id @default(uuid()) @db.Uuid
+  arriendo_id String         @db.Uuid
+  arriendo    ArriendoPropio @relation(fields: [arriendo_id], references: [id], onDelete: Cascade)
+  dano_id     String?        @db.Uuid
+  dano        DanoPropio?    @relation(fields: [dano_id], references: [id], onDelete: Cascade)
+  espacio     String?
+  ruta        String
+  subida_en   DateTime       @default(now()) @db.Timestamptz(3)
+
+  @@index([arriendo_id, subida_en])
+}
+
+enum EstadoInvitacionArriendo {
+  ABIERTA
+  /// Alguien con cuenta dijo que es quien arrienda. Todavía no se crea nada.
+  TOMADA
+  ACEPTADA
+  /// Quien vive ahí dijo que no es quien le arrienda.
+  NO_ES
+  ANULADA
+}
+
+/// El enlace para que quien arrienda vea lo anotado y, con su cuenta, lo pase a un contrato (BK2 G7). Una sola ABIERTA o
+/// TOMADA por arriendo (índice parcial en la migración).
+model InvitacionArriendo {
+  id              String                   @id @default(uuid()) @db.Uuid
+  arriendo_id     String                   @db.Uuid
+  arriendo        ArriendoPropio           @relation(fields: [arriendo_id], references: [id], onDelete: Cascade)
+  /// SHA-256 del código. El código no se guarda.
+  codigo_hash     String                   @unique
+  con_fotos       Boolean
+  con_danos       Boolean
+  estado          EstadoInvitacionArriendo @default(ABIERTA)
+  creado_en       DateTime                 @default(now()) @db.Timestamptz(3)
+  vence_en        DateTime                 @db.Timestamptz(3)
+  /// Lo que se respondió desde el enlace, una vez. No se sabe quién lo abrió.
+  respondida_en   DateTime?                @db.Timestamptz(3)
+  pagos_vistos    String[]                 @db.Uuid
+  pagos_marcados  String[]                 @db.Uuid
+  tomada_por      String?                  @db.Uuid
+  arrendador      Arrendador?              @relation(fields: [tomada_por], references: [id], onDelete: Restrict)
+  tomada_en       DateTime?                @db.Timestamptz(3)
+  /// Las condiciones que propuso quien la tomó. Se borran al resolverse.
+  propuesta       Json?
+  pagos_aceptados String[]                 @db.Uuid
+  resuelta_en     DateTime?                @db.Timestamptz(3)
+
+  @@index([arriendo_id])
+  @@index([tomada_por])
 }

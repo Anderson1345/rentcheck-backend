@@ -21,7 +21,7 @@ export class AuthController {
   @ApiResponse({
     status: HttpStatus.CONFLICT,
     description:
-      'No fue posible completar el registro con esos datos (mensaje genérico; no revela si el correo existe).',
+      'No fue posible completar el registro con esos datos (mensaje genérico; no revela si el correo existe), o POLITICA_DESACTUALIZADA si se envió la política.',
   })
   registrar(@Body() dto: RegistroArrendadorDto) {
     return this.authService.registrarArrendador(dto);

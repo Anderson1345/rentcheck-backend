@@ -2,6 +2,7 @@ import {
   EstadoSolicitudMantenimiento,
   UrgenciaMantenimiento,
 } from '@prisma/client';
+import type { ConceptoPago } from '@prisma/client';
 import { hoyEnBogota } from '../../common/hoy-bogota.util';
 import { DefinicionHerramienta } from './herramientas.tipos';
 import { reemplazarUrls } from '../filtrar-respuesta';
@@ -358,12 +359,19 @@ function saldoDeAntes(pendiente: unknown): Record<string, unknown> {
   return centavos ? dinero('saldo_de_antes_por_pagar', centavos) : {};
 }
 
-/** Un abono al saldo de antes no es de ningún mes. */
+/** Lo que no es de ningún mes. */
+const SIN_MES: Partial<Record<string, string>> = {
+  SALDO_ANTERIOR: 'SALDO_DE_ANTES',
+  ARREGLO: 'ARREGLO',
+  CUOTA_ACUERDO: 'CUOTA_DE_UN_ACUERDO',
+} satisfies Record<Exclude<ConceptoPago, 'CANON'>, string>;
+
 function periodoDePago(
   r: Record<string, unknown>,
 ): { periodo: string | null } | { periodo: null; concepto: string } {
-  return r.concepto === 'SALDO_ANTERIOR'
-    ? { periodo: null, concepto: 'SALDO_DE_ANTES' }
+  const concepto = SIN_MES[String(r.concepto)];
+  return concepto
+    ? { periodo: null, concepto }
     : { periodo: fechaDeDia(r.periodo) };
 }
 
@@ -433,13 +441,23 @@ export function mapearEstadoCuenta(valor: unknown): Record<string, unknown> {
       numero(p.canonVigenteCentavos) ?? numero(p.canon_vigente_centavos);
     const pagado =
       numero(p.montoAprobadoCentavos) ?? numero(p.monto_aprobado_centavos);
+    const descuento = numero(p.descuentoCentavos) ?? 0;
     const saldo =
-      canon === null || pagado === null ? null : Math.max(0, canon - pagado);
+      canon === null || pagado === null
+        ? null
+        : Math.max(0, canon - descuento - pagado);
+    // Un mes que se paga en un acuerdo sin cuotas vencidas no es mora: para el modelo es otro estado.
+    const sinMora = p.en_acuerdo === true && p.en_mora === false;
+    const estado = texto(p.estado);
     return {
       periodo: fechaDeDia(p.periodo),
       fecha_limite: fechaDeDia(p.fechaLimite) ?? fechaDeDia(p.fecha_limite),
-      estado: texto(p.estado),
+      estado:
+        sinMora && (estado === 'VENCIDO' || estado === 'PARCIAL')
+          ? 'EN_ACUERDO'
+          : estado,
       ...dinero('canon', canon),
+      ...(descuento > 0 ? dinero('descuento', descuento) : {}),
       ...dinero('pagado', pagado),
       ...dinero('saldo', saldo),
     };
@@ -451,6 +469,7 @@ export function mapearEstadoCuenta(valor: unknown): Record<string, unknown> {
     (p) =>
       p.estado === 'VENCIDO' ||
       p.estado === 'PARCIAL' ||
+      p.estado === 'EN_ACUERDO' ||
       p.estado === 'EN_REVISION',
   );
   const seleccion = periodoRelevante.slice(0, 12);

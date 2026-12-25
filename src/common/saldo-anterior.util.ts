@@ -1,5 +1,11 @@
 import { ConflictException } from '@nestjs/common';
 import type { ConceptoPago, EstadoPago, Prisma } from '@prisma/client';
+import {
+  abonadoPorAcuerdos,
+  type AcuerdoParaCuenta,
+  SELECT_ACUERDOS_PARA_CUENTA,
+} from './acuerdo-cuenta.util';
+import { sumar } from './sumar';
 
 /**
  * El saldo de antes (BK1 F3): lo que se debía cuando el arriendo entró a RentCheck. No es un mes: no pone el
@@ -15,6 +21,7 @@ export interface SaldoAnterior {
 export const SELECT_PARA_SALDO_ANTERIOR = {
   saldo_anterior_centavos: true,
   pagos: { select: { concepto: true, estado: true, monto_centavos: true } },
+  acuerdos_pago: SELECT_ACUERDOS_PARA_CUENTA,
 } as const satisfies Prisma.ContratoSelect;
 
 /** Además de los pagos con su concepto (los trae todo select de la cuenta): el saldo y si hay desacuerdo abierto. */
@@ -27,7 +34,7 @@ export const SELECT_RESUMEN_SALDO_ANTERIOR = {
   },
 } as const satisfies Prisma.ContratoSelect;
 
-/** null si el contrato no tiene saldo de antes. Solo suma lo APROBADO. */
+/** null si el contrato no tiene saldo de antes. Solo suma lo APROBADO, también en las cuotas de un acuerdo. */
 export function saldoAnteriorDe(contrato: {
   saldo_anterior_centavos: number | null;
   pagos: {
@@ -35,14 +42,21 @@ export function saldoAnteriorDe(contrato: {
     estado: EstadoPago;
     monto_centavos: number;
   }[];
+  acuerdos_pago: AcuerdoParaCuenta[];
 }): SaldoAnterior | null {
   const inicial = contrato.saldo_anterior_centavos;
   if (inicial === null) {
     return null;
   }
-  const pagado = contrato.pagos
-    .filter((p) => p.concepto === 'SALDO_ANTERIOR' && p.estado === 'APROBADO')
-    .reduce((suma, p) => suma + p.monto_centavos, 0);
+  const pagado =
+    sumar(
+      contrato.pagos
+        .filter(
+          (p) => p.concepto === 'SALDO_ANTERIOR' && p.estado === 'APROBADO',
+        )
+        .map((p) => p.monto_centavos),
+    ) +
+    abonadoPorAcuerdos(contrato.acuerdos_pago, { concepto: 'SALDO_ANTERIOR' });
   return { inicial, pagado, pendiente: Math.max(0, inicial - pagado) };
 }
 

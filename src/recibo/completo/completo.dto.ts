@@ -4,8 +4,12 @@ import { Transform } from 'class-transformer';
 import {
   IsBoolean,
   IsEnum,
+  IsInt,
+  IsOptional,
   IsString,
+  Max,
   MaxLength,
+  Min,
   MinLength,
   ValidateIf,
 } from 'class-validator';
@@ -37,6 +41,14 @@ export class EmitirPazYSalvoDto {
   @ValidateIf(esCompleto)
   @IsBoolean({ message: 'Di si te devolvieron las llaves.' })
   llaves_devueltas?: boolean;
+
+  /** Cuántos juegos devolvieron. Solo cuenta en COMPLETO. */
+  @ApiPropertyOptional({ minimum: 1, maximum: 50 })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(50)
+  juegos_de_llaves?: number;
 }
 
 export class RenglonPazYSalvoDto {
@@ -56,6 +68,10 @@ export class DiceElArrendadorDto {
 
   @ApiProperty()
   llaves_devueltas!: boolean;
+
+  /** No viene si no lo dijo. */
+  @ApiPropertyOptional()
+  juegos_de_llaves?: number;
 }
 
 export class GruposPazYSalvoDto {
@@ -78,6 +94,8 @@ export const MOTIVOS_NO_PROCEDE = [
   'PAGO_EN_REVISION',
   'DESACUERDO_ABIERTO',
   'SALDO_ANTERIOR_PENDIENTE',
+  'ACUERDO_VIGENTE',
+  'OTROS_COBROS_PENDIENTES',
   'PARTES_SIN_DAR',
 ] as const;
 export type MotivoNoProcede = (typeof MOTIVOS_NO_PROCEDE)[number];
@@ -98,4 +116,8 @@ export class VistaPreviaPazYSalvoDto {
 
   @ApiProperty({ type: () => GruposPazYSalvoDto })
   grupos!: GruposPazYSalvoDto;
+
+  /** Los de la última devolución que se envió, para no volver a escribirlos; null si no hay. */
+  @ApiProperty({ type: Number, nullable: true })
+  juegos_de_llaves_propuestos!: number | null;
 }

@@ -178,6 +178,14 @@ export class FotoInventarioDeContratoDto {
   @ApiProperty()
   zona!: string;
 
+  /** Quién la subió. Las de quien vive ahí se agregan al responder una entrega. */
+  @ApiProperty({ enum: RolSolicitante, enumName: 'RolSolicitante' })
+  subida_por!: RolSolicitante;
+
+  /** Solo en las de quien vive ahí: el acta en que la agregó. */
+  @ApiProperty({ type: String, nullable: true })
+  acta_id!: string | null;
+
   @ApiProperty({ type: String, format: 'date-time' })
   creado_en!: Date;
 
@@ -207,6 +215,10 @@ export class ContratoInquilinoRespuestaDto {
   /** YA_EXISTIA: el arriendo es anterior a RentCheck. */
   @ApiProperty({ enum: OrigenContrato, enumName: 'OrigenContrato' })
   origen!: OrigenContrato;
+
+  /** Desde qué mes se llevan las cuentas aquí; null: desde el inicio del contrato. */
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  cuentas_desde!: Date | null;
 
   /** Lo que se debía antes de llevar las cuentas aquí; null si no hay. */
   @ApiProperty({ type: () => SaldoAnteriorDto, nullable: true })

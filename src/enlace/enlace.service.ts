@@ -4,10 +4,15 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { EstadoPago, Prisma, PropositoEnlace } from '@prisma/client';
+import { calcularHuellaDeCuerpo } from '../common/huella-idempotencia.util';
 import { bloquearContrato } from '../contrato/reglas-contrato';
 import { diaDeHecho } from '../hecho/hecho.tipos';
 import { hoyEnBogota } from '../common/hoy-bogota.util';
 import { elArrendador, registrarHecho } from '../hecho/registrar-hecho';
+import {
+  type AlCrear,
+  IdempotenciaService,
+} from '../idempotencia/idempotencia.service';
 import { impedimentoParaResponder } from '../pago/desacuerdo/responder-pago';
 import { PrismaService } from '../prisma/prisma.service';
 import { ReciboService } from '../recibo/recibo.service';
@@ -91,12 +96,47 @@ export class EnlaceService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly recibos: ReciboService,
+    private readonly idempotencia: IdempotenciaService,
   ) {}
 
-  async crear(
+  /** Con la misma `Idempotency-Key` devuelve el que ya existe, sin su dirección: el código no se guarda. */
+  crear(
     pagoId: string,
     arrendadorId: string,
     proposito: PropositoEnlace,
+    clave?: string,
+  ): Promise<{ valor: EnlaceCreadoDto; repetido: boolean }> {
+    return this.idempotencia.unaVez(
+      clave
+        ? {
+            arrendadorId,
+            endpoint: 'POST /pagos/:id/enlaces',
+            clave,
+            huella: calcularHuellaDeCuerpo({ pagoId, proposito }),
+          }
+        : undefined,
+      {
+        repetir: async (id) => ({
+          ...aRespuesta(
+            await this.prisma.enlacePrivado.findUniqueOrThrow({
+              where: { id },
+              select: SELECT_ENLACE,
+            }),
+            new Date(),
+          ),
+          url: null,
+        }),
+        crear: (alCrear) =>
+          this.crearNuevo(pagoId, arrendadorId, proposito, alCrear),
+      },
+    );
+  }
+
+  private async crearNuevo(
+    pagoId: string,
+    arrendadorId: string,
+    proposito: PropositoEnlace,
+    alCrear: AlCrear,
   ): Promise<EnlaceCreadoDto> {
     const pago = await this.prisma.pago.findFirst({
       where: { id: pagoId, arrendador_id: arrendadorId },
@@ -141,6 +181,7 @@ export class EnlaceService {
           },
           select: SELECT_ENLACE,
         });
+        await alCrear(tx, creado.id);
         await registrarHecho(tx, {
           tipo: 'ENLACE_CREADO',
           contrato_id: pago.contrato_id,

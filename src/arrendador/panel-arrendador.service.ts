@@ -2,9 +2,12 @@ import { Injectable } from '@nestjs/common';
 import { EstadoPago, EstadoSolicitudMantenimiento } from '@prisma/client';
 import { hoyEnBogota } from '../common/hoy-bogota.util';
 import { anioIpcParaIncremento } from '../common/incremento-disponible.util';
+import { SELECT_EXTRAS_DE_CUENTA } from '../common/estado-cuenta.util';
 import {
   construirPanel,
-  ContratoParaPanel,
+  type ContratoDelPanel,
+  compararMeses,
+  type ComparacionDeMeses,
   PanelArrendador,
 } from '../common/panel-arrendador.util';
 import {
@@ -18,6 +21,7 @@ import {
 } from './pendientes-panel';
 
 type PanelCompleto = PanelArrendador & {
+  comparacion_12_meses: ComparacionDeMeses | null;
   pendientes: PendientesPorResponder & {
     contratos_por_decidir: ReturnType<typeof resumenPorDecidir>;
   };
@@ -65,6 +69,7 @@ export class PanelArrendadorService {
           dia_pago: true,
           canon_centavos: true,
           cuentas_desde: true,
+          ...SELECT_EXTRAS_DE_CUENTA,
           ultimo_aumento_previo: true,
           terminacionAnticipadaSolicitada: true,
           terminacionAnticipadaSolicitadaPor: true,
@@ -138,11 +143,11 @@ export class PanelArrendadorService {
         where: { arrendador_id: arrendadorId, ...contratosPorDecidir(hoy) },
         select: { fecha_fin: true, tipo_plantilla: true },
       }),
-      pendientesPorResponder(this.prisma, arrendadorId),
+      pendientesPorResponder(this.prisma, arrendadorId, hoy),
     ]);
 
     const direccionDe = new Map(inmuebles.map((i) => [i.id, i.direccion]));
-    const paraElPanel: ContratoParaPanel[] = contratos.map((c) => ({
+    const paraElPanel: ContratoDelPanel[] = contratos.map((c) => ({
       id: c.id,
       unidad_id: c.unidad_id,
       unidad: c.unidad.nombre,
@@ -166,6 +171,8 @@ export class PanelArrendadorService {
       terminacion_confirmada_por: c.terminacion_confirmada_por,
       incrementos_ipc: c.incrementos_ipc,
       pagos: c.pagos,
+      descuentos_canon: c.descuentos_canon,
+      acuerdos_pago: c.acuerdos_pago,
     }));
 
     const panel = construirPanel(
@@ -191,6 +198,7 @@ export class PanelArrendadorService {
     );
     return {
       ...panel,
+      comparacion_12_meses: compararMeses(panel.ultimos_12_meses, paraElPanel),
       pendientes: {
         ...panel.pendientes,
         contratos_por_decidir: resumenPorDecidir(porDecidir, hoy),

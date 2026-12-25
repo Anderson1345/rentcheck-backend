@@ -1,7 +1,21 @@
-import type { ConceptoPago, EstadoPago, MedioPago } from '@prisma/client';
+import type {
+  ConceptoPago,
+  EstadoPago,
+  MedioPago,
+  Prisma,
+} from '@prisma/client';
+import {
+  abonadoPorAcuerdos,
+  type AcuerdoParaCuenta,
+  type EnAcuerdo,
+  enAcuerdo,
+  SELECT_ACUERDOS_PARA_CUENTA,
+} from './acuerdo-cuenta.util';
+import { estadoDeLoQueSeDebe, type EstadoPeriodo } from './estado-de-pago.util';
+import { sumar } from './sumar';
+import { aPagarDelMes, faltaDelMes } from './valor-del-mes.util';
 
-export type EstadoPeriodo =
-  'PAGADO' | 'EN_REVISION' | 'PENDIENTE' | 'VENCIDO' | 'PARCIAL';
+export type { EstadoPeriodo };
 
 export interface DatosContratoParaEstadoCuenta {
   fecha_inicio: Date; // @db.Date de Prisma (medianoche UTC)
@@ -38,12 +52,49 @@ export interface DatosPagoParaEstadoCuenta {
   concepto: ConceptoPago;
 }
 
+/** Lo que se acordó descontar del canon de un mes (BK2 G3). */
+export interface DescuentoParaCuenta {
+  periodo: Date; // primer día del mes
+  valor_centavos: number;
+}
+
+/**
+ * Lo que cambia la cuenta y no todos los contratos tienen. Es un parámetro obligatorio de `calcularCuenta` para que
+ * ningún llamador lo olvide.
+ */
+export interface ExtrasDeCuenta {
+  /** Solo los vigentes: uno que se quitó no se lee. */
+  descuentos_canon: DescuentoParaCuenta[];
+  /** Los que se aceptaron, vigentes o no (BK2 G5): lo que pagaron sus cuotas abona a lo que cubrían. */
+  acuerdos_pago: AcuerdoParaCuenta[];
+}
+
+/** Se agrega a todo `select` de un contrato cuya cuenta se vaya a calcular. */
+export const SELECT_EXTRAS_DE_CUENTA = {
+  descuentos_canon: {
+    where: { quitado_en: null },
+    select: { periodo: true, valor_centavos: true },
+  },
+  acuerdos_pago: SELECT_ACUERDOS_PARA_CUENTA,
+} as const satisfies Prisma.ContratoSelect;
+
+/** Completa los que falten: solo para funciones puras que reciben datos hechos a mano. */
+export const extrasDe = (datos: Partial<ExtrasDeCuenta>): ExtrasDeCuenta => ({
+  descuentos_canon: datos.descuentos_canon ?? [],
+  acuerdos_pago: datos.acuerdos_pago ?? [],
+});
+
 export interface PeriodoEstadoCuenta {
   periodo: Date; // primer día del mes que cubre
   fecha_limite: Date; // fecha límite de pago de ese período
   canon_vigente_centavos: number;
-  monto_aprobado_centavos: number; // suma de pagos APROBADOS de ese período
+  /** Los pagos APROBADOS de ese período y lo que le abonaron las cuotas de un acuerdo. */
+  monto_aprobado_centavos: number;
   estado: EstadoPeriodo;
+  /** Solo si el mes tiene descuento. Lo que falta se calcula con `faltaDelMes`, nunca contra el canon a secas. */
+  descuento_centavos?: number;
+  /** Solo si lo cubre un acuerdo VIGENTE. Si es mora lo dice `estaEnMora`, nunca `estado` a secas. */
+  acuerdo?: EnAcuerdo;
 }
 
 export type EstadoPagoContratoDerivado = 'AL_DIA' | 'PENDIENTE' | 'EN_MORA';
@@ -56,6 +107,10 @@ export interface RespuestaEstadoCuenta {
     canonVigenteCentavos: number;
     estado: EstadoPeriodo;
     montoAprobadoCentavos: number;
+    descuentoCentavos: number;
+    aPagarCentavos: number;
+    en_acuerdo: boolean;
+    en_mora: boolean;
     /** Referencia de pago del período (P1-B1); solo cuando se pide (estado de cuenta del inquilino). */
     referencia?: string;
   }>;
@@ -153,10 +208,21 @@ function canonVigenteEn(
   return masReciente.canon_nuevo_centavos;
 }
 
+/** La cuenta de un contrato que no tiene nada más (BK2 R11). Con los datos de la base se usa `calcularCuenta`. */
 export function calcularEstadoCuenta(
   contrato: DatosContratoParaEstadoCuenta,
   incrementos: DatosIncrementoParaEstadoCuenta[],
   pagos: DatosPagoParaEstadoCuenta[],
+  hoy: Date,
+): PeriodoEstadoCuenta[] {
+  return calcularCuenta(contrato, incrementos, pagos, extrasDe({}), hoy);
+}
+
+export function calcularCuenta(
+  contrato: DatosContratoParaEstadoCuenta,
+  incrementos: DatosIncrementoParaEstadoCuenta[],
+  pagos: DatosPagoParaEstadoCuenta[],
+  extras: ExtrasDeCuenta,
   hoy: Date,
 ): PeriodoEstadoCuenta[] {
   const periodos: PeriodoEstadoCuenta[] = [];
@@ -216,25 +282,31 @@ export function calcularEstadoCuenta(
     const pagosDelPeriodo = pagosDeMeses.filter((pago) =>
       mismoMesCalendarioUTC(pago.periodo, clavePeriodo),
     );
-    const montoAprobado = pagosDelPeriodo
-      .filter((pago) => pago.estado === 'APROBADO')
-      .reduce((suma, pago) => suma + pago.monto_centavos, 0);
+    const esteMes = { concepto: 'CANON' as const, periodo: clavePeriodo };
+    const montoAprobado =
+      sumar(
+        pagosDelPeriodo
+          .filter((pago) => pago.estado === 'APROBADO')
+          .map((pago) => pago.monto_centavos),
+      ) + abonadoPorAcuerdos(extras.acuerdos_pago, esteMes);
+    const acuerdo = enAcuerdo(extras.acuerdos_pago, esteMes, hoy);
     const hayPagoEnRevision = pagosDelPeriodo.some(
       (pago) => pago.estado === 'PENDIENTE' && pago.medio !== 'EFECTIVO',
     );
 
-    let estado: EstadoPeriodo;
-    if (montoAprobado >= canonVigente) {
-      estado = 'PAGADO';
-    } else if (hayPagoEnRevision) {
-      estado = 'EN_REVISION';
-    } else if (hoy.getTime() <= fechaLimite.getTime()) {
-      estado = 'PENDIENTE';
-    } else if (montoAprobado > 0) {
-      estado = 'PARCIAL';
-    } else {
-      estado = 'VENCIDO';
-    }
+    const descuento = sumar(
+      extras.descuentos_canon
+        .filter((d) => mismoMesCalendarioUTC(d.periodo, clavePeriodo))
+        .map((d) => d.valor_centavos),
+    );
+
+    const estado = estadoDeLoQueSeDebe({
+      a_pagar: canonVigente - descuento,
+      aprobado: montoAprobado,
+      por_revisar: hayPagoEnRevision,
+      limite: fechaLimite,
+      hoy,
+    });
 
     periodos.push({
       periodo: clavePeriodo,
@@ -242,6 +314,8 @@ export function calcularEstadoCuenta(
       canon_vigente_centavos: canonVigente,
       monto_aprobado_centavos: montoAprobado,
       estado,
+      ...(descuento > 0 ? { descuento_centavos: descuento } : {}),
+      ...(acuerdo ? { acuerdo } : {}),
     });
 
     inicioPeriodo = sumarUnDiaUTC(fechaLimiteCalculada);
@@ -250,11 +324,27 @@ export function calcularEstadoCuenta(
   return periodos;
 }
 
+/** Lo que falta de un mes y no está en un acuerdo vigente: lo único que se puede pagar directo. */
+export const faltaFueraDelAcuerdo = (periodo: PeriodoEstadoCuenta): number =>
+  Math.max(0, faltaDelMes(periodo) - (periodo.acuerdo?.falta_centavos ?? 0));
+
+/**
+ * ÚNICA regla de qué mes está en mora: vencido sin pagar, o pagado en parte. Uno que cubre un acuerdo vigente no, mientras
+ * ninguna cuota esté vencida y no le falte nada por fuera del acuerdo (BK2 G5).
+ */
+export const estaEnMora = <P extends PeriodoEstadoCuenta>(
+  periodo: P,
+): periodo is P & { estado: 'VENCIDO' | 'PARCIAL' } =>
+  (periodo.estado === 'VENCIDO' || periodo.estado === 'PARCIAL') &&
+  (!periodo.acuerdo ||
+    periodo.acuerdo.con_cuota_vencida ||
+    faltaFueraDelAcuerdo(periodo) > 0);
+
 /**
  * Deriva el estado de pago del contrato a partir de sus períodos:
  * `PENDIENTE` si todavía no hay ningún período generado, o si los que hay
  * están todos `PENDIENTE` (ninguno ha vencido ni se ha pagado: contrato
- * recién iniciado); `EN_MORA` si algún período quedó `VENCIDO` o `PARCIAL`;
+ * recién iniciado); `EN_MORA` si algún período está en mora (`estaEnMora`);
  * `AL_DIA` en cualquier otro caso (al menos un período ya resuelto —
  * `PAGADO` o `EN_REVISION` — y ninguno vencido).
  */
@@ -267,10 +357,7 @@ export function derivarEstadoPagoContrato(
   ) {
     return 'PENDIENTE';
   }
-  const hayPeriodoEnMora = periodos.some(
-    (periodo) => periodo.estado === 'VENCIDO' || periodo.estado === 'PARCIAL',
-  );
-  return hayPeriodoEnMora ? 'EN_MORA' : 'AL_DIA';
+  return periodos.some(estaEnMora) ? 'EN_MORA' : 'AL_DIA';
 }
 
 /**
@@ -298,6 +385,10 @@ export function construirRespuestaEstadoCuenta(
       canonVigenteCentavos: periodo.canon_vigente_centavos,
       estado: periodo.estado,
       montoAprobadoCentavos: periodo.monto_aprobado_centavos,
+      descuentoCentavos: periodo.descuento_centavos ?? 0,
+      aPagarCentavos: aPagarDelMes(periodo),
+      en_acuerdo: periodo.acuerdo !== undefined,
+      en_mora: estaEnMora(periodo),
       ...(referenciaDe ? { referencia: referenciaDe(periodo.periodo) } : {}),
     })),
   };

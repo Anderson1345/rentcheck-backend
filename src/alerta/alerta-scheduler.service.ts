@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import {
+  EstadoAcuerdoPago,
   EstadoContrato,
   EstadoPagoContrato,
   EstadoSolicitudMantenimiento,
@@ -9,7 +10,11 @@ import {
   TipoProrroga,
 } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { calcularEstadoCuenta } from '../common/estado-cuenta.util';
+import {
+  calcularCuenta,
+  estaEnMora,
+  SELECT_EXTRAS_DE_CUENTA,
+} from '../common/estado-cuenta.util';
 import { sumarDiasUTC, sumarMesesUTC } from '../common/fechas-contrato.util';
 import { hoyEnBogota, inicioDelDiaBogota } from '../common/hoy-bogota.util';
 import { recalcularEstadoPagoContrato } from '../common/recalcular-estado-pago';
@@ -24,6 +29,8 @@ import {
   mesesParaProrrogar,
 } from '../contrato/aplicar-prorroga';
 import { DocumentoContratoService } from '../contrato/documento-contrato.service';
+import { avisarCuotas } from '../acuerdo/avisar-cuotas';
+import { recordarEntregas } from '../entrega/recordar-entregas';
 import { registrarHecho, SISTEMA } from '../hecho/registrar-hecho';
 import { alertarAlInquilinoDelContrato, crearAlerta } from './crear-alerta';
 import { LimpiezaTecnicaService } from './limpieza-tecnica.service';
@@ -156,6 +163,8 @@ export class AlertaSchedulerService {
           'mantenimiento_sin_atender',
           () => this.ejecutarMantenimientoSinAtender(ahora),
         ],
+        ['entrega_sin_responder', () => recordarEntregas(this.prisma, ahora)],
+        ['cuotas_de_acuerdos', () => avisarCuotas(this.prisma, ahora)],
         ['ajuste_ipc_pendiente', () => this.ejecutarAjusteIpcPendiente(ahora)],
         ['purga_alertas_leidas', () => this.purgarAlertasLeidas(ahora)],
         ['limpieza', () => this.limpieza.limpiar(ahora)],
@@ -775,6 +784,7 @@ export class AlertaSchedulerService {
         },
         incrementos_ipc: { select: SELECT_INCREMENTOS_PARA_ESTADO_CUENTA },
         pagos: { select: SELECT_PAGOS_PARA_ESTADO_CUENTA },
+        ...SELECT_EXTRAS_DE_CUENTA,
       },
     });
 
@@ -786,7 +796,7 @@ export class AlertaSchedulerService {
       if (contrato.vinculado_en === null) {
         continue;
       }
-      const periodos = calcularEstadoCuenta(
+      const periodos = calcularCuenta(
         {
           fecha_inicio: contrato.fecha_inicio,
           fecha_fin: fechaFinParaEstadoCuenta(contrato),
@@ -796,6 +806,7 @@ export class AlertaSchedulerService {
         },
         contrato.incrementos_ipc,
         contrato.pagos,
+        contrato,
         hoy,
       );
 
@@ -1027,10 +1038,7 @@ export class AlertaSchedulerService {
       }
       enMora += 1;
 
-      const periodoEnMoraMasAntiguo = periodos.find(
-        (periodo) =>
-          periodo.estado === 'VENCIDO' || periodo.estado === 'PARCIAL',
-      );
+      const periodoEnMoraMasAntiguo = periodos.find(estaEnMora);
       if (!periodoEnMoraMasAntiguo) {
         continue;
       }
@@ -1068,6 +1076,8 @@ export class AlertaSchedulerService {
         },
         OR: [
           { estado_pago: { not: EstadoPagoContrato.AL_DIA } },
+          // Con una cuota vencida, lo que cubre el acuerdo vuelve a ser mora.
+          { acuerdos_pago: { some: { estado: EstadoAcuerdoPago.VIGENTE } } },
           {
             fecha_fin: {
               gte: sumarDiasUTC(hoy, -DIAS_RECALCULO_CONTRATOS_CERRADOS),

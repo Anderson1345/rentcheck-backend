@@ -666,6 +666,230 @@ describe('Registro de hechos (e2e, BK1 F1)', () => {
     expect((await tiposDe(contratoId)).slice(-1)).toEqual(['CIERRE_ACEPTADO']);
   });
 
+  it('BK2 G1: pedir, retirar, no aceptar y anular un paz y salvo', async () => {
+    const { inquilino, id: contratoId } = await vinculado({
+      fecha_inicio: enDias(0),
+      fecha_fin: enDias(365),
+    });
+    const emitido = await post(
+      `/contratos/${contratoId}/paz-y-salvo`,
+      token,
+      {},
+    );
+    expect(emitido.status).toBe(HttpStatus.CREATED);
+    const ruta = `/contratos/${contratoId}/paz-y-salvo/${id(emitido)}`;
+    const pedir = () =>
+      post(`${ruta}/pedir-anulacion`, token, {
+        motivo: 'OTRO',
+        mensaje: MOTIVO_LIBRE,
+      }).expect(HttpStatus.OK);
+    const responder = (respuesta: string) =>
+      post(`/inquilino${ruta}/responder-anulacion`, inquilino, {
+        respuesta,
+      }).expect(HttpStatus.OK);
+    await pedir();
+    await post(`${ruta}/retirar-anulacion`, token, {}).expect(HttpStatus.OK);
+    await pedir();
+    await responder('NO_ACEPTO');
+    await pedir();
+    await responder('ACEPTO');
+    expect((await tiposDe(contratoId)).slice(3)).toEqual([
+      'ANULACION_PAZ_Y_SALVO_PEDIDA',
+      'ANULACION_PAZ_Y_SALVO_RETIRADA',
+      'ANULACION_PAZ_Y_SALVO_PEDIDA',
+      'ANULACION_PAZ_Y_SALVO_NO_ACEPTADA',
+      'ANULACION_PAZ_Y_SALVO_PEDIDA',
+      'PAZ_Y_SALVO_ANULADO',
+    ]);
+  });
+
+  it('BK2 G2: lo que cada parte hace con un arreglo', async () => {
+    const { contrato, inquilino, id: contratoId } = await vinculado();
+    await post(`/contratos/${contratoId}/arreglos`, token, {
+      descripcion: MOTIVO_LIBRE,
+      lo_arreglo_nombre: NOMBRE_ARRENDADOR,
+      lo_arreglo_telefono: TELEFONO,
+    }).expect(HttpStatus.CREATED);
+    const arreglo = id(await pedirArreglo(inquilino, contrato.unidad.id));
+    const mio = `/solicitudes-mantenimiento/${arreglo}`;
+    const suyo = `/inquilino/solicitudes/${arreglo}`;
+    await patch(mio, token, {
+      titulo: MOTIVO_LIBRE,
+      lo_arreglo_nombre: NOMBRE_ARRENDADOR,
+      visita_en: enDias(1),
+      visita_franja: 'TARDE',
+    }).expect(HttpStatus.OK);
+    await request(servidor())
+      .post(`${suyo}/seguimientos`)
+      .set(como(inquilino))
+      .field('tipo', 'NOTA')
+      .field('texto', MOTIVO_LIBRE)
+      .expect(HttpStatus.CREATED);
+    const resolver = () =>
+      patch(`${mio}/estado`, token, { estado: 'RESUELTO' }).expect(200);
+    await resolver();
+    await post(`${suyo}/respuesta`, inquilino, {
+      respuesta: 'SIGUE_DANADO',
+      texto: MOTIVO_LIBRE,
+    }).expect(HttpStatus.OK);
+    await resolver();
+    await post(`${suyo}/respuesta`, inquilino, {
+      respuesta: 'QUEDO_BIEN',
+    }).expect(HttpStatus.OK);
+    expect((await tiposDe(contratoId)).slice(2)).toEqual([
+      'ARREGLO_ANOTADO',
+      'ARREGLO_PEDIDO',
+      'ARREGLO_DATOS_CAMBIADOS',
+      'ARREGLO_VISITA',
+      'ARREGLO_SEGUIMIENTO',
+      'ARREGLO_CAMBIO_ESTADO',
+      'ARREGLO_REABIERTO',
+      'ARREGLO_CAMBIO_ESTADO',
+      'ARREGLO_QUEDO_BIEN',
+    ]);
+  });
+
+  it('BK2 G3: quién paga un arreglo', async () => {
+    const { contrato, inquilino, id: contratoId } = await vinculado();
+    const arreglo = id(await pedirArreglo(inquilino, contrato.unidad.id));
+    const mio = `/solicitudes-mantenimiento/${arreglo}/cobros`;
+    const suyo = `/inquilino/solicitudes/${arreglo}/cobros`;
+    const ultimoCobro = (r: { body: unknown }) =>
+      (r.body as { cobros: { id: string }[] }).cobros.at(-1)?.id ?? '';
+    await patch(`/solicitudes-mantenimiento/${arreglo}`, token, {
+      costo_centavos: 100_000,
+    }).expect(HttpStatus.OK);
+    const propuesto = await post(mio, token, {
+      valor_centavos: 50_000,
+      motivo: MOTIVO_LIBRE,
+    }).expect(HttpStatus.CREATED);
+    await post(`${mio}/${ultimoCobro(propuesto)}/retirar`, token, {}).expect(
+      200,
+    );
+    const pedido = await request(servidor())
+      .post(suyo)
+      .set(como(inquilino))
+      .field('valor_centavos', '3000000')
+      .field('motivo', MOTIVO_LIBRE)
+      .attach('factura', archivoDePrueba('pdf'), {
+        filename: 'f.pdf',
+        contentType: 'application/pdf',
+      })
+      .expect(HttpStatus.CREATED);
+    const cobro = ultimoCobro(pedido);
+    await post(`${mio}/${cobro}/respuesta`, token, {
+      respuesta: 'ACEPTO',
+    }).expect(HttpStatus.OK);
+    await post(`${mio}/${cobro}/quitar-descuento`, token, {}).expect(200);
+    await post(`${suyo}/${cobro}/quitar-descuento/respuesta`, inquilino, {
+      respuesta: 'ACEPTO',
+    }).expect(HttpStatus.OK);
+    expect((await tiposDe(contratoId)).slice(4)).toEqual([
+      'COBRO_ARREGLO_PROPUESTO',
+      'COBRO_ARREGLO_RETIRADO',
+      'COBRO_ARREGLO_PROPUESTO',
+      'COBRO_ARREGLO_RESPONDIDO',
+      'DESCUENTO_QUITAR_PEDIDO',
+      'DESCUENTO_QUITAR_RESPONDIDO',
+    ]);
+  });
+
+  it('BK2 G4: enviar y aceptar una entrega', async () => {
+    const { inquilino, id: contratoId } = await vinculado();
+    const base = `contratos/${contratoId}/entrega`;
+    await patch(`/${base}/ENTREGA`, token, {
+      juegos_de_llaves: 2,
+      observacion: MOTIVO_LIBRE,
+    }).expect(HttpStatus.OK);
+    const enviada = await post(`/${base}/ENTREGA/enviar`, token, {}).expect(
+      200,
+    );
+    const acta = `/inquilino/${base}/actas/${id(enviada)}`;
+    await request(servidor())
+      .post(`${acta}/fotos`)
+      .set(como(inquilino))
+      .field('zona', MOTIVO_LIBRE)
+      .attach('foto', archivoDePrueba('jpeg'), {
+        filename: 'f.jpg',
+        contentType: 'image/jpeg',
+      })
+      .expect(HttpStatus.CREATED);
+    await post(`${acta}/aceptar`, inquilino, {
+      notas: [{ texto: MOTIVO_LIBRE }],
+    }).expect(HttpStatus.OK);
+    expect((await tiposDe(contratoId)).slice(2)).toEqual([
+      'ENTREGA_ENVIADA',
+      'FOTO_INVENTARIO_AGREGADA',
+      'ENTREGA_RESPONDIDA',
+    ]);
+  });
+
+  it('BK2 G5: proponer, aceptar y terminar un acuerdo de pago', async () => {
+    const { inquilino, id: contratoId } = await vinculado({
+      fecha_inicio: enDias(-70),
+    });
+    const base = `/contratos/${contratoId}/acuerdos`;
+    const { se_puede_cubrir } = (
+      await request(servidor()).get(base).set(como(token)).expect(200)
+    ).body as { se_puede_cubrir: { concepto: string; periodo: string }[] };
+    const propuesta = await post(`/inquilino${base}`, inquilino, {
+      cubre: se_puede_cubrir.map(({ concepto, periodo }) => ({
+        concepto,
+        periodo,
+      })),
+      iguales: { cantidad: 2, primera: enDias(3) },
+    }).expect(HttpStatus.CREATED);
+    const acuerdo = `${base}/${id(propuesta)}`;
+    await post(`${acuerdo}/aceptar`, token, { entiendo: true }).expect(200);
+    for (const respuesta of ['NO_ACEPTO', 'ACEPTO']) {
+      await post(`${acuerdo}/terminar`, token, {}).expect(200);
+      await post(`/inquilino${acuerdo}/terminar/respuesta`, inquilino, {
+        respuesta,
+      }).expect(HttpStatus.OK);
+    }
+    expect((await tiposDe(contratoId)).slice(2)).toEqual([
+      'ACUERDO_PROPUESTO',
+      'ACUERDO_CAMBIO_ESTADO',
+      'ACUERDO_TERMINAR_PEDIDO',
+      'ACUERDO_TERMINAR_NO_ACEPTADO',
+      'ACUERDO_TERMINAR_PEDIDO',
+      'ACUERDO_CAMBIO_ESTADO',
+    ]);
+  });
+
+  it('BK2 G6: aviso de cobro, soportes y expediente', async () => {
+    const { inquilino, id: contratoId } = await vinculado();
+    const base = `/contratos/${contratoId}`;
+    await post(`${base}/avisos-cobro`, token, {
+      medio: 'WHATSAPP',
+      mes: primerDiaDelMes().slice(0, 7),
+    }).expect(HttpStatus.CREATED);
+    const soporte = await request(servidor())
+      .post(`/inquilino${base}/soportes`)
+      .set(como(inquilino))
+      .field('tipo', 'COMUNICACION')
+      .field('titulo', MOTIVO_LIBRE)
+      .field('fecha_documento', enDias(-1))
+      .attach('archivo', archivoDePrueba('pdf'), {
+        filename: 'c.pdf',
+        contentType: 'application/pdf',
+      })
+      .expect(HttpStatus.CREATED);
+    await post(`/inquilino${base}/soportes/${id(soporte)}/retirar`, inquilino, {
+      motivo: MOTIVO_LIBRE,
+    }).expect(HttpStatus.OK);
+    await request(servidor())
+      .get(`${base}/expediente/pdf`)
+      .set(como(token))
+      .expect(HttpStatus.OK);
+    expect((await tiposDe(contratoId)).slice(2)).toEqual([
+      'AVISO_COBRO_ABIERTO',
+      'SOPORTE_GUARDADO',
+      'SOPORTE_RETIRADO',
+      'EXPEDIENTE_PEDIDO',
+    ]);
+  });
+
   it('BK1 F5: cerrar la cuenta', async () => {
     const { inquilino, id: contratoId } = await vinculado();
     await post('/cuenta/baja', inquilino, {
@@ -951,6 +1175,15 @@ describe('Registro de hechos (e2e, BK1 F1)', () => {
       'metodo',
       'huella',
       'alcance',
+      'visita_en',
+      'visita_franja',
+      'sentido',
+      'fotos',
+      'notas',
+      'cuotas',
+      'total_centavos',
+      'formato',
+      'quitado',
       'peso',
       ...CAMPOS_FICHA,
     ]);

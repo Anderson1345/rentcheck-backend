@@ -28,6 +28,13 @@ const NADA_INQUILINO = {
   pagos_anotados_sin_responder: VACIO,
   desacuerdos_abiertos: VACIO,
   partes_por_dar: VACIO,
+  // BK2 G8
+  anulaciones_por_responder: VACIO,
+  arreglos_por_responder: VACIO,
+  cobros_por_responder: VACIO,
+  entregas_por_responder: VACIO,
+  acuerdos_por_responder: VACIO,
+  cuotas_vencidas: VACIO,
 };
 
 interface Vecino {

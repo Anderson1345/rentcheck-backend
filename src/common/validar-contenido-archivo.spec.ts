@@ -145,7 +145,7 @@ describe('todo endpoint de subida pasa por el validador de contenido', () => {
       const soloMulter = (fuente.match(/interceptorArchivo\(/g) ?? []).length;
       expect([ruta, validadores]).toEqual([ruta, soloMulter]);
     }
-    // arrendador(1) + inmueble(3: documentos, portada, foto-principal) + pago + pago leer-comprobante + solicitud + inventario + inquilino perfil + foto de un desacuerdo (un solo interceptor para todos) + contrato aportado + reclamo de una parte (BK1 F10)
-    expect(subidas).toBe(13);
+    // arrendador(1) + inmueble(3: documentos, portada, foto-principal) + pago + pago leer-comprobante + solicitud + inventario + inquilino perfil + foto de un desacuerdo (un solo interceptor para todos) + contrato aportado + reclamo de una parte (BK1 F10) + seguimiento y respuesta de un arreglo (BK2 G2) + factura para pedir un descuento (BK2 G3) + foto de quien vive ahí en una entrega (BK2 G4) + soporte del arriendo (BK2 G6: un solo decorador para los dos roles) + las fotos de «Mi arriendo» (BK2 G7: un solo decorador para pagos, daños y lugar)
+    expect(subidas).toBe(19);
   });
 });

@@ -1,10 +1,12 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   ActorHecho,
+  EstadoActaEntrega,
   EstadoPago,
   EstadoSolicitudMantenimiento,
   MedioHecho,
   MedioPago,
+  Momento,
   RolSolicitante,
   TipoDesacuerdo,
   TipoHecho,
@@ -12,6 +14,10 @@ import {
   UrgenciaMantenimiento,
 } from '@prisma/client';
 import { IsIn, IsOptional, IsString, Matches } from 'class-validator';
+import {
+  ESTADOS_PERIODO,
+  type EstadoPeriodo,
+} from '../../common/estado-de-pago.util';
 import { HechosQueryDto } from '../../hecho/dto/hechos.dto';
 import {
   ArriendoAlDiaDto,
@@ -111,6 +117,21 @@ export class PaginaHistoriaDto {
   siguiente_cursor!: string | null;
 }
 
+export class EntradaHistoriaUnidadDto extends EntradaHistoriaDto {
+  /** De cuál de sus arriendos es; null si es de la ficha. */
+  @ApiProperty({ type: String, nullable: true })
+  contrato_id!: string | null;
+}
+
+export class PaginaHistoriaUnidadDto {
+  @ApiProperty({ type: () => [EntradaHistoriaUnidadDto] })
+  items!: EntradaHistoriaUnidadDto[];
+
+  /** null si no hay más. */
+  @ApiProperty({ type: String, nullable: true })
+  siguiente_cursor!: string | null;
+}
+
 // ---- El cierre de un mes ----
 
 export class PagoDelCierreDto {
@@ -191,6 +212,94 @@ export class DesacuerdoDelCierreDto {
   abierto!: boolean;
 }
 
+export class DescuentoDelCierreDto {
+  @ApiProperty()
+  cobro_id!: string;
+
+  /** El arreglo que se descuenta. */
+  @ApiProperty()
+  solicitud_id!: string;
+
+  @ApiProperty()
+  valor_centavos!: number;
+}
+
+export class CobroDelCierreDto {
+  @ApiProperty()
+  cobro_id!: string;
+
+  @ApiProperty()
+  solicitud_id!: string;
+
+  @ApiProperty()
+  valor_centavos!: number;
+
+  @ApiProperty()
+  pagado_centavos!: number;
+}
+
+export class CuotaDelCierreDto {
+  @ApiProperty()
+  acuerdo_id!: string;
+
+  @ApiProperty()
+  cuota_id!: string;
+
+  @ApiProperty()
+  numero!: number;
+
+  @ApiProperty()
+  valor_centavos!: number;
+
+  @ApiProperty()
+  pagado_centavos!: number;
+
+  @ApiProperty({ example: '2026-11-15' })
+  vence!: string;
+
+  @ApiProperty({ enum: ESTADOS_PERIODO, enumName: 'EstadoPeriodoPago' })
+  estado!: EstadoPeriodo;
+}
+
+export class EntregaDelCierreDto {
+  @ApiProperty()
+  acta_id!: string;
+
+  @ApiProperty({ enum: Momento, enumName: 'Momento' })
+  momento!: Momento;
+
+  @ApiProperty()
+  version!: number;
+
+  @ApiProperty({ enum: EstadoActaEntrega, enumName: 'EstadoActaEntrega' })
+  estado!: EstadoActaEntrega;
+
+  @ApiProperty({ example: '2026-11-15' })
+  enviada!: string;
+
+  @ApiProperty({ type: String, nullable: true, example: '2026-11-16' })
+  respondida!: string | null;
+}
+
+/** Lo que un mes puede tener desde BK2. Vacío si no hubo nada. */
+export class LoNuevoDelCierreDto {
+  /** Lo que se descontó del canon de ese mes por un arreglo. */
+  @ApiProperty({ type: () => [DescuentoDelCierreDto] })
+  descuentos!: DescuentoDelCierreDto[];
+
+  /** Lo que el inquilino aceptó pagar de un arreglo ese mes. */
+  @ApiProperty({ type: () => [CobroDelCierreDto] })
+  cobros!: CobroDelCierreDto[];
+
+  /** Las cuotas de un acuerdo que vencían ese mes. */
+  @ApiProperty({ type: () => [CuotaDelCierreDto] })
+  cuotas!: CuotaDelCierreDto[];
+
+  /** Las entregas o devoluciones que se enviaron ese mes. */
+  @ApiProperty({ type: () => [EntregaDelCierreDto] })
+  entregas!: EntregaDelCierreDto[];
+}
+
 export const ESTADOS_CONFORME = ['SIN_RESPONDER', 'VIGENTE', 'CAMBIO'] as const;
 
 export class ConformeDto {
@@ -210,7 +319,7 @@ export class ConformesDto {
   inquilino!: ConformeDto;
 }
 
-export class CierreMesDto {
+export class CierreMesDto extends LoNuevoDelCierreDto {
   @ApiProperty()
   contrato_id!: string;
 

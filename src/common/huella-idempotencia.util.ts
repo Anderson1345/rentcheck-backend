@@ -5,6 +5,10 @@ function sha256Hex(contenido: Buffer | string): string {
   return createHash('sha256').update(contenido).digest('hex');
 }
 
+/** La huella de un archivo, para que su contenido cuente en la de la petición. */
+export const huellaDeArchivo = (contenido: Buffer): string =>
+  sha256Hex(contenido);
+
 function fechaISO(fecha: Date): string {
   return fecha.toISOString().slice(0, 10);
 }
@@ -19,6 +23,8 @@ export interface DatosHuellaPago {
   entregado_por?: string;
   recibido_por?: string;
   concepto?: ConceptoPago;
+  cobro_arreglo_id?: string;
+  cuota_id?: string;
 }
 
 export interface DatosHuellaSolicitud {
@@ -41,6 +47,8 @@ export function calcularHuellaPago(datos: DatosHuellaPago): string {
     entregado_por: datos.entregado_por,
     recibido_por: datos.recibido_por,
     concepto: datos.concepto === 'CANON' ? undefined : datos.concepto,
+    cobro_arreglo_id: datos.cobro_arreglo_id,
+    cuota_id: datos.cuota_id,
   });
   return sha256Hex(canonico);
 }

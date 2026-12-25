@@ -9,11 +9,13 @@ import {
   extensionDeAdjunto,
   tipoDeAdjunto,
 } from '../common/adjunto-tipo.util';
+import { tipoDeComprobante } from '../common/comprobante-tipo.util';
 import { firmarTolerante } from '../common/firma-tolerante';
 import {
   EstadoContrato,
   EstadoSolicitudMantenimiento,
   Prisma,
+  RolSolicitante,
   TipoAlerta,
   UrgenciaMantenimiento,
 } from '@prisma/client';
@@ -34,15 +36,32 @@ import {
   ParametrosClave,
 } from '../idempotencia/idempotencia.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { exigirCostoAlcanza } from './costo-y-cobro';
+import { cobrosDelArreglo } from './vista-cobro';
 import { ActualizarEstadoSolicitudMantenimientoDto } from './dto/actualizar-estado-solicitud-mantenimiento.dto';
 import { CrearSolicitudMantenimientoDto } from './dto/crear-solicitud-mantenimiento.dto';
 import { ListarSolicitudesMantenimientoQueryDto } from './dto/listar-solicitudes-mantenimiento-query.dto';
+import { bloquearArreglo, lugarDelHecho } from './bloquear-arreglo';
+import {
+  arreglosDelInquilino,
+  baseLegalDeArreglo,
+  contratoDeSolicitud,
+  type DatosDelArreglo,
+  seguimientosQueVe,
+  separarLoDeQuienArrienda,
+} from './vista-arreglo';
 
 const URGENCIA_EN_TEXTO: Record<UrgenciaMantenimiento, string> = {
   [UrgenciaMantenimiento.BAJO]: 'baja',
   [UrgenciaMantenimiento.MEDIO]: 'media',
   [UrgenciaMantenimiento.ALTO]: 'alta',
 };
+
+const CAMPOS_COSTO_Y_QUIEN = [
+  'costo_centavos',
+  'lo_arreglo_nombre',
+  'lo_arreglo_telefono',
+] as const;
 
 @Injectable()
 export class SolicitudMantenimientoService {
@@ -147,6 +166,7 @@ export class SolicitudMantenimientoService {
         arrendador_id: contrato.unidad.inmueble.arrendador_id,
         unidad_id: dto.unidadId,
         inquilino_id: inquilinoId,
+        contrato_id: contrato.id,
         descripcion: dto.descripcion,
         adjunto_ruta: adjuntoRuta,
         urgencia: dto.urgencia,
@@ -235,14 +255,8 @@ export class SolicitudMantenimientoService {
       : undefined;
     const solicitudes = await this.prisma.solicitudMantenimiento.findMany({
       where: {
-        inquilino_id: inquilinoId,
+        ...arreglosDelInquilino(inquilinoId),
         ...(unidadDelFiltro ? { unidad_id: unidadDelFiltro } : {}),
-        // Solo las de unidades con un contrato suyo ya vinculado.
-        unidad: {
-          contratos: {
-            some: { inquilino_id: inquilinoId, vinculado_en: { not: null } },
-          },
-        },
       },
       orderBy: { creado_en: 'desc' },
     });
@@ -253,20 +267,57 @@ export class SolicitudMantenimientoService {
   /** Una solicitud propia, solo si su unidad tiene un contrato suyo vinculado. */
   async encontrarUnaDelInquilino(id: string, inquilinoId: string) {
     const solicitud = await this.prisma.solicitudMantenimiento.findFirst({
-      where: {
-        id,
-        inquilino_id: inquilinoId,
-        unidad: {
-          contratos: {
-            some: { inquilino_id: inquilinoId, vinculado_en: { not: null } },
-          },
-        },
-      },
+      where: { id, ...arreglosDelInquilino(inquilinoId) },
     });
     if (!solicitud) {
       throw new NotFoundException('Solicitud de mantenimiento no encontrada.');
     }
-    return this.exponerUrlFirmada(solicitud);
+    return {
+      ...(await this.exponerUrlFirmada(solicitud)),
+      ...(await this.loDelDetalle(solicitud, RolSolicitante.INQUILINO)),
+    };
+  }
+
+  /** Los seguimientos que esa persona puede ver y las normas que tratan del tema, sin decir a quién le toca. */
+  private async loDelDetalle(
+    solicitud: Parameters<typeof contratoDeSolicitud>[1],
+    rol: RolSolicitante,
+  ) {
+    const filas = await this.prisma.seguimientoArreglo.findMany({
+      where: { solicitud_id: solicitud.id, ...seguimientosQueVe(rol) },
+      orderBy: [{ creado_en: 'asc' }, { id: 'asc' }],
+      select: {
+        id: true,
+        autor: true,
+        tipo: true,
+        texto: true,
+        archivo_ruta: true,
+        creado_en: true,
+      },
+    });
+    const contratoId = await contratoDeSolicitud(this.prisma, solicitud);
+    const contrato =
+      contratoId &&
+      (await this.prisma.contrato.findUnique({
+        where: { id: contratoId },
+        select: { tipo_plantilla: true },
+      }));
+    return {
+      cobros: await cobrosDelArreglo(this.prisma, solicitud.id),
+      seguimientos: await Promise.all(
+        filas.map(async ({ archivo_ruta, ...seguimiento }) => ({
+          ...seguimiento,
+          archivo_url: await firmarTolerante(
+            this.almacenamiento,
+            archivo_ruta,
+            this.logger,
+            `un seguimiento del arreglo ${solicitud.id}`,
+          ),
+          archivo_tipo: tipoDeComprobante(archivo_ruta),
+        })),
+      ),
+      base_legal: baseLegalDeArreglo(contrato ? contrato.tipo_plantilla : null),
+    };
   }
 
   private readonly INCLUDE_SOLICITUD = {
@@ -355,7 +406,7 @@ export class SolicitudMantenimientoService {
 
     return Promise.all(
       (await this.conInquilinoDeLaCopia(solicitudes)).map((s) =>
-        this.exponerUrlFirmada(s),
+        this.paraQuienArrienda(s),
       ),
     );
   }
@@ -371,43 +422,10 @@ export class SolicitudMantenimientoService {
       );
     }
     const [conCopia] = await this.conInquilinoDeLaCopia([solicitud]);
-    return this.exponerUrlFirmada(conCopia);
-  }
-
-  /**
-   * El contrato al que pertenece una solicitud (que no lo guarda): el del hecho con que se pidió; si es
-   * anterior al registro de hechos, el vigente cuando se creó o, si no hay, el más reciente de esa persona ahí.
-   */
-  private async contratoDeSolicitud(
-    tx: Prisma.TransactionClient,
-    solicitud: {
-      id: string;
-      unidad_id: string;
-      inquilino_id: string;
-      creado_en: Date;
-    },
-  ): Promise<string | null> {
-    const pedido = await tx.hecho.findFirst({
-      where: { solicitud_id: solicitud.id, tipo: 'ARREGLO_PEDIDO' },
-      select: { contrato_id: true },
-    });
-    if (pedido) {
-      return pedido.contrato_id;
-    }
-    const contratos = await tx.contrato.findMany({
-      where: {
-        unidad_id: solicitud.unidad_id,
-        inquilino_id: solicitud.inquilino_id,
-        estado: { not: EstadoContrato.CANCELADO },
-      },
-      orderBy: { fecha_inicio: 'desc' },
-      select: { id: true, fecha_inicio: true },
-    });
-    return (
-      contratos.find((c) => c.fecha_inicio <= solicitud.creado_en)?.id ??
-      contratos[0]?.id ??
-      null
-    );
+    return {
+      ...(await this.paraQuienArrienda(conCopia)),
+      ...(await this.loDelDetalle(solicitud, RolSolicitante.ARRENDADOR)),
+    };
   }
 
   async actualizarEstado(
@@ -415,14 +433,14 @@ export class SolicitudMantenimientoService {
     arrendadorId: string,
     dto: ActualizarEstadoSolicitudMantenimientoDto,
   ) {
+    const costoYQuien = Object.fromEntries(
+      CAMPOS_COSTO_Y_QUIEN.map((campo) => [campo, dto[campo]]),
+    );
     const actualizada = await this.prisma.$transaction(async (tx) => {
       const solicitudExistente = await tx.solicitudMantenimiento.findFirst({
         where: { id, arrendador_id: arrendadorId },
         select: {
-          id: true,
           inquilino_id: true,
-          unidad_id: true,
-          creado_en: true,
           unidad: { select: { nombre: true } },
         },
       });
@@ -431,10 +449,10 @@ export class SolicitudMantenimientoService {
           'Solicitud de mantenimiento no encontrada o no pertenece al arrendador autenticado.',
         );
       }
-      // Bloqueada: el estado anterior que se registra es el que de verdad tenía.
-      const [anterior] = await tx.$queryRaw<
-        { estado: EstadoSolicitudMantenimiento }[]
-      >`SELECT estado::text AS estado FROM "SolicitudMantenimiento" WHERE id = ${id}::uuid FOR UPDATE`;
+      // Bloqueada: el estado anterior que se registra es el que de verdad tenía. `visto` es el de antes de esperar: si
+      // quien vive ahí la reabrió mientras tanto, este cambio ya no vale (gana una sola).
+      const { arreglo, contratoId, visto } = await bloquearArreglo(tx, id);
+      await exigirCostoAlcanza(tx, id, dto.costo_centavos);
 
       // Reglas de transición: RESUELTO no cambia de estado; EN_PROCESO solo
       // puede pasar a RESUELTO (no "cambiar" a EN_PROCESO otra vez).
@@ -450,9 +468,14 @@ export class SolicitudMantenimientoService {
         where: {
           id,
           arrendador_id: arrendadorId,
-          estado: { in: estadosOrigenValidos },
+          estado: { in: estadosOrigenValidos.filter((e) => e === visto) },
         },
         data: {
+          ...costoYQuien,
+          // La respuesta era sobre lo que se dio por resuelto antes.
+          ...(dto.estado === EstadoSolicitudMantenimiento.RESUELTO
+            ? { respuesta_inquilino: null, respondida_en: null }
+            : {}),
           estado: dto.estado,
           resuelta_en:
             dto.estado === EstadoSolicitudMantenimiento.RESUELTO
@@ -470,24 +493,24 @@ export class SolicitudMantenimientoService {
       }
 
       const hecho = {
-        tipo: 'ARREGLO_CAMBIO_ESTADO' as const,
-        solicitud_id: id,
+        ...lugarDelHecho(arreglo, contratoId),
         quien: elArrendador(arrendadorId),
-        antes: { estado: anterior.estado },
-        despues: { estado: dto.estado },
       };
-      const contratoId = await this.contratoDeSolicitud(tx, solicitudExistente);
-      await registrarHecho(
-        tx,
-        contratoId
-          ? { ...hecho, contrato_id: contratoId }
-          : {
-              ...hecho,
-              contrato_id: null,
-              arrendador_id: arrendadorId,
-              unidad_id: solicitudExistente.unidad_id,
-            },
-      );
+      await registrarHecho(tx, {
+        ...hecho,
+        tipo: 'ARREGLO_CAMBIO_ESTADO',
+        antes: { estado: arreglo.estado },
+        despues: { estado: dto.estado },
+      });
+      const campos = CAMPOS_COSTO_Y_QUIEN.filter((c) => dto[c] !== undefined);
+      if (campos.length > 0) {
+        await registrarHecho(tx, {
+          ...hecho,
+          tipo: 'ARREGLO_DATOS_CAMBIADOS',
+          antes: null,
+          despues: { campos },
+        });
+      }
 
       // Alerta al inquilino de la solicitud, solo porque la transición se aplicó (count 0 lanzó 409).
       await crearAlerta(tx, {
@@ -507,23 +530,27 @@ export class SolicitudMantenimientoService {
     });
 
     const [conCopia] = await this.conInquilinoDeLaCopia([actualizada]);
-    return this.exponerUrlFirmada(conCopia);
+    return this.paraQuienArrienda(conCopia);
   }
 
-  private async exponerUrlFirmada<
-    T extends { id: string; adjunto_ruta: string | null },
-  >(
+  /** Además, lo que solo ve quien arrienda: el costo y quién lo arregló. */
+  private async paraQuienArrienda<T extends DatosDelArreglo & { id: string }>(
     solicitud: T,
-  ): Promise<
-    Omit<T, 'adjunto_ruta'> & {
-      adjunto_url: string | null;
-      adjunto_tipo: AdjuntoTipo | null;
-    }
-  > {
-    const { adjunto_ruta, ...sinRuta } = solicitud;
+  ) {
+    return {
+      ...(await this.exponerUrlFirmada(solicitud)),
+      ...separarLoDeQuienArrienda(solicitud).deQuienArrienda,
+    };
+  }
+
+  /** Lo que ven los dos: sin rutas, ni costo, ni datos de quien lo arregló. */
+  private async exponerUrlFirmada<T extends DatosDelArreglo & { id: string }>(
+    solicitud: T,
+  ) {
+    const { adjunto_ruta, comun } = separarLoDeQuienArrienda(solicitud);
     // La unidad anidada trae `foto_principal_url`: siempre firmada, nunca la ruta.
     const resto = await conFotoDeUnidadAnidada(
-      sinRuta,
+      comun,
       this.almacenamiento,
       this.logger,
     );
@@ -536,7 +563,7 @@ export class SolicitudMantenimientoService {
         `el adjunto de la solicitud ${solicitud.id}`,
       ),
       // Por la extensión de la ruta; la ruta misma nunca sale (B-68).
-      adjunto_tipo: tipoDeAdjunto(adjunto_ruta),
+      adjunto_tipo: tipoDeAdjunto(adjunto_ruta) satisfies AdjuntoTipo | null,
     };
   }
 

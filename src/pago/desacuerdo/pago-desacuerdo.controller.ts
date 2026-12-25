@@ -47,7 +47,9 @@ import { AnularPagoDto } from '../dto/anular-pago.dto';
 import { PagoRespuestaDto } from '../dto/pago-respuesta.dto';
 import { PagoAnotadoService } from '../pago-anotado.service';
 import {
+  ConfirmarVariosDto,
   MAXIMO_TEXTO_VERSION,
+  PagoRespondidoDto,
   ResolverComoArrendadorDto,
   ResolverComoInquilinoDto,
   ResponderPagoDto,
@@ -130,7 +132,7 @@ export class PagoAnotadoController {
   })
   @ApiConflictResponse({
     description:
-      'SIN_SALDO_ANTERIOR o SUPERA_EL_SALDO (con `concepto: SALDO_ANTERIOR`; `detalles.pendiente_centavos`), PAGO_POR_REVISAR (el mes tiene un reporte sin resolver; `detalles.pago_id`), POSIBLE_PAGO_DUPLICADO (ya hay uno aprobado del mismo mes y valor o, si no se dijo el mes, del mismo día y valor; `detalles.pago_id`; se repite con `confirmar_duplicado: true`), PERIODO_YA_PAGADO, SIN_PERIODOS_PENDIENTES, CONTRATO_NO_ACTIVO o SOLICITUD_EN_PROCESO.',
+      'SIN_SALDO_ANTERIOR o SUPERA_EL_SALDO (con `concepto: SALDO_ANTERIOR`; `detalles.pendiente_centavos`), SIN_COBRO_POR_PAGAR o SUPERA_EL_COBRO (con `concepto: ARREGLO`; `detalles.pendiente_centavos`), PAGO_POR_REVISAR (el mes tiene un reporte sin resolver; `detalles.pago_id`), POSIBLE_PAGO_DUPLICADO (ya hay uno aprobado del mismo mes y valor o, si no se dijo el mes, del mismo día y valor; `detalles.pago_id`; se repite con `confirmar_duplicado: true`), PERIODO_YA_PAGADO, SIN_PERIODOS_PENDIENTES, CONTRATO_NO_ACTIVO o SOLICITUD_EN_PROCESO.',
   })
   @ApiUnprocessableEntityResponse({
     description:
@@ -244,6 +246,32 @@ export class PagoDesacuerdoController {
       { rol: RolSolicitante.ARRENDADOR, id: arrendadorId },
       dto.resolucion,
     );
+  }
+}
+
+@ApiTags('Pagos')
+@Controller('inquilino/contratos/:id/pagos')
+@UseGuards(JwtAuthGuard, InquilinoGuard)
+@ApiBearerAuth()
+export class ConfirmarPagosController {
+  constructor(private readonly desacuerdos: PagoDesacuerdoService) {}
+
+  @Post('responder-varios')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Confirmar varios pagos que anotó el arrendador (inquilino)',
+    description:
+      'Cada uno se responde por aparte y devuelve cómo quedó. Solo sirve para confirmar: decir que un pago no fue así va de a uno.',
+  })
+  @ApiOkResponse({ type: PagoRespondidoDto, isArray: true })
+  @ApiBadRequestResponse({ description: 'VALIDACION.' })
+  @ApiNotFoundResponse({ description: 'El contrato no existe o no es tuyo.' })
+  confirmarVarios(
+    @Param('id', ParseIdPipe) contratoId: string,
+    @Body() { pago_ids }: ConfirmarVariosDto,
+    @InquilinoActual() inquilinoId: string,
+  ): Promise<PagoRespondidoDto[]> {
+    return this.desacuerdos.confirmarVarios(contratoId, pago_ids, inquilinoId);
   }
 }
 

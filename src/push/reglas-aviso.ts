@@ -114,6 +114,54 @@ export const AVISOS: Record<TipoAlerta, ReglaDeAviso> = {
     'Tu arreglo cambió',
     'Hay novedades en un arreglo que pediste.',
   ),
+  ARREGLO_ANOTADO: arreglos(
+    'Arreglo anotado',
+    'Quien te arrienda anotó un arreglo de tu vivienda.',
+  ),
+  ARREGLO_VISITA: arreglos(
+    'Visita por un arreglo',
+    'Cambió la visita de un arreglo. Ábrelo para ver cuándo.',
+  ),
+  ARREGLO_SEGUIMIENTO: arreglos(
+    'Novedad en un arreglo',
+    'Hay algo nuevo en un arreglo. Ábrelo para verlo.',
+  ),
+  ARREGLO_REABIERTO: arreglos(
+    'Un arreglo sigue dañado',
+    'Quien vive ahí dice que un arreglo no quedó bien.',
+  ),
+  COBRO_ARREGLO_PROPUESTO: arreglos(
+    'Un arreglo espera tu respuesta',
+    'Hay una propuesta sobre quién paga un arreglo. Mírala y responde.',
+  ),
+  COBRO_ARREGLO_RESPONDIDO: arreglos(
+    'Respondieron tu propuesta',
+    'Ya hay respuesta sobre quién paga un arreglo.',
+  ),
+  COBRO_ARREGLO_RETIRADO: arreglos(
+    'Propuesta retirada',
+    'Se retiró la propuesta sobre quién paga un arreglo.',
+  ),
+  DESCUENTO_QUITAR_PEDIDO: arreglos(
+    'Un descuento espera tu respuesta',
+    'Piden quitar lo que falta por descontar del arriendo. Mira y responde.',
+  ),
+  DESCUENTO_QUITAR_RESPONDIDO: arreglos(
+    'Respondieron sobre un descuento',
+    'Ya hay respuesta sobre quitar un descuento del arriendo.',
+  ),
+  ENTREGA_ENVIADA: contrato(
+    'Fotos del lugar',
+    'Te enviaron cómo está el lugar. Míralo y responde.',
+  ),
+  ENTREGA_RESPONDIDA: contrato(
+    'Respondieron la entrega',
+    'Ya hay respuesta sobre cómo está el lugar.',
+  ),
+  ENTREGA_SIN_RESPONDER: contrato(
+    'Falta tu respuesta',
+    'Todavía puedes decir cómo recibiste o devolviste el lugar.',
+  ),
   PRORROGA_APLICADA: contrato(
     'Contrato prorrogado',
     'Se prorrogó el contrato. Mira hasta cuándo va.',
@@ -142,13 +190,69 @@ export const AVISOS: Record<TipoAlerta, ReglaDeAviso> = {
     'Desacuerdo cerrado',
     'Se cerró el desacuerdo sobre un pago.',
   ),
+  INVITACION_ARRIENDO_MARCADA: contrato(
+    'Respondieron tu invitación',
+    'Se respondió desde el enlace que compartiste. Mira qué se marcó.',
+  ),
+  INVITACION_ARRIENDO_TOMADA: contrato(
+    '¿Es quien te arrienda?',
+    'Alguien tomó tu invitación. Mira quién es y responde.',
+  ),
+  INVITACION_ARRIENDO_RESPONDIDA: contrato(
+    'Respondieron tu solicitud',
+    'Ya hay respuesta sobre la invitación que tomaste.',
+  ),
   INQUILINO_CERRO_CUENTA: contrato(
     'Cuenta cerrada',
     'La persona que vive en una de tus unidades cerró su cuenta.',
   ),
+  ANULACION_PAZ_Y_SALVO_PEDIDA: pagos(
+    'Paz y salvo',
+    'Te piden anular un paz y salvo. Sigue vigente mientras no respondas.',
+  ),
+  ANULACION_PAZ_Y_SALVO_RESPONDIDA: pagos(
+    'Paz y salvo',
+    'Respondieron si aceptan anular un paz y salvo.',
+  ),
   REGLA_REPARTO_CAMBIADA: pagos(
     'Reparto de servicios',
     'Cambió cómo se reparte un servicio. Mira desde cuándo.',
+  ),
+  ACUERDO_PROPUESTO: pagos(
+    'Una propuesta espera tu respuesta',
+    'Proponen pagar por cuotas lo que se debe. Mírala y responde.',
+  ),
+  ACUERDO_RESPONDIDO: pagos(
+    'Respondieron tu propuesta',
+    'Ya hay respuesta sobre el acuerdo de pago.',
+  ),
+  ACUERDO_RETIRADO: pagos(
+    'Propuesta retirada',
+    'Se retiró la propuesta de acuerdo de pago.',
+  ),
+  ACUERDO_TERMINAR_PEDIDO: pagos(
+    'Piden terminar un acuerdo',
+    'Piden terminar el acuerdo de pago. Mira y responde.',
+  ),
+  ACUERDO_TERMINAR_NO_ACEPTADO: pagos(
+    'El acuerdo sigue',
+    'No aceptaron terminar el acuerdo de pago.',
+  ),
+  ACUERDO_TERMINADO: pagos(
+    'Acuerdo terminado',
+    'Se terminó el acuerdo de pago. Mira cómo quedó la cuenta.',
+  ),
+  ACUERDO_CUMPLIDO: pagos(
+    'Acuerdo cumplido',
+    'Se pagó la última cuota del acuerdo de pago.',
+  ),
+  CUOTA_POR_VENCER: pagos(
+    'Se acerca una cuota',
+    'Pronto vence una cuota del acuerdo de pago.',
+  ),
+  CUOTA_VENCIDA: pagos(
+    'Cuota vencida',
+    'Se venció una cuota del acuerdo de pago. Ábrelo para verla.',
   ),
   PARTE_ENVIADA: pagos(
     'Tu parte de un recibo',

@@ -4,12 +4,13 @@ import { alertarAlArrendadorDelContrato } from '../alerta/crear-alerta';
 import {
   periodosDeContrato,
   recaudoVisible,
-  resumirDeuda,
+  sinPagar,
   SELECT_PARA_CUENTA,
 } from '../common/deuda-contrato.util';
 import { hoyEnBogota } from '../common/hoy-bogota.util';
 import { elInquilino, registrarHecho } from '../hecho/registrar-hecho';
 import { PrismaService } from '../prisma/prisma.service';
+import { pasarArreglos } from './reglas-contrato';
 import { errorCodigoNoValido } from './codigo-no-valido.exception';
 import { IntentosCodigoService } from './intentos-codigo.service';
 
@@ -224,6 +225,7 @@ export class VinculacionContratoService {
       where: { contrato_id: contratoId },
       data: { inquilino_id: inquilinoId },
     });
+    await pasarArreglos(tx, contratoId, inquilinoId);
   }
 
   /**
@@ -245,6 +247,6 @@ export class VinculacionContratoService {
       where: { id: contratoId },
       select: SELECT_PARA_CUENTA,
     });
-    return resumirDeuda(periodosDeContrato(cuenta, hoyEnBogota())).cantidad;
+    return sinPagar(periodosDeContrato(cuenta, hoyEnBogota())).length;
   }
 }

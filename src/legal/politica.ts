@@ -4,8 +4,8 @@ import type { Prisma } from '@prisma/client';
  * Política de tratamiento de datos personales (BK1 F5, B-46). Este archivo ES el texto: al cambiar lo que dice se
  * cambian `VERSION_POLITICA` y `POLITICA_VIGENTE_DESDE`, y la app vuelve a pedir la aceptación.
  */
-export const VERSION_POLITICA = '2026-12-24';
-export const POLITICA_VIGENTE_DESDE = '2026-12-24';
+export const VERSION_POLITICA = '2026-12-25';
+export const POLITICA_VIGENTE_DESDE = '2026-12-25';
 
 /** Mientras sea true, la página dice arriba que es un borrador para revisión. */
 export const POLITICA_ES_BORRADOR = true;
@@ -131,6 +131,21 @@ export const DATOS_POR_TABLA: Record<Prisma.ModelName, DatoGuardado | null> = {
     para: 'Mostrar cómo se recibió y cómo se devolvió.',
     cuanto: VALOR_LEGAL,
   },
+  ActaEntrega: {
+    que: 'Lo que se envió en la entrega o la devolución: llaves, lecturas de los contadores, observación y si se aceptó.',
+    para: 'Que las dos partes tengan lo mismo.',
+    cuanto: VALOR_LEGAL,
+  },
+  FotoDeActa: {
+    que: 'Qué fotos llevaba cada entrega que se envió.',
+    para: 'Que lo enviado no cambie.',
+    cuanto: VALOR_LEGAL,
+  },
+  NotaEntrega: {
+    que: 'Lo que anota quien vive ahí al aceptar una entrega, con foto si la agrega.',
+    para: 'Que quede escrito cómo recibió o devolvió el lugar.',
+    cuanto: VALOR_LEGAL,
+  },
   Pago: {
     que: 'Los pagos: valor, fecha, mes, medio, foto del comprobante, quién entregó y quién recibió la plata, y lo que se responda.',
     para: 'Llevar la cuenta y hacer los recibos.',
@@ -139,6 +154,11 @@ export const DATOS_POR_TABLA: Record<Prisma.ModelName, DatoGuardado | null> = {
   DocumentoEmitido: {
     que: 'Los recibos y paz y salvos en PDF, con su número y su código para comprobarlos. En el completo, también lo que escribió quien arrienda sobre cómo recibió el lugar.',
     para: 'Probar lo que se pagó.',
+    cuanto: VALOR_LEGAL,
+  },
+  AnulacionPazYSalvo: {
+    que: 'Si se pidió anular un paz y salvo: el motivo, lo que se escribió, cuándo y qué se respondió.',
+    para: 'Que un paz y salvo solo se anule si las dos partes quieren.',
     cuanto: VALOR_LEGAL,
   },
   Desacuerdo: {
@@ -152,9 +172,70 @@ export const DATOS_POR_TABLA: Record<Prisma.ModelName, DatoGuardado | null> = {
     cuanto: VALOR_LEGAL,
   },
   SolicitudMantenimiento: {
-    que: 'Los arreglos que se piden: descripción, foto o video, y su estado.',
-    para: 'Que quien arrienda los vea y los atienda.',
+    que: 'Los arreglos que se piden o se anotan: descripción, foto o video, visita, estado, costo y si quedó bien. Quien arrienda puede escribir el nombre y el teléfono de quien lo arregló: solo los ve esa cuenta.',
+    para: 'Que se atiendan y quede claro qué se hizo.',
+    cuanto: `${VALOR_LEGAL} El nombre y el teléfono de quien lo arregló se borran al cerrar la cuenta de quien arrienda.`,
+  },
+  SeguimientoArreglo: {
+    que: 'Las notas, fotos y facturas que cada parte agrega a un arreglo. La factura que sube quien arrienda no la ve quien vive ahí, salvo que le proponga pagar una parte.',
+    para: 'Contar cómo va cada arreglo.',
     cuanto: VALOR_LEGAL,
+  },
+  CobroArreglo: {
+    que: 'Las propuestas sobre quién paga un arreglo: valor, motivo y qué respondió la otra parte.',
+    para: 'Que nadie quede debiendo por un arreglo algo que no aceptó.',
+    cuanto: VALOR_LEGAL,
+  },
+  DescuentoCanon: {
+    que: 'Lo que se acordó descontar del arriendo de cada mes por un arreglo.',
+    para: 'Llevar la cuenta de cada mes.',
+    cuanto: VALOR_LEGAL,
+  },
+  AcuerdoPago: {
+    que: 'Los acuerdos para pagar por cuotas: quién lo propuso, cuándo se aceptó y cómo terminó.',
+    para: 'Que las dos partes sepan qué acordaron.',
+    cuanto: VALOR_LEGAL,
+  },
+  CubiertoPorAcuerdo: {
+    que: 'Qué meses, saldo o cobros entraron en un acuerdo y con qué valor.',
+    para: 'Llevar la cuenta de lo que se paga por cuotas.',
+    cuanto: VALOR_LEGAL,
+  },
+  CuotaAcuerdo: {
+    que: 'Las cuotas de un acuerdo: valor, fecha y cuándo se avisó.',
+    para: 'Llevar la cuenta de lo que se paga por cuotas.',
+    cuanto: VALOR_LEGAL,
+  },
+  SoporteContrato: {
+    que: 'Los papeles que una de las partes guarda con el arriendo: archivo, título, fecha, quién lo subió y, si se retiró, por qué.',
+    para: 'Que las dos partes tengan los mismos documentos.',
+    cuanto: VALOR_LEGAL,
+  },
+  ArriendoPropio: {
+    que: 'El arriendo que llevas por tu cuenta: cómo le dices al lugar y a quien te arrienda, cuánto pagas y desde cuándo.',
+    para: 'Que puedas llevar tu arriendo aunque quien te arrienda no use la app. No lo ve nadie más si no invitas a alguien.',
+    cuanto: MIENTRAS_LA_CUENTA,
+  },
+  PagoPropio: {
+    que: 'Los pagos que anotas por tu cuenta: mes, valor, fecha, medio, nota y foto.',
+    para: 'Que tengas tus pagos en un solo lugar.',
+    cuanto: MIENTRAS_LA_CUENTA,
+  },
+  DanoPropio: {
+    que: 'Los daños que anotas por tu cuenta: qué pasó, cuándo y cómo avisaste, y cuándo quedó arreglado.',
+    para: 'Que recuerdes qué se dañó y cuándo avisaste.',
+    cuanto: MIENTRAS_LA_CUENTA,
+  },
+  FotoPropia: {
+    que: 'Las fotos del lugar y de los daños que guardas por tu cuenta, con la fecha en que las subiste.',
+    para: 'Que sepas cómo estaba el lugar.',
+    cuanto: MIENTRAS_LA_CUENTA,
+  },
+  InvitacionArriendo: {
+    que: 'La invitación a quien te arrienda: qué compartiste, qué se respondió desde el enlace, quién la tomó con su cuenta y qué condiciones propuso. El código del enlace no se guarda.',
+    para: 'Que las dos partes puedan pasar el arriendo a un contrato.',
+    cuanto:
+      'Mientras quien invitó tenga la cuenta. Las condiciones propuestas se borran al responder.',
   },
   EnlacePrivado: {
     que: 'Los enlaces que quien arrienda manda para ver un recibo o responder: cuándo vencen y qué se respondió. El código del enlace no se guarda.',

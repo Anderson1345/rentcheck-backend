@@ -11,6 +11,17 @@ export interface PeriodoCuentaPago {
   estado: EstadoPeriodo;
 }
 
+/** Lo que un pago dice de su mes. El descuento va por fuera de `periodo_cuenta`, que la app publicada ya lee así. */
+export const loDeSuMes = (
+  periodos: PeriodoEstadoCuenta[],
+  periodoDelPago: Date,
+) => ({
+  periodo_cuenta: periodoCuentaDelPago(periodos, periodoDelPago),
+  descuento_del_mes_centavos:
+    periodos.find((p) => mismoMesUTC(p.periodo, periodoDelPago))
+      ?.descuento_centavos ?? 0,
+});
+
 function mismoMesUTC(a: Date, b: Date): boolean {
   return (
     a.getUTCFullYear() === b.getUTCFullYear() &&

@@ -6,6 +6,10 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
+import {
+  conDesacuerdos,
+  mesesEnDesacuerdo,
+} from '../common/meses-en-desacuerdo';
 import { firmarTolerante } from '../common/firma-tolerante';
 import {
   EstadoContrato,
@@ -28,7 +32,9 @@ import {
 } from '../tope-canon/exigir-confirmacion-tope';
 import { TopeCanonService } from '../tope-canon/tope-canon.service';
 import {
+  calcularCuenta,
   calcularEstadoCuenta,
+  SELECT_EXTRAS_DE_CUENTA,
   construirRespuestaEstadoCuenta,
 } from '../common/estado-cuenta.util';
 import { conFotoDeUnidadAnidada } from '../common/foto-perfil';
@@ -61,6 +67,10 @@ import {
   SELECT_PARA_SALDO_ANTERIOR,
   SELECT_RESUMEN_SALDO_ANTERIOR,
 } from '../common/saldo-anterior.util';
+import {
+  loAparteDeLaCuenta,
+  SELECT_OTROS_COBROS,
+} from '../common/otros-cobros.util';
 import { recalcularEstadoPagoContrato } from '../common/recalcular-estado-pago';
 import { AplicarIncrementoDto } from './dto/aplicar-incremento.dto';
 import { CrearContratoDto } from './dto/crear-contrato.dto';
@@ -97,6 +107,8 @@ const SELECT_CONTRATO_PARA_ESTADO_CUENTA = {
   canon_centavos: true,
   cuentas_desde: true,
   ...SELECT_RESUMEN_SALDO_ANTERIOR,
+  ...SELECT_EXTRAS_DE_CUENTA,
+  ...SELECT_OTROS_COBROS,
   incrementos_ipc: {
     select: {
       fecha_aplicacion: true,
@@ -253,6 +265,7 @@ export class ContratoService {
           select: { codigo: true, expira_en: true },
         },
         pagos: SELECT_PARA_SALDO_ANTERIOR.pagos,
+        acuerdos_pago: SELECT_PARA_SALDO_ANTERIOR.acuerdos_pago,
         desacuerdos: SELECT_RESUMEN_SALDO_ANTERIOR.desacuerdos,
       },
     });
@@ -260,12 +273,13 @@ export class ContratoService {
     if (!encontrado) {
       return null;
     }
-    const { pagos, desacuerdos, ...contrato } = encontrado;
+    const { pagos, acuerdos_pago, desacuerdos, ...contrato } = encontrado;
     return {
       ...(await this.exponerUrlFirmada(conInquilinoDeLaCopia(contrato))),
       saldo_anterior: resumenSaldoAnterior({
         saldo_anterior_centavos: contrato.saldo_anterior_centavos,
         pagos,
+        acuerdos_pago,
         desacuerdos,
       }),
       vinculado: contrato.vinculado_en !== null,
@@ -296,7 +310,7 @@ export class ContratoService {
       return null;
     }
 
-    const periodos = calcularEstadoCuenta(
+    const periodos = calcularCuenta(
       {
         fecha_inicio: contrato.fecha_inicio,
         fecha_fin: fechaFinParaEstadoCuenta(contrato),
@@ -306,12 +320,17 @@ export class ContratoService {
       },
       contrato.incrementos_ipc,
       contrato.pagos,
+      contrato,
       hoyEnBogota(),
     );
 
     return {
-      ...construirRespuestaEstadoCuenta(periodos),
+      ...conDesacuerdos(
+        construirRespuestaEstadoCuenta(periodos),
+        await mesesEnDesacuerdo(this.prisma, id),
+      ),
       saldo_anterior: resumenSaldoAnterior(contrato),
+      ...loAparteDeLaCuenta(contrato, periodos, hoyEnBogota()),
     };
   }
 

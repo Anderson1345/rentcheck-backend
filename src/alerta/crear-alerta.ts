@@ -14,6 +14,7 @@ export interface DatosAlerta {
   contrato_id?: string | null;
   solicitud_mantenimiento_id?: string | null;
   pago_id?: string | null;
+  factura_id?: string | null;
   /** Primer día del mes que cubre el período (`@db.Date`). */
   periodo?: Date | null;
   /** Solo el cron la escribe desde JS (la hora simulada y la deduplicación usan el mismo día); el resto usa el valor por defecto. */
@@ -59,7 +60,12 @@ export async function alertarAlArrendadorDelContrato(
   contratoId: string,
   tipo: TipoAlerta,
   mensaje: string,
-  vinculos: { pago_id?: string; periodo?: Date } = {},
+  vinculos: {
+    pago_id?: string;
+    periodo?: Date;
+    factura_id?: string;
+    solicitud_mantenimiento_id?: string;
+  } = {},
 ) {
   const contrato = await db.contrato.findUniqueOrThrow({
     where: { id: contratoId },
@@ -88,6 +94,8 @@ export async function alertarAlInquilinoDelContrato(
     tipo: TipoAlerta;
     mensaje: string;
     pago_id?: string | null;
+    factura_id?: string | null;
+    solicitud_mantenimiento_id?: string | null;
     periodo?: Date | null;
   },
 ) {

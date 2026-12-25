@@ -1,8 +1,12 @@
-import { EstadoParte, Prisma } from '@prisma/client';
+import { EstadoParte, Prisma, RolSolicitante } from '@prisma/client';
 import { resumirPendientes } from '../common/pendientes.util';
+import { porResponder } from '../common/por-responder';
 import { esDelUltimoReparto } from '../servicio/reparto/parte.util';
 import { textoDelMes } from '../servicio/al-dia.util';
 import type {
+  AcuerdosDelPanelDto,
+  CobrosDelPanelDto,
+  CuotasDelPanelDto,
   DesacuerdosDelPanelDto,
   PartesDelPanelDto,
   ReclamosDelPanelDto,
@@ -40,12 +44,16 @@ export interface PendientesPorResponder {
   partes_por_confirmar: PartesDelPanelDto;
   reclamos_de_partes: ReclamosDelPanelDto;
   servicios_por_confirmar: ServiciosDelPanelDto;
+  cobros_por_responder: CobrosDelPanelDto;
+  acuerdos_por_responder: AcuerdosDelPanelDto;
+  cuotas_vencidas: CuotasDelPanelDto;
 }
 
 /** Lo que espera respuesta de quien arrienda (BK1-C). Una lectura por bloque, sin importar cuántos contratos tenga. */
 export async function pendientesPorResponder(
   cliente: Prisma.TransactionClient,
   arrendadorId: string,
+  hoy: Date,
 ): Promise<PendientesPorResponder> {
   const contrato = { arrendador_id: arrendadorId };
   const [desacuerdos, partes, reclamos, servicios] = await Promise.all([
@@ -113,7 +121,33 @@ export async function pendientesPorResponder(
     }),
   ]);
 
+  const { cobros, acuerdos, cuotas } = await porResponder(
+    cliente,
+    RolSolicitante.ARRENDADOR,
+    contrato,
+    hoy,
+  );
+  const donde = new Map(
+    (
+      await cliente.contrato.findMany({
+        where: {
+          id: {
+            in: [...cobros, ...acuerdos, ...cuotas].map((x) => x.contrato_id),
+          },
+        },
+        ...CONTRATO,
+      })
+    ).map((c) => [c.id, dondeQueda(c)]),
+  );
+  const conLugar = <T extends { contrato_id: string }>(x: T) => ({
+    ...x,
+    ...donde.get(x.contrato_id)!,
+  });
+
   return {
+    cobros_por_responder: resumirPendientes(cobros, conLugar),
+    acuerdos_por_responder: resumirPendientes(acuerdos, conLugar),
+    cuotas_vencidas: resumirPendientes(cuotas, conLugar),
     desacuerdos_abiertos: resumirPendientes(desacuerdos, (d) => ({
       desacuerdo_id: d.id,
       ...dondeQueda(d.contrato),

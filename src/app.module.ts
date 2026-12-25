@@ -21,6 +21,10 @@ import { CuentaModule } from './cuenta/cuenta.module';
 import { PushModule } from './push/push.module';
 import { HistoriaModule } from './historia/historia.module';
 import { ServicioModule } from './servicio/servicio.module';
+import { AcuerdoModule } from './acuerdo/acuerdo.module';
+import { EntregaModule } from './entrega/entrega.module';
+import { ExpedienteModule } from './expediente/expediente.module';
+import { MiArriendoModule } from './mi-arriendo/mi-arriendo.module';
 import { FotoInventarioModule } from './foto-inventario/foto-inventario.module';
 import { SolicitudMantenimientoModule } from './solicitud-mantenimiento/solicitud-mantenimiento.module';
 import { InquilinoPanelModule } from './inquilino-panel/inquilino-panel.module';
@@ -52,6 +56,10 @@ import { PrecioSugeridoModule } from './precio-sugerido/precio-sugerido.module';
     ServicioModule,
     HistoriaModule,
     FotoInventarioModule,
+    AcuerdoModule,
+    EntregaModule,
+    ExpedienteModule,
+    MiArriendoModule,
     SolicitudMantenimientoModule,
     InquilinoPanelModule,
     AlmacenamientoModule,

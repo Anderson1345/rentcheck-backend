@@ -10,8 +10,6 @@ import {
   OrigenContrato,
   Prisma,
   TipoPlantillaContrato,
-  TipoUnidad,
-  UsoPermitido,
 } from '@prisma/client';
 import {
   mesesDeTermino,
@@ -27,13 +25,18 @@ import {
 } from '../common/utils/codigo-acceso';
 import { normalizarCamposInquilino } from '../common/utils/normalizar-cedula';
 import { diaDeHecho } from '../hecho/hecho.tipos';
-import { elArrendador, registrarHecho } from '../hecho/registrar-hecho';
+import {
+  elArrendador,
+  elInquilino,
+  registrarHecho,
+} from '../hecho/registrar-hecho';
 import {
   IdempotenciaService,
   ParametrosClave,
 } from '../idempotencia/idempotencia.service';
 import { fichaAlCrear } from '../inmueble/ficha/ficha.util';
 import { PrismaService } from '../prisma/prisma.service';
+import { exigirSaldoSinPazYSalvo } from '../recibo/paz-y-salvo-vigente';
 import { supera } from '../tope-canon/exigir-confirmacion-tope';
 import { TopeCanonService } from '../tope-canon/tope-canon.service';
 import { ContratoService } from './contrato.service';
@@ -41,7 +44,10 @@ import {
   CorregirSaldoAnteriorDto,
   RegistrarExistenteDto,
 } from './dto/arriendo-existente.dto';
-import { plantillaEsperadaParaUnidad } from './plantilla-unidad';
+import {
+  plantillaEsperadaParaUnidad,
+  usoDeLugarNuevo,
+} from './plantilla-unidad';
 import {
   bloquearContrato,
   bloquearUnidad,
@@ -194,6 +200,7 @@ export class ArriendoExistenteService {
         const cambiaDesde =
           desde != null && desde.getTime() !== desdeAntes.getTime();
         if (nuevo === antes && !cambiaDesde) return;
+        await exigirSaldoSinPazYSalvo(tx, id);
 
         await tx.contrato.update({
           where: { id },
@@ -301,72 +308,21 @@ export class ArriendoExistenteService {
     reclamoId?: string,
   ): Promise<string> {
     return this.prisma.$transaction(async (tx) => {
-      const unidad = await this.unidadBloqueada(tx, dto, arrendadorId);
-      const plantilla = plantillaEsperadaParaUnidad(
-        unidad.tipo,
-        unidad.uso_permitido,
+      const contrato = await this.crearEn(
+        tx,
+        dto,
+        datos,
+        persona,
+        arrendadorId,
+        null,
       );
-      const deposito = normalizarDeposito(dto.deposito_centavos);
-      validarDepositoSegunPlantilla(plantilla, deposito);
-      const { fin, meses } = this.termino(dto, datos, plantilla);
-      await verificarTraslapeEnUnidad(tx, {
-        unidadId: unidad.id,
-        inicio: datos.inicio,
-        fin,
-        estado: EstadoContrato.ACTIVO,
-      });
-
-      const inquilinoId = persona.id ?? (await this.identidadDe(tx, persona));
-      const contrato = await tx.contrato.create({
-        data: {
-          arrendador_id: arrendadorId,
-          unidad_id: unidad.id,
-          inquilino_id: inquilinoId,
-          inquilino_nombre: persona.nombre,
-          inquilino_cedula: persona.cedula,
-          inquilino_telefono: persona.telefono,
-          tipo_plantilla: plantilla,
-          canon_centavos: dto.canon_centavos,
-          dia_pago: dto.dia_pago,
-          forma_pago: dto.forma_pago ?? '',
-          datos_recaudo: dto.datos_recaudo ?? '',
-          deposito_centavos: deposito,
-          fecha_inicio: datos.inicio,
-          fecha_fin: fin,
-          estado: EstadoContrato.ACTIVO,
-          origen: OrigenContrato.YA_EXISTIA,
-          acuerdo: dto.acuerdo,
-          cuentas_desde: datos.cuentasDesde,
-          saldo_anterior_centavos: dto.saldo_anterior_centavos || null,
-          termino_meses: meses,
-          ultimo_aumento_previo: datos.ultimoAumento,
-          ficha_al_crear: await fichaAlCrear(tx, unidad.id),
-        },
-      });
       await tx.codigoAcceso.create({
         data: {
           codigo: generarCodigoAcceso(),
           expira_en: fechaExpiracionCodigo(),
           contrato_id: contrato.id,
-          unidad_id: unidad.id,
-          inquilino_id: inquilinoId,
-        },
-      });
-      await registrarHecho(tx, {
-        tipo: 'CONTRATO_CREADO',
-        contrato_id: contrato.id,
-        quien: elArrendador(arrendadorId),
-        antes: null,
-        despues: {
-          estado: contrato.estado,
-          canon_centavos: contrato.canon_centavos,
-          dia_pago: contrato.dia_pago,
-          deposito_centavos: contrato.deposito_centavos,
-          fecha_inicio: diaDeHecho(contrato.fecha_inicio),
-          fecha_fin: diaDeHecho(contrato.fecha_fin),
-          origen: contrato.origen,
-          cuentas_desde: diaDeHecho(datos.cuentasDesde),
-          saldo_anterior_centavos: contrato.saldo_anterior_centavos,
+          unidad_id: contrato.unidad_id,
+          inquilino_id: contrato.inquilino_id,
         },
       });
       if (reclamoId) {
@@ -374,6 +330,107 @@ export class ArriendoExistenteService {
       }
       return contrato.id;
     });
+  }
+
+  /**
+   * Con las mismas reglas, en la transacción de quien llama y ya en la cuenta de quien vive ahí, sin código: solo cuando
+   * las dos partes dijeron que sí, cada una con su cuenta (BK2 G7).
+   */
+  async crearVinculado(
+    tx: Prisma.TransactionClient,
+    dto: RegistrarExistenteDto,
+    arrendadorId: string,
+    inquilinoId: string,
+  ): Promise<string> {
+    const datos = this.validar(dto);
+    const persona = await this.personaDe(dto, arrendadorId);
+    const { id } = await this.crearEn(
+      tx,
+      dto,
+      datos,
+      { ...persona, id: inquilinoId },
+      arrendadorId,
+      new Date(),
+    );
+    await registrarHecho(tx, {
+      tipo: 'CONTRATO_VINCULADO',
+      contrato_id: id,
+      quien: elInquilino(inquilinoId),
+      antes: null,
+      despues: null,
+    });
+    return id;
+  }
+
+  private async crearEn(
+    tx: Prisma.TransactionClient,
+    dto: RegistrarExistenteDto,
+    datos: ReturnType<ArriendoExistenteService['validar']>,
+    persona: Persona,
+    arrendadorId: string,
+    vinculadoEn: Date | null,
+  ) {
+    const unidad = await this.unidadBloqueada(tx, dto, arrendadorId);
+    const plantilla = plantillaEsperadaParaUnidad(
+      unidad.tipo,
+      unidad.uso_permitido,
+    );
+    const deposito = normalizarDeposito(dto.deposito_centavos);
+    validarDepositoSegunPlantilla(plantilla, deposito);
+    const { fin, meses } = this.termino(dto, datos, plantilla);
+    await verificarTraslapeEnUnidad(tx, {
+      unidadId: unidad.id,
+      inicio: datos.inicio,
+      fin,
+      estado: EstadoContrato.ACTIVO,
+    });
+
+    const inquilinoId = persona.id ?? (await this.identidadDe(tx, persona));
+    const contrato = await tx.contrato.create({
+      data: {
+        arrendador_id: arrendadorId,
+        unidad_id: unidad.id,
+        inquilino_id: inquilinoId,
+        inquilino_nombre: persona.nombre,
+        inquilino_cedula: persona.cedula,
+        inquilino_telefono: persona.telefono,
+        tipo_plantilla: plantilla,
+        canon_centavos: dto.canon_centavos,
+        dia_pago: dto.dia_pago,
+        forma_pago: dto.forma_pago ?? '',
+        datos_recaudo: dto.datos_recaudo ?? '',
+        deposito_centavos: deposito,
+        fecha_inicio: datos.inicio,
+        fecha_fin: fin,
+        estado: EstadoContrato.ACTIVO,
+        origen: OrigenContrato.YA_EXISTIA,
+        acuerdo: dto.acuerdo,
+        cuentas_desde: datos.cuentasDesde,
+        saldo_anterior_centavos: dto.saldo_anterior_centavos || null,
+        termino_meses: meses,
+        ultimo_aumento_previo: datos.ultimoAumento,
+        ficha_al_crear: await fichaAlCrear(tx, unidad.id),
+        vinculado_en: vinculadoEn,
+      },
+    });
+    await registrarHecho(tx, {
+      tipo: 'CONTRATO_CREADO',
+      contrato_id: contrato.id,
+      quien: elArrendador(arrendadorId),
+      antes: null,
+      despues: {
+        estado: contrato.estado,
+        canon_centavos: contrato.canon_centavos,
+        dia_pago: contrato.dia_pago,
+        deposito_centavos: contrato.deposito_centavos,
+        fecha_inicio: diaDeHecho(contrato.fecha_inicio),
+        fecha_fin: diaDeHecho(contrato.fecha_fin),
+        origen: contrato.origen,
+        cuentas_desde: diaDeHecho(datos.cuentasDesde),
+        saldo_anterior_centavos: contrato.saldo_anterior_centavos,
+      },
+    });
+    return contrato;
   }
 
   /** La unidad bloqueada, o el lugar nuevo con el arriendo como canon base. */
@@ -395,10 +452,7 @@ export class ArriendoExistenteService {
           nombre,
           tipo,
           canon_base_centavos: dto.canon_centavos,
-          uso_permitido:
-            tipo === TipoUnidad.LOCAL
-              ? UsoPermitido.COMERCIAL
-              : UsoPermitido.RESIDENCIAL,
+          uso_permitido: usoDeLugarNuevo(tipo),
         },
         select,
       });
@@ -417,7 +471,7 @@ export class ArriendoExistenteService {
   }
 
   /** Hasta cuándo va y de cuántos meses es cada prórroga. */
-  private termino(
+  termino(
     dto: RegistrarExistenteDto,
     datos: { hoy: Date; inicio: Date; fin: Date | null },
     plantilla: TipoPlantillaContrato,

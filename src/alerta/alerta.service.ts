@@ -25,6 +25,7 @@ const SELECT_ALERTA = {
   contrato_id: true,
   solicitud_mantenimiento_id: true,
   pago_id: true,
+  factura_id: true,
   periodo: true,
 } satisfies Prisma.AlertaSelect;
 
@@ -34,6 +35,7 @@ type FilaAlerta = Prisma.AlertaGetPayload<{ select: typeof SELECT_ALERTA }>;
 const OMITIR_CAMPOS_NUEVOS = {
   inquilino_id: true,
   pago_id: true,
+  factura_id: true,
   periodo: true,
   push_enviado_en: true,
   leida_en: true,
@@ -74,6 +76,7 @@ function aAlertaDto(fila: FilaAlerta): AlertaDto {
     mensaje: fila.mensaje,
     leida: fila.leida,
     creado_en: fila.creado_en,
+    factura_id: fila.factura_id,
     recurso: derivarRecurso(fila),
   };
 }

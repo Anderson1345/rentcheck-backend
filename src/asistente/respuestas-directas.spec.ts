@@ -144,6 +144,29 @@ describe('preguntas exactas sin modelo (BK1 F8)', () => {
     expect(await pago(4, cuenta())).toBeNull();
   });
 
+  it('el próximo pago con un acuerdo: dice la cuota que sigue, o la que ya venció', async () => {
+    const con = (vencida: boolean) =>
+      responder('¿Cuándo es mi próximo pago?', {
+        total: 1,
+        contratos: [
+          cuenta({
+            proximo_periodo: null,
+            acuerdo_de_pago: {
+              cuota_que_sigue: {
+                valor_cop: '$300.000',
+                fecha_limite: '2027-01-15',
+                vencida,
+              },
+            },
+          }),
+        ],
+      });
+    expect(await con(false)).toBe(
+      'De tu acuerdo de pago, la cuota que sigue es de $300.000: vence el 15 de enero de 2027.',
+    );
+    expect(await con(true)).toContain('venció el 15 de enero de 2027');
+  });
+
   it('el aviso de salida: con la fecha del contrato, y al modelo si no es vivienda o falta la norma', async () => {
     const aviso = (entradas: object[], ...plazos: ReturnType<typeof plazo>[]) =>
       responder('¿Con cuánto tiempo aviso que me voy?', { entradas }, plazos);

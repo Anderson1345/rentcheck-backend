@@ -3,10 +3,16 @@ import {
   ConceptoPago,
   EstadoContrato,
   MedioPago,
+  Momento,
   TipoDesacuerdo,
   TipoServicio,
   TipoUnidad,
 } from '@prisma/client';
+import {
+  AcuerdoPorResponderDto,
+  CobroPorResponderDto,
+  CuotaVencidaDto,
+} from '../../common/dto-por-responder';
 
 // Respuesta de `GET /inquilino/contratos`, lo primero que pide la app al abrir. Los pendientes (BK1-C) traen la
 // cantidad de verdad y hasta 5 elementos, primero los más viejos, con los ids para abrirlos.
@@ -93,6 +99,88 @@ export class PartesPorDarDto {
   elementos!: PartePorDarDto[];
 }
 
+export class AnulacionPorResponderDto {
+  @ApiProperty()
+  anulacion_id!: string;
+
+  /** El paz y salvo que quien arrienda pidió anular. */
+  @ApiProperty()
+  documento_id!: string;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  pedida_en!: Date;
+}
+
+export class ArregloPorResponderDto {
+  @ApiProperty()
+  solicitud_id!: string;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  resuelta_en!: Date;
+}
+
+export class EntregaPorResponderDto {
+  @ApiProperty()
+  acta_id!: string;
+
+  @ApiProperty({ enum: Momento, enumName: 'Momento' })
+  momento!: Momento;
+
+  @ApiProperty()
+  version!: number;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  enviada_en!: Date;
+}
+
+export class AnulacionesPorResponderDto {
+  @ApiProperty({ example: 1 })
+  cantidad!: number;
+
+  @ApiProperty({ type: () => [AnulacionPorResponderDto] })
+  elementos!: AnulacionPorResponderDto[];
+}
+
+export class ArreglosPorResponderDto {
+  @ApiProperty({ example: 1 })
+  cantidad!: number;
+
+  @ApiProperty({ type: () => [ArregloPorResponderDto] })
+  elementos!: ArregloPorResponderDto[];
+}
+
+export class EntregasPorResponderDto {
+  @ApiProperty({ example: 1 })
+  cantidad!: number;
+
+  @ApiProperty({ type: () => [EntregaPorResponderDto] })
+  elementos!: EntregaPorResponderDto[];
+}
+
+export class CobrosPorResponderDto {
+  @ApiProperty({ example: 1 })
+  cantidad!: number;
+
+  @ApiProperty({ type: () => [CobroPorResponderDto] })
+  elementos!: CobroPorResponderDto[];
+}
+
+export class AcuerdosPorResponderDto {
+  @ApiProperty({ example: 1 })
+  cantidad!: number;
+
+  @ApiProperty({ type: () => [AcuerdoPorResponderDto] })
+  elementos!: AcuerdoPorResponderDto[];
+}
+
+export class CuotasVencidasDto {
+  @ApiProperty({ example: 1 })
+  cantidad!: number;
+
+  @ApiProperty({ type: () => [CuotaVencidaDto] })
+  elementos!: CuotaVencidaDto[];
+}
+
 export class PendientesDelInquilinoDto {
   /** Pagos que anotó quien arrienda y a los que falta decir si están bien. */
   @ApiProperty({ type: () => PagosPorResponderDto })
@@ -104,6 +192,29 @@ export class PendientesDelInquilinoDto {
   /** Partes de un recibo que falta dar. Una en reclamo no está aquí. */
   @ApiProperty({ type: () => PartesPorDarDto })
   partes_por_dar!: PartesPorDarDto;
+
+  /** Un paz y salvo que quien arrienda pidió anular: solo se anula si quien vive ahí dice que sí. */
+  @ApiProperty({ type: () => AnulacionesPorResponderDto })
+  anulaciones_por_responder!: AnulacionesPorResponderDto;
+
+  /** Arreglos resueltos a los que falta decir si quedaron bien. */
+  @ApiProperty({ type: () => ArreglosPorResponderDto })
+  arreglos_por_responder!: ArreglosPorResponderDto;
+
+  /** Quién paga un arreglo: lo que propuso quien arrienda y falta responder. */
+  @ApiProperty({ type: () => CobrosPorResponderDto })
+  cobros_por_responder!: CobrosPorResponderDto;
+
+  @ApiProperty({ type: () => EntregasPorResponderDto })
+  entregas_por_responder!: EntregasPorResponderDto;
+
+  /** Acuerdos de pago que propuso quien arrienda, o que pidió terminar. */
+  @ApiProperty({ type: () => AcuerdosPorResponderDto })
+  acuerdos_por_responder!: AcuerdosPorResponderDto;
+
+  /** Cuotas de un acuerdo vigente que ya vencieron sin completarse. */
+  @ApiProperty({ type: () => CuotasVencidasDto })
+  cuotas_vencidas!: CuotasVencidasDto;
 }
 
 export class UnidadDeListaDto {

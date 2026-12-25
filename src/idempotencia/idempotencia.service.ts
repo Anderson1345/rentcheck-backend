@@ -12,7 +12,17 @@ export type EndpointIdempotente =
   | 'POST /contratos/:id/pagos'
   | 'POST /contratos/existente'
   | 'POST /contratos/:id/facturas-servicio'
-  | 'POST /inmuebles/:id/facturas-servicio';
+  | 'POST /inmuebles/:id/facturas-servicio'
+  | 'POST /contratos/:id/arreglos'
+  | 'POST /solicitudes-mantenimiento/:id/seguimientos'
+  | 'POST /pagos/:id/enlaces'
+  | 'POST /inmuebles/:id/unidades/:id/fotos'
+  | 'POST /inquilino/contratos/:id/entrega/actas/:id/fotos'
+  | 'POST /contratos/:id/soportes'
+  | 'POST /inquilino/mi-arriendo'
+  | 'POST /inquilino/mi-arriendo/:id/pagos'
+  | 'POST /inquilino/mi-arriendo/:id/danos'
+  | 'POST /inquilino/mi-arriendo/:id/fotos';
 
 /** Dueño de la clave: el inquilino o el arrendador, exactamente uno. */
 type DuenoDeClave =
@@ -24,6 +34,12 @@ export type ParametrosClave = DuenoDeClave & {
   clave: string;
   huella: string;
 };
+
+/** Deja el recurso recién creado asociado a la clave, dentro de la transacción que lo crea. */
+export type AlCrear = (
+  tx: Prisma.TransactionClient,
+  recursoId: string,
+) => Promise<void>;
 
 const MILISEGUNDOS_RECLAMO_ABANDONADO = 2 * 60 * 1000;
 
@@ -106,6 +122,40 @@ export class IdempotenciaService {
       return { reclamoId: segundoIntento };
     }
     throw this.solicitudEnProceso();
+  }
+
+  /**
+   * Los pasos (a) a (e) juntos. Sin clave solo crea. `crear` llama `alCrear` en la transacción que guarda el recurso;
+   * si falla, la clave queda libre para otro intento.
+   */
+  async unaVez<T>(
+    parametros: ParametrosClave | undefined,
+    {
+      repetir,
+      crear,
+    }: {
+      repetir: (recursoId: string) => Promise<T>;
+      crear: (alCrear: AlCrear) => Promise<T>;
+    },
+  ): Promise<{ valor: T; repetido: boolean }> {
+    if (!parametros) {
+      return { valor: await crear(() => Promise.resolve()), repetido: false };
+    }
+    const existente = await this.buscarRecursoExistente(parametros);
+    if (existente) return { valor: await repetir(existente), repetido: true };
+    const reclamo = await this.reclamar(parametros);
+    if ('recursoId' in reclamo) {
+      return { valor: await repetir(reclamo.recursoId), repetido: true };
+    }
+    try {
+      const valor = await crear((tx, recursoId) =>
+        this.asociarRecurso(tx, reclamo.reclamoId, recursoId),
+      );
+      return { valor, repetido: false };
+    } catch (error) {
+      await this.liberarReclamo(reclamo.reclamoId);
+      throw error;
+    }
   }
 
   /** Paso (d): asocia el recurso creado al reclamo, dentro de su transacción. */

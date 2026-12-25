@@ -1,4 +1,8 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { EstadoContrato, Prisma, RolSolicitante } from '@prisma/client';
 import { exigirContratoDelArrendador } from '../common/contrato-del-arrendador';
 import { contratoVinculadoDelInquilino } from '../common/contrato-vinculado-inquilino';
@@ -17,6 +21,7 @@ import {
   EntradaHistoriaDto,
   HistoriaQueryDto,
   PaginaHistoriaDto,
+  PaginaHistoriaUnidadDto,
 } from './dto/historia.dto';
 import { type Entrada, PAGOS_A_TIEMPO, porFecha } from './entrada';
 import { GRUPO_DE_HECHO, type GrupoHistoria } from './grupos-historia';
@@ -65,34 +70,88 @@ export class HistoriaService {
   async pagina(
     quien: Quien,
     contratoId: string,
-    { grupo, cursor, limite }: HistoriaQueryDto,
+    query: HistoriaQueryDto,
   ): Promise<PaginaHistoriaDto> {
-    const desde = cursor === undefined ? null : leerCursor(cursor);
-    if (cursor !== undefined && !desde) throw cursorMalo();
-    const todas = await this.completa(quien, contratoId, grupo);
-    const cuantas = limite ?? LIMITE_HECHOS_POR_DEFECTO;
-    let inicio = 0;
-    if (desde) {
-      const ultima = todas.findIndex((e) => e.id === desde.id);
-      const siguiente = todas.findIndex((e) => e.orden < desde.orden);
-      inicio =
-        ultima >= 0 ? ultima + 1 : siguiente >= 0 ? siguiente : todas.length;
+    const desde = cursorDe(query);
+    const { items, siguiente_cursor } = paginar(
+      await this.completa(quien, contratoId, query.grupo),
+      desde,
+      query.limite,
+    );
+    return { items: items.map(vista), siguiente_cursor };
+  }
+
+  /** La de un lugar (BK2 G1): la de cada uno de sus arriendos y lo que cambió en su ficha. Solo de quien arrienda. */
+  async paginaDeUnidad(
+    arrendadorId: string,
+    { inmuebleId, unidadId }: { inmuebleId: string; unidadId: string },
+    query: HistoriaQueryDto,
+  ): Promise<PaginaHistoriaUnidadDto> {
+    const desde = cursorDe(query);
+    const unidad = await this.prisma.unidad.findFirst({
+      where: {
+        id: unidadId,
+        inmueble_id: inmuebleId,
+        inmueble: { arrendador_id: arrendadorId },
+      },
+      select: { contratos: { select: { id: true } } },
+    });
+    if (!unidad) throw new NotFoundException('Unidad no encontrada');
+    const quien = { rol: RolSolicitante.ARRENDADOR, id: arrendadorId };
+    const entradas: (Entrada & { contrato_id: string | null })[] = [];
+    // De a uno: cada historia ya hace sus propias lecturas.
+    for (const { id } of unidad.contratos) {
+      for (const e of await this.completa(quien, id, query.grupo)) {
+        entradas.push({
+          ...e,
+          // Dos arriendos pueden tener meses a tiempo que terminan en el mismo mes.
+          id: e.tipo === PAGOS_A_TIEMPO ? `${e.id}:${id}` : e.id,
+          contrato_id: id,
+        });
+      }
     }
-    const pagina = todas.slice(inicio, inicio + cuantas);
-    const final = pagina.at(-1);
+    const ficha = await this.prisma.hecho.findMany({
+      where: {
+        arrendador_id: arrendadorId,
+        contrato_id: null,
+        despues: { path: ['unidad'], equals: unidadId },
+      },
+      select: SELECT_HECHO,
+    });
+    for (const e of ficha.map(deHecho)) {
+      if (!query.grupo || e.grupo === query.grupo) {
+        entradas.push({ ...e, contrato_id: null });
+      }
+    }
+    const { items, siguiente_cursor } = paginar(
+      entradas.sort(porFecha),
+      desde,
+      query.limite,
+    );
     return {
-      items: pagina.map(vista),
-      siguiente_cursor:
-        final && inicio + cuantas < todas.length ? escribirCursor(final) : null,
+      items: items.map((e) => ({ ...vista(e), contrato_id: e.contrato_id })),
+      siguiente_cursor,
     };
   }
 
   /** De lo más nuevo a lo más viejo, ya sin lo que solo es de la otra parte. */
   async completa(
-    { rol, id }: Quien,
+    quien: Quien,
     contratoId: string,
     grupo?: GrupoHistoria,
   ): Promise<Entrada[]> {
+    const { contrato, entradas } = await this.leer(quien, contratoId);
+    return agruparPagosATiempo(entradas, this.meses(contrato))
+      .filter((e) => !grupo || e.grupo === grupo)
+      .sort(porFecha);
+  }
+
+  /** Lo mismo, sin juntar los meses pagados a tiempo: en el expediente cada pago va aparte (BK2 G6). */
+  async sinAgrupar(quien: Quien, contratoId: string): Promise<Entrada[]> {
+    return (await this.leer(quien, contratoId)).entradas.sort(porFecha);
+  }
+
+  private async leer({ rol, id }: Quien, contratoId: string) {
     const esInquilino = rol === RolSolicitante.INQUILINO;
     if (esInquilino) {
       await contratoVinculadoDelInquilino(this.prisma, id, contratoId, {
@@ -109,38 +168,18 @@ export class HistoriaService {
       orderBy: { secuencia: 'asc' },
       select: SELECT_HECHO,
     });
-    const deHechos = hechos.map((h): Entrada => {
-      const antes = h.antes as object | null;
-      const despues = h.despues as object | null;
-      return {
-        id: h.id,
-        tipo: h.tipo,
-        grupo: GRUPO_DE_HECHO[h.tipo],
-        reconstruido: false,
-        dia: hoyEnBogota(h.ocurrido_en),
-        ocurrido_en: h.ocurrido_en,
-        actor: h.actor,
-        medio: h.medio,
-        texto: textoDeHecho(h.tipo, antes, despues),
-        pago_id: h.pago_id ?? h.documento_emitido?.pago_id ?? null,
-        solicitud_id: h.solicitud_id,
-        antes,
-        despues,
-        agrupados: null,
-        orden: h.ocurrido_en.getTime(),
-        secuencia: h.secuencia,
-      };
-    });
     const entradas = [
-      ...deHechos,
+      ...hechos.map(deHecho),
       ...reconstruir(contrato, await this.arreglos(contrato), hechos),
     ].filter(
-      ({ tipo }) =>
-        !esInquilino || tipo === PAGOS_A_TIEMPO || VISIBLE_PARA_INQUILINO[tipo],
+      ({ tipo, actor }) =>
+        // Quién pidió un expediente solo lo ve quien lo pidió.
+        (tipo !== 'EXPEDIENTE_PEDIDO' || actor === rol) &&
+        (!esInquilino ||
+          tipo === PAGOS_A_TIEMPO ||
+          VISIBLE_PARA_INQUILINO[tipo]),
     );
-    return agruparPagosATiempo(entradas, this.meses(contrato))
-      .filter((e) => !grupo || e.grupo === grupo)
-      .sort(porFecha);
+    return { contrato, entradas };
   }
 
   private meses(
@@ -177,7 +216,12 @@ export class HistoriaService {
       inquilino_id: contrato.inquilino_id,
     };
     const solicitudes = await this.prisma.solicitudMantenimiento.findMany({
-      where: { ...lugar, hechos: { none: { tipo: 'ARREGLO_PEDIDO' } } },
+      where: {
+        ...lugar,
+        hechos: {
+          none: { tipo: { in: ['ARREGLO_PEDIDO', 'ARREGLO_ANOTADO'] } },
+        },
+      },
       select: { id: true, creado_en: true, estado: true, urgencia: true },
     });
     if (solicitudes.length === 0) return [];
@@ -192,6 +236,65 @@ export class HistoriaService {
           ?.id === contrato.id,
     );
   }
+}
+
+function deHecho(
+  h: Prisma.HechoGetPayload<{ select: typeof SELECT_HECHO }>,
+): Entrada {
+  const antes = h.antes as object | null;
+  const despues = h.despues as object | null;
+  return {
+    id: h.id,
+    tipo: h.tipo,
+    grupo: GRUPO_DE_HECHO[h.tipo],
+    reconstruido: false,
+    dia: hoyEnBogota(h.ocurrido_en),
+    ocurrido_en: h.ocurrido_en,
+    actor: h.actor,
+    medio: h.medio,
+    texto: textoDeHecho(h.tipo, antes, despues),
+    pago_id: h.pago_id ?? h.documento_emitido?.pago_id ?? null,
+    solicitud_id: h.solicitud_id,
+    antes,
+    despues,
+    agrupados: null,
+    orden: h.ocurrido_en.getTime(),
+    secuencia: h.secuencia,
+  };
+}
+
+interface Marca {
+  orden: number;
+  id: string;
+}
+
+/** Lo que sigue después de `desde`, en una lista ya ordenada. */
+function paginar<E extends Entrada>(
+  todas: E[],
+  desde: Marca | null,
+  limite = LIMITE_HECHOS_POR_DEFECTO,
+): { items: E[]; siguiente_cursor: string | null } {
+  let inicio = 0;
+  if (desde) {
+    const ultima = todas.findIndex((e) => e.id === desde.id);
+    const siguiente = todas.findIndex((e) => e.orden < desde.orden);
+    inicio =
+      ultima >= 0 ? ultima + 1 : siguiente >= 0 ? siguiente : todas.length;
+  }
+  const items = todas.slice(inicio, inicio + limite);
+  const final = items.at(-1);
+  return {
+    items,
+    siguiente_cursor:
+      final && inicio + limite < todas.length ? escribirCursor(final) : null,
+  };
+}
+
+function cursorDe({ cursor }: HistoriaQueryDto): Marca | null {
+  if (cursor === undefined) return null;
+  const marca = leerCursor(cursor);
+  if (!marca) throw cursorMalo();
+  return marca;
 }
 
 export function vista(entrada: Entrada): EntradaHistoriaDto {
@@ -213,7 +316,7 @@ function escribirCursor({ orden, id }: Entrada): string {
   return Buffer.from(`${orden}|${id}`, 'utf8').toString('base64url');
 }
 
-function leerCursor(cursor: string): { orden: number; id: string } | null {
+function leerCursor(cursor: string): Marca | null {
   const partes = /^(\d{1,15})\|([\w:-]{1,100})$/.exec(
     Buffer.from(cursor, 'base64url').toString('utf8'),
   );

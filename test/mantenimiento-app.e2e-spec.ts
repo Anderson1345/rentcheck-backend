@@ -520,7 +520,8 @@ describe('Mantenimiento para la app (B0.6-A4, e2e)', () => {
       expect(lista?.type).toBe('array');
       expect(lista?.items?.$ref).toBe(ref('SolicitudInquilinoDto'));
       expect(esquemaDe('/inquilino/solicitudes/{id}', 'get', '200')?.$ref).toBe(
-        ref('SolicitudInquilinoDto'),
+        // BK2 G2: el detalle trae además los seguimientos; todo lo de antes sigue.
+        ref('DetalleSolicitudInquilinoDto'),
       );
     });
 
@@ -530,7 +531,7 @@ describe('Mantenimiento para la app (B0.6-A4, e2e)', () => {
       expect(lista?.items?.$ref).toBe(ref('SolicitudArrendadorDto'));
       expect(
         esquemaDe('/solicitudes-mantenimiento/{id}', 'get', '200')?.$ref,
-      ).toBe(ref('SolicitudArrendadorDto'));
+      ).toBe(ref('DetalleSolicitudArrendadorDto'));
       expect(
         esquemaDe('/solicitudes-mantenimiento/{id}/estado', 'patch', '200')
           ?.$ref,

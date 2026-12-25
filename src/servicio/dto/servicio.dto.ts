@@ -25,6 +25,7 @@ import {
   MAX_CENTAVOS_INT,
   MENSAJE_MAX_CENTAVOS_INT,
 } from '../../common/dinero.constants';
+import type { ComprobanteTipo } from '../../common/comprobante-tipo.util';
 import { NoEsFechaFutura } from '../../common/validadores-fecha';
 import { TextoOpcional } from '../../pago/dto/texto-corto';
 import { ESTADOS_AL_DIA, type EstadoAlDia } from '../al-dia.util';
@@ -214,6 +215,9 @@ export class FacturaServicioDto {
   @ApiProperty()
   id!: string;
 
+  @ApiProperty()
+  inmueble_id!: string;
+
   @ApiProperty({ enum: TipoServicio, enumName: 'TipoServicio' })
   servicio!: TipoServicio;
 
@@ -265,8 +269,28 @@ export class FacturaServicioDto {
   })
   pago_anotado_por!: RolSolicitante | null;
 
+  /** El pago a la empresa ya se comprobó: lo confirmó quien arrienda. Con comprobante basta el `estado`. */
+  @ApiProperty()
+  pago_confirmado!: boolean;
+
   @ApiProperty()
   con_comprobante!: boolean;
+
+  /** Qué archivo es la foto; null si no hay. */
+  @ApiProperty({
+    enum: ['IMAGEN', 'PDF'],
+    enumName: 'ComprobanteTipo',
+    nullable: true,
+  })
+  foto_tipo!: ComprobanteTipo | null;
+
+  /** Qué archivo es el comprobante; null si no hay. */
+  @ApiProperty({
+    enum: ['IMAGEN', 'PDF'],
+    enumName: 'ComprobanteTipo',
+    nullable: true,
+  })
+  comprobante_tipo!: ComprobanteTipo | null;
 
   /** URL firmada; null si no hay foto o no está disponible. */
   @ApiProperty({ type: String, nullable: true })
@@ -315,6 +339,10 @@ export class ArriendoAlDiaDto {
 
   @ApiProperty()
   con_comprobante!: boolean;
+
+  /** Solo viene si el mes se paga en las cuotas de un acuerdo vigente. */
+  @ApiPropertyOptional({ type: Boolean })
+  en_acuerdo?: true;
 }
 
 export class ServicioAlDiaDto {

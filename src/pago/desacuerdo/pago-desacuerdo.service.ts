@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  HttpException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -36,6 +37,7 @@ import {
 import { PrismaService } from '../../prisma/prisma.service';
 import { ReciboService } from '../../recibo/recibo.service';
 import { AnularPagoDto, validarMotivoAnulacion } from '../dto/anular-pago.dto';
+import { revisarAcuerdoDeCuota } from '../../acuerdo/revisar-acuerdo';
 import { AbonoPorAprobar, exigirAbonoPosible } from '../abono-saldo';
 import { PagoService } from '../pago.service';
 import {
@@ -48,6 +50,7 @@ import {
   REGLA_DE_RESOLUCION,
 } from './desacuerdo';
 import {
+  type PagoRespondidoDto,
   RESOLUCIONES_ARRENDADOR,
   RESOLUCIONES_INQUILINO,
   ResponderPagoDto,
@@ -74,6 +77,8 @@ const SELECT_PAGO = {
   resuelto_en: true,
   creado_en: true,
   concepto: true,
+  cobro_arreglo_id: true,
+  cuota_id: true,
   monto_centavos: true,
 } as const satisfies Prisma.PagoSelect;
 
@@ -157,6 +162,44 @@ export class PagoDesacuerdoService {
       responderPago(tx, pago, elInquilino(inquilinoId), dto),
     );
     return this.leer(pagoId, parte);
+  }
+
+  /**
+   * Confirma varios pagos que se anotaron antes de que tuviera cuenta (BK2 G1). Cada uno pasa por `responderPago` en su
+   * propia transacción: uno que no se pueda no detiene a los demás.
+   */
+  async confirmarVarios(
+    contratoId: string,
+    pagoIds: string[],
+    inquilinoId: string,
+  ): Promise<PagoRespondidoDto[]> {
+    await contratoVinculadoDelInquilino(this.prisma, inquilinoId, contratoId, {
+      id: true,
+    });
+    const parte: Parte = { rol: RolSolicitante.INQUILINO, id: inquilinoId };
+    const resultados: PagoRespondidoDto[] = [];
+    for (const pago_id of pagoIds) {
+      try {
+        await this.conPagoBloqueado(pago_id, parte, async (tx, pago) => {
+          if (pago.contrato_id !== contratoId) {
+            throw new NotFoundException('Pago no encontrado.');
+          }
+          await responderPago(tx, pago, elInquilino(inquilinoId), {
+            respuesta: RespuestaInquilinoPago.CONFIRMO,
+          });
+        });
+        resultados.push({ pago_id, confirmado: true, codigo: null });
+      } catch (error) {
+        if (!(error instanceof HttpException)) throw error;
+        const { codigo } = error.getResponse() as { codigo?: string };
+        resultados.push({
+          pago_id,
+          confirmado: false,
+          codigo: codigo ?? 'NO_ENCONTRADO',
+        });
+      }
+    }
+    return resultados;
   }
 
   /** El inquilino no está de acuerdo con que se haya anulado un pago. */
@@ -315,6 +358,7 @@ export class PagoDesacuerdoService {
       antes: { estado: EstadoPago.RECHAZADO },
       despues: pagoEnHecho(pago),
     });
+    await revisarAcuerdoDeCuota(tx, pago.cuota_id);
     await recalcularEstadoPagoContrato(tx, pago.contrato_id);
   }
 
@@ -379,6 +423,7 @@ export class PagoDesacuerdoService {
         antes: { estado: EstadoPago.APROBADO },
         despues: { ...pagoEnHecho(anulado), motivo: dto.motivo },
       });
+      await revisarAcuerdoDeCuota(tx, pago.cuota_id);
       await recalcularEstadoPagoContrato(tx, pago.contrato_id);
       await alertarAlInquilinoDelContrato(tx, pago.contrato_id, {
         tipo: TipoAlerta.PAGO_ANULADO,

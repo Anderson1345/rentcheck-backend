@@ -1,5 +1,9 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import {
+  conDesacuerdos,
+  mesesEnDesacuerdo,
+} from '../common/meses-en-desacuerdo';
 import { firmarTolerante } from '../common/firma-tolerante';
 import {
   ConceptoPago,
@@ -12,10 +16,11 @@ import {
 import { AlmacenamientoService } from '../almacenamiento/almacenamiento.service';
 import { contratoVinculadoDelInquilino } from '../common/contrato-vinculado-inquilino';
 import {
-  ContratoParaCuenta,
+  type ContratoConExtras,
   periodosDeContrato,
   recaudoVisible,
   resumirDeuda,
+  sinPagar,
 } from '../common/deuda-contrato.util';
 import {
   construirRespuestaEstadoCuenta,
@@ -24,6 +29,7 @@ import {
 import { diasEntreUTC } from '../common/fechas-contrato.util';
 import { firmarFotoOpcional, prefijoFotoUnidad } from '../common/foto-perfil';
 import { hoyEnBogota } from '../common/hoy-bogota.util';
+import { porResponder } from '../common/por-responder';
 import { compararContratosDelInquilino } from '../common/orden-contratos-inquilino';
 import { Puntualidad, puntualidad } from '../common/puntualidad.util';
 import {
@@ -38,6 +44,13 @@ import { AvisoNoRenovacionService } from '../contrato/aviso-no-renovacion.servic
 import { DocumentoContratoService } from '../contrato/documento-contrato.service';
 import { TerminacionAnticipadaService } from '../contrato/terminacion-anticipada.service';
 import { VinculacionContratoService } from '../contrato/vinculacion-contrato.service';
+import { SELECT_EXTRAS_DE_CUENTA } from '../common/estado-cuenta.util';
+import {
+  loAparteDeLaCuenta,
+  SELECT_OTROS_COBROS,
+} from '../common/otros-cobros.util';
+import { aPagarDelMes } from '../common/valor-del-mes.util';
+import { sePagaDirecto } from '../pago/resolver-periodo-pago';
 import { PrismaService } from '../prisma/prisma.service';
 import type { ContratoDeListaInquilinoDto } from './dto/contrato-lista-inquilino.dto';
 import {
@@ -53,6 +66,8 @@ const SELECT_CONTRATO_PORTAL = {
   estado: true,
   canon_centavos: true,
   ...SELECT_RESUMEN_SALDO_ANTERIOR,
+  ...SELECT_EXTRAS_DE_CUENTA,
+  ...SELECT_OTROS_COBROS,
   cuentas_desde: true,
   dia_pago: true,
   forma_pago: true,
@@ -104,6 +119,7 @@ const SELECT_DETALLE_CONTRATO = {
 } as const satisfies Prisma.ContratoSelect;
 
 const SELECT_CONTRATO_LISTA = {
+  ...SELECT_EXTRAS_DE_CUENTA,
   id: true,
   estado: true,
   canon_centavos: true,
@@ -208,15 +224,22 @@ export class InquilinoPanelService {
   async listarContratos(
     inquilinoId: string,
   ): Promise<ContratoDeListaInquilinoDto[]> {
+    const suyos = {
+      inquilino_id: inquilinoId,
+      vinculado_en: { not: null },
+      estado: { not: EstadoContrato.CANCELADO },
+    } satisfies Prisma.ContratoWhereInput;
+    const hoy = hoyEnBogota();
     const contratos = await this.prisma.contrato.findMany({
-      where: {
-        inquilino_id: inquilinoId,
-        vinculado_en: { not: null },
-        estado: { not: EstadoContrato.CANCELADO },
-      },
+      where: suyos,
       select: SELECT_CONTRATO_LISTA,
     });
-    const hoy = hoyEnBogota();
+    const espera = await porResponder(
+      this.prisma,
+      RolSolicitante.INQUILINO,
+      suyos,
+      hoy,
+    );
 
     const ordenados = [...contratos].sort(compararContratosDelInquilino);
 
@@ -240,7 +263,7 @@ export class InquilinoPanelService {
               this.periodosDe(contrato as ContratoConCuenta, hoy),
             ).estadoPago
           : null,
-      pendientes: pendientesDelContrato(contrato),
+      pendientes: pendientesDelContrato(contrato, espera),
     }));
   }
 
@@ -292,7 +315,7 @@ export class InquilinoPanelService {
       };
     }
 
-    const proximo = periodos.find((p) => p.estado !== 'PAGADO');
+    const proximo = periodos.find(sePagaDirecto);
 
     return {
       contrato_id: contrato.id,
@@ -346,6 +369,7 @@ export class InquilinoPanelService {
       programado: contrato.estado === EstadoContrato.PROGRAMADO,
       canon_centavos: contrato.canon_centavos,
       origen: contrato.origen,
+      cuentas_desde: contrato.cuentas_desde,
       saldo_anterior: resumenSaldoAnterior(contrato),
       dia_pago: contrato.dia_pago,
       forma_pago: contrato.forma_pago,
@@ -394,12 +418,17 @@ export class InquilinoPanelService {
       contratoId,
       SELECT_CONTRATO_PORTAL,
     );
+    const hoy = hoyEnBogota();
+    const periodos = this.periodosDe(contrato, hoy);
     return {
-      ...construirRespuestaEstadoCuenta(
-        this.periodosDe(contrato, hoyEnBogota()),
-        (periodo) => this.referencia(contrato.id, periodo),
+      ...conDesacuerdos(
+        construirRespuestaEstadoCuenta(periodos, (periodo) =>
+          this.referencia(contrato.id, periodo),
+        ),
+        await mesesEnDesacuerdo(this.prisma, contrato.id),
       ),
       saldo_anterior: resumenSaldoAnterior(contrato),
+      ...loAparteDeLaCuenta(contrato, periodos, hoy),
     };
   }
 
@@ -604,13 +633,13 @@ export class InquilinoPanelService {
     return {
       periodo: periodo.periodo,
       fecha_limite: periodo.fecha_limite,
-      monto_centavos: periodo.canon_vigente_centavos,
+      monto_centavos: aPagarDelMes(periodo),
       estado: periodo.estado,
       referencia: this.referencia(contratoId, periodo.periodo),
     };
   }
 
-  /** Cantidad, total y detalle de los períodos VENCIDO o PARCIAL (la fórmula de siempre del panel). */
+  /** Cantidad, total y detalle de los períodos en mora (la fórmula de siempre del panel). */
   private deudaVencida(
     contratoId: string,
     periodos: PeriodoEstadoCuenta[],
@@ -634,7 +663,7 @@ export class InquilinoPanelService {
     ) {
       return 0;
     }
-    return resumirDeuda(this.periodosDe(contrato, hoyEnBogota())).cantidad;
+    return sinPagar(this.periodosDe(contrato, hoyEnBogota())).length;
   }
 
   private async exponerUrlFirmada<
@@ -654,4 +683,4 @@ export class InquilinoPanelService {
 }
 
 /** Lo que `calcularEstadoCuenta` necesita de un contrato del portal. */
-type ContratoConCuenta = ContratoParaCuenta;
+type ContratoConCuenta = ContratoConExtras;

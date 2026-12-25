@@ -97,9 +97,26 @@ async function limpiarDatosDeNegocio() {
   await prisma.dispositivoPush.deleteMany();
   await prisma.preferenciaAviso.deleteMany();
   await prisma.alerta.deleteMany();
+  await prisma.notaEntrega.deleteMany();
+  await prisma.fotoDeActa.deleteMany();
   await prisma.fotoInventario.deleteMany();
+  await prisma.actaEntrega.deleteMany();
+  await prisma.soporteContrato.deleteMany();
+  await prisma.fotoPropia.deleteMany();
+  await prisma.danoPropio.deleteMany();
+  await prisma.pagoPropio.deleteMany();
+  await prisma.invitacionArriendo.deleteMany();
+  await prisma.arriendoPropio.deleteMany();
   await prisma.fotoUnidad.deleteMany();
+  await prisma.descuentoCanon.deleteMany();
+  await prisma.pago.updateMany({
+    data: { cobro_arreglo_id: null, cuota_id: null },
+  });
+  await prisma.cubiertoPorAcuerdo.deleteMany();
+  await prisma.cobroArreglo.deleteMany();
+  await prisma.seguimientoArreglo.deleteMany();
   await prisma.solicitudMantenimiento.deleteMany();
+  await prisma.anulacionPazYSalvo.deleteMany();
   await prisma.documentoEmitido.deleteMany();
   await prisma.versionDesacuerdo.deleteMany();
   await prisma.desacuerdo.deleteMany();
@@ -112,6 +129,9 @@ async function limpiarDatosDeNegocio() {
   await prisma.facturaServicio.deleteMany();
   await prisma.servicioUnidad.deleteMany();
   await prisma.pago.deleteMany();
+  await prisma.cuotaAcuerdo.deleteMany();
+  await prisma.acuerdoPago.updateMany({ data: { anterior_id: null } });
+  await prisma.acuerdoPago.deleteMany();
   await prisma.intentoCodigo.deleteMany();
   await prisma.avisoNoRenovacion.deleteMany();
   await prisma.documentoContrato.deleteMany();

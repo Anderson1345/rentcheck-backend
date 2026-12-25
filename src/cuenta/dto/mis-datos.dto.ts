@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, PickType } from '@nestjs/swagger';
 import {
   ConceptoPago,
   EstadoContrato,
@@ -11,12 +11,28 @@ import {
   ModoServicio,
   MotivoReclamoParte,
   RespuestaInquilinoPago,
+  RespuestaArreglo,
   RolSolicitante,
   TipoHecho,
+  TipoSeguimientoArreglo,
   TipoServicio,
   UrgenciaMantenimiento,
 } from '@prisma/client';
+import { AcuerdoDto } from '../../acuerdo/dto/acuerdo.dto';
+import { CuotaDto } from '../../common/dto-acuerdo-vigente';
+import { ResumenActaDto } from '../../entrega/dto/entrega.dto';
+import { SoporteDto } from '../../expediente/dto/expediente.dto';
 import { DatosFichaDto } from '../../inmueble/ficha/dto/ficha.dto';
+import {
+  DanoPropioDto,
+  FotoPropiaDto,
+  InvitacionArriendoDto,
+  MiArriendoResumenDto,
+  PagoPropioDto,
+} from '../../mi-arriendo/dto/mi-arriendo.dto';
+import { InvitacionTomadaDto } from '../../mi-arriendo/dto/invitacion.dto';
+import { CobroArregloDto } from '../../solicitud-mantenimiento/dto/cobro-arreglo.dto';
+import { AnulacionPazYSalvoDto } from '../../recibo/dto/anulacion-paz-y-salvo.dto';
 
 // Respuesta de GET /cuenta/mis-datos (BK1 F5). Los archivos se nombran, no se incluyen: se abren desde la app.
 // Dinero en centavos; los días van como AAAA-MM-DD y los momentos como fecha y hora.
@@ -293,6 +309,13 @@ export class MiPazYSalvoDto {
 
   @ApiProperty({ type: Boolean, nullable: true })
   llaves_devueltas!: boolean | null;
+
+  @ApiProperty({ type: Number, nullable: true })
+  juegos_de_llaves!: number | null;
+
+  /** Las veces que se pidió anularlo. */
+  @ApiProperty({ type: () => [AnulacionPazYSalvoDto] })
+  anulaciones!: AnulacionPazYSalvoDto[];
 }
 
 export class MiVersionDto {
@@ -309,9 +332,61 @@ export class MiVersionDto {
   creada_en!: Date;
 }
 
+export class MiSeguimientoDto {
+  @ApiProperty({ enum: RolSolicitante, enumName: 'RolSolicitante' })
+  autor!: RolSolicitante;
+
+  @ApiProperty({
+    enum: TipoSeguimientoArreglo,
+    enumName: 'TipoSeguimientoArreglo',
+  })
+  tipo!: TipoSeguimientoArreglo;
+
+  @ApiProperty({ type: String, nullable: true })
+  texto!: string | null;
+
+  @ApiProperty()
+  creado_en!: Date;
+}
+
+export class MiCobroDeArregloDto extends PickType(CobroArregloDto, [
+  'propuesto_por',
+  'valor_centavos',
+  'motivo',
+  'estado',
+  'creado_en',
+] as const) {}
+
 export class MiArregloDto {
   @ApiProperty()
   unidad!: string;
+
+  @ApiProperty({ type: String, nullable: true })
+  titulo!: string | null;
+
+  /** El costo y quién lo arregló solo salen en los datos de quien arrienda. */
+  @ApiProperty({ type: Number, nullable: true })
+  costo_centavos!: number | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  lo_arreglo_nombre!: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  lo_arreglo_telefono!: string | null;
+
+  @ApiProperty({
+    enum: RespuestaArreglo,
+    enumName: 'RespuestaArreglo',
+    nullable: true,
+  })
+  respuesta_inquilino!: RespuestaArreglo | null;
+
+  @ApiProperty({ type: () => [MiSeguimientoDto] })
+  seguimientos!: MiSeguimientoDto[];
+
+  /** Lo que se propuso sobre quién lo paga. */
+  @ApiProperty({ type: () => [MiCobroDeArregloDto] })
+  cobros!: MiCobroDeArregloDto[];
 
   @ApiProperty()
   descripcion!: string;
@@ -334,6 +409,46 @@ export class MiArregloDto {
   @ApiProperty()
   pedido_en!: Date;
 }
+
+export class MiNotaDeEntregaDto {
+  @ApiProperty()
+  texto!: string;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  creada_en!: Date;
+}
+
+export class MiEntregaDto extends PickType(ResumenActaDto, [
+  'momento',
+  'version',
+  'estado',
+  'observacion',
+  'enviada_en',
+  'respondida_en',
+] as const) {
+  @ApiProperty({ type: () => [MiNotaDeEntregaDto] })
+  notas!: MiNotaDeEntregaDto[];
+}
+
+export class MiAcuerdoDto extends PickType(AcuerdoDto, [
+  'estado',
+  'propuesto_por',
+  'propuesto_en',
+  'aceptado_en',
+] as const) {
+  @ApiProperty({ type: () => [CuotaDto] })
+  cuotas!: CuotaDto[];
+}
+
+export class MiSoporteDto extends PickType(SoporteDto, [
+  'tipo',
+  'titulo',
+  'fecha_documento',
+  'subido_por',
+  'creado_en',
+  'retirado_en',
+  'motivo_retiro',
+] as const) {}
 
 export class MiContratoDto {
   @ApiProperty()
@@ -398,6 +513,18 @@ export class MiContratoDto {
   @ApiProperty({ type: [String], example: ['Cocina (ENTREGA)'] })
   fotos_del_lugar!: string[];
 
+  /** Las entregas y devoluciones que se enviaron, con sus notas. */
+  @ApiProperty({ type: () => [MiEntregaDto] })
+  entregas!: MiEntregaDto[];
+
+  /** Los acuerdos para pagar por cuotas, también los que no se aceptaron. */
+  @ApiProperty({ type: () => [MiAcuerdoDto] })
+  acuerdos_de_pago!: MiAcuerdoDto[];
+
+  /** Los papeles que se guardaron con el arriendo, también los retirados. */
+  @ApiProperty({ type: () => [MiSoporteDto] })
+  soportes!: MiSoporteDto[];
+
   @ApiProperty({ type: () => [MiPagoDto] })
   pagos!: MiPagoDto[];
 
@@ -433,6 +560,71 @@ export class MiAvisoDto {
   creado_en!: Date;
 }
 
+export class MiPagoPropioDto extends PickType(PagoPropioDto, [
+  'mes',
+  'valor_centavos',
+  'fecha',
+  'medio',
+  'nota',
+  'con_foto',
+  'anulado_en',
+] as const) {}
+
+export class MiFotoPropiaDto extends PickType(FotoPropiaDto, [
+  'espacio',
+  'subida_en',
+] as const) {}
+
+export class MiDanoPropioDto extends PickType(DanoPropioDto, [
+  'que_paso',
+  'avisado_el',
+  'avisado_como',
+  'arreglado_el',
+  'creado_en',
+] as const) {
+  @ApiProperty()
+  fotos!: number;
+}
+
+export class MiInvitacionDto extends PickType(InvitacionArriendoDto, [
+  'estado',
+  'con_fotos',
+  'con_danos',
+  'creado_en',
+  'respondida_en',
+  'tomada_en',
+] as const) {}
+
+export class MiArriendoPropioDto extends PickType(MiArriendoResumenDto, [
+  'lugar',
+  'nombre_arrendador',
+  'valor_centavos',
+  'dia_pago',
+  'desde',
+  'estado',
+  'creado_en',
+  'terminado_en',
+] as const) {
+  @ApiProperty({ type: () => [MiPagoPropioDto] })
+  pagos!: MiPagoPropioDto[];
+
+  @ApiProperty({ type: () => [MiDanoPropioDto] })
+  danos!: MiDanoPropioDto[];
+
+  @ApiProperty({ type: () => [MiFotoPropiaDto] })
+  fotos!: MiFotoPropiaDto[];
+
+  @ApiProperty({ type: () => [MiInvitacionDto] })
+  invitaciones!: MiInvitacionDto[];
+}
+
+export class MiInvitacionTomadaDto extends PickType(InvitacionTomadaDto, [
+  'estado',
+  'lugar',
+  'tomada_en',
+  'resuelta_en',
+] as const) {}
+
 export class MisDatosDto {
   @ApiProperty()
   generado_en!: Date;
@@ -455,6 +647,14 @@ export class MisDatosDto {
 
   @ApiProperty({ type: () => [MiArregloDto] })
   arreglos!: MiArregloDto[];
+
+  /** Lo que anota por su cuenta quien vive en arriendo. Vacío para quien arrienda. */
+  @ApiProperty({ type: () => [MiArriendoPropioDto] })
+  mi_arriendo!: MiArriendoPropioDto[];
+
+  /** Las invitaciones que tomó quien arrienda. Vacío para quien vive en arriendo. */
+  @ApiProperty({ type: () => [MiInvitacionTomadaDto] })
+  invitaciones_tomadas!: MiInvitacionTomadaDto[];
 
   @ApiProperty({ type: () => [MiAvisoDto] })
   avisos!: MiAvisoDto[];

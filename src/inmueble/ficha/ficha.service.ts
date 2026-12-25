@@ -12,6 +12,10 @@ import {
   firmarFotoOpcional,
   reemplazarFoto,
 } from '../../common/foto-perfil';
+import {
+  calcularHuellaDeCuerpo,
+  huellaDeArchivo,
+} from '../../common/huella-idempotencia.util';
 import { bloquearUnidad } from '../../contrato/reglas-contrato';
 import {
   type ClienteDeTransaccion,
@@ -19,6 +23,10 @@ import {
   type NuevoHecho,
   registrarHecho,
 } from '../../hecho/registrar-hecho';
+import {
+  type AlCrear,
+  IdempotenciaService,
+} from '../../idempotencia/idempotencia.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
   ActualizarFichaDto,
@@ -79,6 +87,7 @@ export class FichaService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly almacenamiento: AlmacenamientoService,
+    private readonly idempotencia: IdempotenciaService,
   ) {}
 
   async ver(donde: UnidadDe): Promise<FichaUnidadDto> {
@@ -163,10 +172,46 @@ export class FichaService {
     return this.ver(donde);
   }
 
-  async subirFoto(
+  subirFoto(
     donde: UnidadDe,
     dto: SubirFotoFichaDto,
     foto: Express.Multer.File,
+    clave?: string,
+  ): Promise<{ valor: FotoFichaDto; repetido: boolean }> {
+    return this.idempotencia.unaVez(
+      clave
+        ? {
+            arrendadorId: donde.arrendadorId,
+            endpoint: 'POST /inmuebles/:id/unidades/:id/fotos',
+            clave,
+            huella: calcularHuellaDeCuerpo({
+              unidad: donde.unidadId,
+              espacio: dto.espacio,
+              visible: dto.visible,
+              tomada_en: dto.tomada_en,
+              foto: huellaDeArchivo(foto.buffer),
+            }),
+          }
+        : undefined,
+      {
+        repetir: async (id) => {
+          const ya = await this.prisma.fotoUnidad.findUnique({
+            where: { id },
+            select: SELECT_FOTO,
+          });
+          if (!ya) throw noEsta('Foto');
+          return this.conUrl(ya, donde);
+        },
+        crear: (alCrear) => this.subirFotoNueva(donde, dto, foto, alCrear),
+      },
+    );
+  }
+
+  private async subirFotoNueva(
+    donde: UnidadDe,
+    dto: SubirFotoFichaDto,
+    foto: Express.Multer.File,
+    alCrear: AlCrear,
   ): Promise<FotoFichaDto> {
     const ahora = new Date();
     if (dto.tomada_en && dto.tomada_en > ahora) {
@@ -210,6 +255,7 @@ export class FichaService {
             },
             select: SELECT_FOTO,
           });
+          await alCrear(tx, nueva.id);
           await this.anotar(tx, donde, {
             tipo: 'FOTO_FICHA_AGREGADA',
             antes: null,

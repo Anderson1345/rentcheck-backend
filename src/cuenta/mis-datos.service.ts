@@ -9,6 +9,7 @@ import { datosDeFicha, SELECT_DATOS_FICHA } from '../inmueble/ficha/ficha.util';
 import type { Titular } from '../legal/aceptacion-politica';
 import type { GruposPazYSalvoDto } from '../recibo/completo/completo.dto';
 import { PrismaService } from '../prisma/prisma.service';
+import { seguimientosQueVe } from '../solicitud-mantenimiento/vista-arreglo';
 import { textoDelMes } from '../servicio/al-dia.util';
 import { SELECT_SERVICIO } from '../servicio/servicio-unidad.service';
 import { etiquetaDocumento } from '../recibo/recibo.util';
@@ -98,6 +99,47 @@ const SELECT_CONTRATO = {
     select: { zona: true, momento: true },
     orderBy: { creado_en: 'asc' },
   },
+  actas_entrega: {
+    where: { estado: { not: 'EN_ARMADO' } },
+    orderBy: [{ momento: 'asc' }, { version: 'asc' }],
+    select: {
+      momento: true,
+      version: true,
+      estado: true,
+      observacion: true,
+      enviada_en: true,
+      respondida_en: true,
+      notas: {
+        orderBy: { orden: 'asc' },
+        select: { texto: true, creada_en: true },
+      },
+    },
+  },
+  soportes: {
+    orderBy: { creado_en: 'asc' },
+    select: {
+      tipo: true,
+      titulo: true,
+      fecha_documento: true,
+      subido_por: true,
+      creado_en: true,
+      retirado_en: true,
+      motivo_retiro: true,
+    },
+  },
+  acuerdos_pago: {
+    orderBy: { propuesto_en: 'asc' },
+    select: {
+      estado: true,
+      propuesto_por: true,
+      propuesto_en: true,
+      aceptado_en: true,
+      cuotas: {
+        orderBy: { numero: 'asc' },
+        select: { numero: true, valor_centavos: true, vence: true },
+      },
+    },
+  },
   pagos: {
     select: {
       periodo: true,
@@ -119,7 +161,21 @@ const SELECT_CONTRATO = {
   },
   documentos_emitidos: {
     where: { tipo: TipoDocumentoEmitido.PAZ_Y_SALVO },
-    select: { numero: true, fecha_corte: true, contenido: true },
+    select: {
+      numero: true,
+      fecha_corte: true,
+      contenido: true,
+      anulaciones: {
+        select: {
+          estado: true,
+          motivo: true,
+          mensaje: true,
+          pedida_en: true,
+          cerrada_en: true,
+        },
+        orderBy: { pedida_en: 'asc' },
+      },
+    },
     orderBy: { numero: 'asc' },
   },
   desacuerdos: {
@@ -158,6 +214,12 @@ function miFactura({
     mensaje: mensaje_anulacion,
   };
 }
+
+const SIN_LO_DE_QUIEN_ARRIENDA = {
+  costo_centavos: null,
+  lo_arreglo_nombre: null,
+  lo_arreglo_telefono: null,
+};
 
 const SELECT_ACEPTACIONES = {
   select: { version: true, medio: true, aceptada_en: true },
@@ -201,6 +263,26 @@ export class MisDatosService {
         estado: true,
         adjunto_ruta: true,
         creado_en: true,
+        titulo: true,
+        costo_centavos: esArrendador,
+        lo_arreglo_nombre: esArrendador,
+        lo_arreglo_telefono: esArrendador,
+        respuesta_inquilino: true,
+        seguimientos: {
+          where: seguimientosQueVe(rol),
+          select: { autor: true, tipo: true, texto: true, creado_en: true },
+          orderBy: { creado_en: 'asc' },
+        },
+        cobros: {
+          select: {
+            propuesto_por: true,
+            valor_centavos: true,
+            motivo: true,
+            estado: true,
+            creado_en: true,
+          },
+          orderBy: { creado_en: 'asc' },
+        },
         unidad: { select: { nombre: true } },
       },
     });
@@ -230,12 +312,17 @@ export class MisDatosService {
       ),
       arreglos: arreglos.map(
         ({ unidad, adjunto_ruta, creado_en, ...arreglo }) => ({
+          ...SIN_LO_DE_QUIEN_ARRIENDA,
           ...arreglo,
           unidad: unidad.nombre,
           tiene_adjunto: adjunto_ruta !== null,
           pedido_en: creado_en,
         }),
       ),
+      mi_arriendo: esArrendador ? [] : await this.miArriendo(id),
+      invitaciones_tomadas: esArrendador
+        ? await this.invitacionesTomadas(id)
+        : [],
       avisos,
       celulares_con_avisos: await this.prisma.dispositivoPush.count({
         where: { ...dueno, activo: true },
@@ -298,6 +385,100 @@ export class MisDatosService {
       creada_en: creado_en,
     };
     return { cuenta, politica_aceptada: aceptaciones };
+  }
+
+  private async miArriendo(
+    inquilinoId: string,
+  ): Promise<MisDatosDto['mi_arriendo']> {
+    const arriendos = await this.prisma.arriendoPropio.findMany({
+      where: { inquilino_id: inquilinoId },
+      orderBy: { creado_en: 'asc' },
+      select: {
+        lugar: true,
+        nombre_arrendador: true,
+        valor_centavos: true,
+        dia_pago: true,
+        desde: true,
+        estado: true,
+        creado_en: true,
+        terminado_en: true,
+        pagos: {
+          orderBy: [{ mes: 'asc' }, { creado_en: 'asc' }],
+          select: {
+            mes: true,
+            valor_centavos: true,
+            fecha: true,
+            medio: true,
+            nota: true,
+            foto_ruta: true,
+            anulado_en: true,
+          },
+        },
+        danos: {
+          orderBy: { creado_en: 'asc' },
+          select: {
+            que_paso: true,
+            avisado_el: true,
+            avisado_como: true,
+            arreglado_el: true,
+            creado_en: true,
+            _count: { select: { fotos: true } },
+          },
+        },
+        fotos: {
+          where: { dano_id: null },
+          orderBy: { subida_en: 'asc' },
+          select: { espacio: true, subida_en: true },
+        },
+        invitaciones: {
+          orderBy: { creado_en: 'asc' },
+          select: {
+            estado: true,
+            con_fotos: true,
+            con_danos: true,
+            creado_en: true,
+            respondida_en: true,
+            tomada_en: true,
+          },
+        },
+      },
+    });
+    return arriendos.map(({ desde, pagos, danos, ...arriendo }) => ({
+      ...arriendo,
+      desde: textoDelMes(desde),
+      pagos: pagos.map(({ mes, fecha, foto_ruta, ...pago }) => ({
+        ...pago,
+        mes: textoDelMes(mes),
+        fecha: dia(fecha),
+        con_foto: foto_ruta !== null,
+      })),
+      danos: danos.map(({ avisado_el, arreglado_el, _count, ...dano }) => ({
+        ...dano,
+        avisado_el: avisado_el && dia(avisado_el),
+        arreglado_el: arreglado_el && dia(arreglado_el),
+        fotos: _count.fotos,
+      })),
+    }));
+  }
+
+  private async invitacionesTomadas(
+    arrendadorId: string,
+  ): Promise<MisDatosDto['invitaciones_tomadas']> {
+    const tomadas = await this.prisma.invitacionArriendo.findMany({
+      where: { tomada_por: arrendadorId },
+      orderBy: { tomada_en: 'asc' },
+      select: {
+        estado: true,
+        tomada_en: true,
+        resuelta_en: true,
+        arriendo: { select: { lugar: true } },
+      },
+    });
+    return tomadas.map(({ arriendo, tomada_en, ...invitacion }) => ({
+      ...invitacion,
+      tomada_en: tomada_en!,
+      lugar: arriendo.lugar,
+    }));
   }
 
   private async inmuebles(arrendadorId: string) {
@@ -388,6 +569,12 @@ export class MisDatosService {
       fotos_del_lugar: c.fotos_inventario.map(
         ({ zona, momento }) => `${zona} (${momento})`,
       ),
+      entregas: c.actas_entrega,
+      acuerdos_de_pago: c.acuerdos_pago,
+      soportes: c.soportes.map((s) => ({
+        ...s,
+        fecha_documento: dia(s.fecha_documento),
+      })),
       pagos: c.pagos.map((pago) => ({
         mes: dia(pago.periodo),
         concepto: pago.concepto,
@@ -416,6 +603,8 @@ export class MisDatosService {
           hasta: d.fecha_corte && dia(d.fecha_corte),
           estado_del_lugar: dice?.estado_del_lugar ?? null,
           llaves_devueltas: dice?.llaves_devueltas ?? null,
+          juegos_de_llaves: dice?.juegos_de_llaves ?? null,
+          anulaciones: d.anulaciones,
         };
       }),
       versiones_de_desacuerdos: c.desacuerdos.flatMap(({ versiones }) =>

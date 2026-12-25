@@ -18,11 +18,17 @@ import {
   SELECT_PARA_CUENTA,
 } from '../common/deuda-contrato.util';
 import { firmarTolerante } from '../common/firma-tolerante';
+import { acuerdoVigente } from '../common/acuerdo-cuenta.util';
 import { hoyEnBogota } from '../common/hoy-bogota.util';
 import { saldoAnteriorDe } from '../common/saldo-anterior.util';
 import { bloquearContrato } from '../contrato/reglas-contrato';
 import { diaDeHecho } from '../hecho/hecho.tipos';
 import { elArrendador, registrarHecho } from '../hecho/registrar-hecho';
+import {
+  otrosCobrosDe,
+  SELECT_OTROS_COBROS,
+} from '../common/otros-cobros.util';
+import { sumar } from '../common/sumar';
 import { PrismaService } from '../prisma/prisma.service';
 import { ColaPorClave } from './cola-por-clave';
 import type {
@@ -57,6 +63,9 @@ const MENSAJE_NO_PROCEDE = {
   DESACUERDO_ABIERTO:
     'Hay un desacuerdo abierto: ciérrenlo antes de emitir el paz y salvo.',
   SALDO_ANTERIOR_PENDIENTE: 'Todavía queda saldo de antes por pagar.',
+  ACUERDO_VIGENTE:
+    'Hay un acuerdo de pago vigente: todavía faltan cuotas por pagar.',
+  OTROS_COBROS_PENDIENTES: 'Falta pagar la parte de un arreglo que se aceptó.',
   PARTES_SIN_DAR:
     'Falta dar o confirmar la parte de algún recibo de servicios.',
 } as const;
@@ -144,10 +153,14 @@ export class PazYSalvoService {
       where: { id: contratoId },
       select: {
         ...SELECT_PARA_CUENTA,
+        ...SELECT_OTROS_COBROS,
         saldo_anterior_centavos: true,
         _count: { select: { desacuerdos: { where: { resuelto_en: null } } } },
       },
     });
+    const cobrosPendientes = otrosCobrosDe(contrato)
+      .map((c) => c.pendiente)
+      .filter((pendiente) => pendiente > 0);
     // El de cánones no mira los servicios: sigue igual.
     const servicios = completo
       ? await leerCompleto(cliente, contratoId, hoy)
@@ -157,12 +170,17 @@ export class PazYSalvoService {
         estadoContrato: contrato.estado,
         periodos: periodosDeContrato(contrato, hoy),
         hoy,
+        conAcuerdoVigente: acuerdoVigente(contrato.acuerdos_pago) !== null,
         pagoPorConfirmar: contrato.pagos.some(
           (p) => p.estado === EstadoPago.PENDIENTE,
         ),
         desacuerdoAbierto:
           contrato._count.desacuerdos + (servicios?.reclamosAbiertos ?? 0) > 0,
         saldoAnterior: saldoAnteriorDe(contrato),
+        otrosCobros: {
+          cantidad: cobrosPendientes.length,
+          total_centavos: sumar(cobrosPendientes),
+        },
         partesSinDar: servicios?.partes,
       }),
       grupos: servicios && { ...servicios.grupos, dice_arrendador: null },
@@ -202,6 +220,15 @@ export class PazYSalvoService {
       hoyEnBogota(),
       true,
     );
+    const devolucion = await this.prisma.actaEntrega.findFirst({
+      where: {
+        contrato_id: contratoId,
+        momento: 'DEVOLUCION',
+        estado: { not: 'EN_ARMADO' },
+      },
+      orderBy: { version: 'desc' },
+      select: { juegos_de_llaves: true },
+    });
     return {
       procede: procedencia.procede,
       motivo: procedencia.procede ? null : procedencia.motivo,
@@ -209,6 +236,7 @@ export class PazYSalvoService {
         ? null
         : MENSAJE_NO_PROCEDE[procedencia.motivo],
       grupos: grupos!,
+      juegos_de_llaves_propuestos: devolucion?.juegos_de_llaves ?? null,
     };
   }
 
@@ -264,6 +292,18 @@ export class PazYSalvoService {
         documento.tipo,
       ),
       anulado: documento.anulado_en !== null,
+      anulado_en: documento.anulado_en,
+      anulacion: await this.prisma.anulacionPazYSalvo.findFirst({
+        where: { documento_id: documento.id },
+        orderBy: { pedida_en: 'desc' },
+        select: {
+          estado: true,
+          motivo: true,
+          mensaje: true,
+          pedida_en: true,
+          cerrada_en: true,
+        },
+      }),
       alcance: documento.alcance ?? AlcancePazYSalvo.CANONES,
       grupos: documento.contenido as unknown as GruposPazYSalvoDto | null,
     };
@@ -308,6 +348,10 @@ export class PazYSalvoService {
         dice_arrendador: {
           estado_del_lugar: pedido.estado_del_lugar!,
           llaves_devueltas: pedido.llaves_devueltas!,
+          // Si no lo dijo no se guarda nada: el contenido es el mismo de siempre.
+          ...(pedido.juegos_de_llaves
+            ? { juegos_de_llaves: pedido.juegos_de_llaves }
+            : {}),
         },
       };
     }
@@ -486,4 +530,5 @@ const mismoTexto = (
   b: DiceElArrendadorDto | null,
 ) =>
   a?.estado_del_lugar === b?.estado_del_lugar &&
-  a?.llaves_devueltas === b?.llaves_devueltas;
+  a?.llaves_devueltas === b?.llaves_devueltas &&
+  a?.juegos_de_llaves === b?.juegos_de_llaves;

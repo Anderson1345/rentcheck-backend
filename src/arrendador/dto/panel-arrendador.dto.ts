@@ -2,6 +2,9 @@ import { ApiProperty } from '@nestjs/swagger';
 import { ESTADOS_OCUPACION_UNIDAD } from '../../common/panel-arrendador.util';
 import type { EstadoOcupacionUnidad } from '../../common/panel-arrendador.util';
 import {
+  AcuerdosDelPanelDto,
+  CobrosDelPanelDto,
+  CuotasDelPanelDto,
   DesacuerdosDelPanelDto,
   PartesDelPanelDto,
   ReclamosDelPanelDto,
@@ -383,6 +386,18 @@ export class PendientesPanelDto {
   /** Servicios que el inquilino dice que pagó, sin comprobante y sin confirmar. */
   @ApiProperty({ type: () => ServiciosDelPanelDto })
   servicios_por_confirmar!: ServiciosDelPanelDto;
+
+  /** Quién paga un arreglo: lo que propuso el inquilino y falta responder. */
+  @ApiProperty({ type: () => CobrosDelPanelDto })
+  cobros_por_responder!: CobrosDelPanelDto;
+
+  /** Acuerdos de pago que propuso el inquilino, o que pidió terminar. */
+  @ApiProperty({ type: () => AcuerdosDelPanelDto })
+  acuerdos_por_responder!: AcuerdosDelPanelDto;
+
+  /** Cuotas de un acuerdo vigente que ya vencieron sin completarse. */
+  @ApiProperty({ type: () => CuotasDelPanelDto })
+  cuotas_vencidas!: CuotasDelPanelDto;
 }
 
 export class InmuebleDelMesPanelDto {
@@ -408,6 +423,25 @@ export class MesDeLaVentanaPanelDto {
   /** Todos los inmuebles, en el orden de `por_inmueble` del Panel (ahí está la dirección); suman `actual_centavos`. */
   @ApiProperty({ type: () => [InmuebleDelMesPanelDto] })
   por_inmueble!: InmuebleDelMesPanelDto[];
+}
+
+/** Lo recibido en los meses terminados de la ventana y en los mismos meses del año anterior. */
+export class ComparacionDeMesesPanelDto {
+  @ApiProperty({ example: '2026-04' })
+  desde!: string;
+
+  @ApiProperty({ example: '2027-02' })
+  hasta!: string;
+
+  /** Cuántos meses se comparan: hasta 11. */
+  @ApiProperty({ example: 11 })
+  meses!: number;
+
+  @ApiProperty({ example: 37400000 })
+  actual_centavos!: number;
+
+  @ApiProperty({ example: 33000000 })
+  anterior_centavos!: number;
 }
 
 /** El Panel del arrendador, calculado para el día de hoy en Bogotá. */
@@ -460,6 +494,10 @@ export class PanelArrendadorDto {
   /** Siempre 12 meses seguidos, del más antiguo al actual: no se corta en enero como `anio`. */
   @ApiProperty({ type: () => [MesDeLaVentanaPanelDto] })
   ultimos_12_meses!: MesDeLaVentanaPanelDto[];
+
+  /** null si hace un año no se llevaban las cuentas aquí: no hay con qué comparar. */
+  @ApiProperty({ type: () => ComparacionDeMesesPanelDto, nullable: true })
+  comparacion_12_meses!: ComparacionDeMesesPanelDto | null;
 
   @ApiProperty({ type: () => PendientesPanelDto })
   pendientes!: PendientesPanelDto;

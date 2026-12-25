@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { Momento } from '@prisma/client';
+import { Momento, RolSolicitante } from '@prisma/client';
 import {
   ArrayMaxSize,
   ArrayMinSize,
@@ -51,6 +51,14 @@ export class FotoInventarioDto {
   /** Cuándo se había tomado la foto de la ficha; null si se subió directo. */
   @ApiProperty({ type: Date, nullable: true })
   tomada_en!: Date | null;
+
+  /** Quién la subió. Las de quien vive ahí se agregan al responder una entrega. */
+  @ApiProperty({ enum: RolSolicitante, enumName: 'RolSolicitante' })
+  subida_por!: RolSolicitante;
+
+  /** Solo en las de quien vive ahí: el acta en que la agregó. */
+  @ApiProperty({ type: String, nullable: true })
+  acta_id!: string | null;
 
   /** URL firmada; null si el archivo no está disponible. */
   @ApiProperty({ type: String, nullable: true })

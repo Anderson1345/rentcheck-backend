@@ -10,7 +10,23 @@ export const ANCHO = ANCHO_PAGINA - 2 * MARGEN;
 export const LADO_QR = 140;
 export const COLOR_TEXTO = '#111827';
 export const COLOR_SECUNDARIO = '#6b7280';
+export const COLOR_ANULADO = '#b91c1c';
 const COLOR_LINEA = '#d1d5db';
+
+export interface InfoPdf {
+  titulo: string;
+  asunto: string;
+  /** Guarda el texto de las páginas hasta el final, para volver a ellas (índice y numeración). Las fotos no esperan. */
+  paginasAlFinal?: boolean;
+}
+
+export const nuevoPdf = (info: InfoPdf) =>
+  new PDFDocument({
+    size: 'A4',
+    margin: MARGEN,
+    bufferPages: info.paginasAlFinal ?? false,
+    info: { Title: info.titulo, Author: 'RentCheck', Subject: info.asunto },
+  });
 
 /** Crea el documento A4, deja que `dibujar` lo llene y devuelve el PDF completo en un buffer. */
 export function generarPdf(
@@ -18,11 +34,7 @@ export function generarPdf(
   dibujar: (doc: PDFKit.PDFDocument) => void,
 ): Promise<Buffer> {
   return new Promise((resolve, reject) => {
-    const documento = new PDFDocument({
-      size: 'A4',
-      margin: MARGEN,
-      info: { Title: info.titulo, Author: 'RentCheck', Subject: info.asunto },
-    });
+    const documento = nuevoPdf(info);
     const fragmentos: Buffer[] = [];
     documento.on('data', (fragmento: Buffer) => fragmentos.push(fragmento));
     documento.on('end', () => resolve(Buffer.concat(fragmentos)));
@@ -42,11 +54,7 @@ export function crearPdfPorFlujo(
   info: { titulo: string; asunto: string },
   dibujar: (doc: PDFKit.PDFDocument) => void,
 ): PDFKit.PDFDocument {
-  const documento = new PDFDocument({
-    size: 'A4',
-    margin: MARGEN,
-    info: { Title: info.titulo, Author: 'RentCheck', Subject: info.asunto },
-  });
+  const documento = nuevoPdf(info);
   dibujar(documento);
   documento.end();
   return documento;

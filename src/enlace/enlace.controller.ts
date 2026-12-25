@@ -7,6 +7,7 @@ import {
   Param,
   Post,
   Query,
+  Res,
   UseGuards,
 } from '@nestjs/common';
 import {
@@ -14,17 +15,20 @@ import {
   ApiBearerAuth,
   ApiConflictResponse,
   ApiCreatedResponse,
+  ApiHeader,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
+import type { Response } from 'express';
 import {
   ArrendadorActual,
   ArrendadorGuard,
   JwtAuthGuard,
 } from '../auth/auth.module';
 import { ParseIdPipe } from '../common/pipes/parse-id.pipe';
+import { ClaveIdempotencia } from '../idempotencia/clave-idempotencia.decorator';
 import {
   CrearEnlaceDto,
   EnlaceCreadoDto,
@@ -44,8 +48,9 @@ export class EnlaceController {
   @ApiOperation({
     summary: 'Crear un enlace para que el inquilino vea un recibo o responda',
     description:
-      'Para quien no usa la app: se abre en el navegador, sin cuenta. `url` se devuelve SOLO aquí. Vence en 7 días.',
+      'Para quien no usa la app: se abre en el navegador, sin cuenta. `url` se devuelve SOLO aquí. Vence en 7 días. Admite `Idempotency-Key`: al repetirla llega el mismo enlace con `url: null`.',
   })
+  @ApiHeader({ name: 'Idempotency-Key', required: false })
   @ApiCreatedResponse({ type: EnlaceCreadoDto })
   @ApiBadRequestResponse({ description: 'VALIDACION.' })
   @ApiNotFoundResponse({ description: 'El pago no es del arrendador.' })
@@ -53,12 +58,21 @@ export class EnlaceController {
     description:
       'PAGO_NO_APROBADO, PAGO_NO_ADMITE_RESPUESTA (no lo anotó el arrendador), PAGO_YA_RESPONDIDO o DEMASIADOS_ENLACES (20 vigentes por contrato).',
   })
-  crear(
+  async crear(
     @Param('id', ParseIdPipe) id: string,
     @Body() dto: CrearEnlaceDto,
     @ArrendadorActual() arrendadorId: string,
+    @ClaveIdempotencia() clave: string | undefined,
+    @Res({ passthrough: true }) respuesta: Response,
   ): Promise<EnlaceCreadoDto> {
-    return this.enlaces.crear(id, arrendadorId, dto.proposito);
+    const { valor, repetido } = await this.enlaces.crear(
+      id,
+      arrendadorId,
+      dto.proposito,
+      clave,
+    );
+    if (repetido) respuesta.setHeader('Idempotent-Replayed', 'true');
+    return valor;
   }
 
   @Get('enlaces')

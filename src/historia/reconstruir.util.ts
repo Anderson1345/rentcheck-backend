@@ -270,6 +270,8 @@ export function reconstruir(
   const conPazYSalvo = con('documento_emitido_id', 'PAZ_Y_SALVO_EMITIDO');
   for (const d of c.documentos_emitidos) {
     if (conRecibo.has(d.id) || conPazYSalvo.has(d.id)) continue;
+    // Un acuerdo ya se cuenta con sus propios hechos.
+    if (d.tipo === 'ACUERDO_PAGO') continue;
     entradas.push(
       d.tipo === 'RECIBO'
         ? reconstruida(

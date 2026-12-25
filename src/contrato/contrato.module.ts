@@ -37,6 +37,10 @@ import { TerminacionAnticipadaService } from './terminacion-anticipada.service';
     PorDecidirService,
     PrismaService,
   ],
-  exports: [DocumentoContratoService, ContratoService],
+  exports: [
+    DocumentoContratoService,
+    ContratoService,
+    ArriendoExistenteService,
+  ],
 })
 export class ContratoModule {}

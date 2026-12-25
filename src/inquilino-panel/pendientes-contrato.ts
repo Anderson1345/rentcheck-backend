@@ -6,6 +6,10 @@ import {
   RolSolicitante,
 } from '@prisma/client';
 import { resumirPendientes } from '../common/pendientes.util';
+import {
+  type porResponder,
+  SELECT_POR_RESPONDER_DEL_INQUILINO,
+} from '../common/por-responder';
 import { textoDelMes } from '../servicio/al-dia.util';
 import { esDelUltimoReparto } from '../servicio/reparto/parte.util';
 import type { PendientesDelInquilinoDto } from './dto/contrato-lista-inquilino.dto';
@@ -21,6 +25,7 @@ export const SELECT_PAGO_POR_RESPONDER = {
 
 /** Va dentro de la lectura de los contratos: una consulta por tabla, no una por contrato. */
 export const SELECT_PENDIENTES_DEL_CONTRATO = {
+  ...SELECT_POR_RESPONDER_DEL_INQUILINO,
   desacuerdos: {
     where: { resuelto_en: null },
     select: { id: true, pago_id: true, tipo: true, abierto_en: true },
@@ -56,6 +61,7 @@ export const SELECT_PENDIENTES_DEL_CONTRATO = {
 
 type ContratoConPendientes = Prisma.ContratoGetPayload<{
   select: typeof SELECT_PENDIENTES_DEL_CONTRATO & {
+    id: true;
     pagos: {
       select: typeof SELECT_PAGO_POR_RESPONDER & {
         estado: true;
@@ -71,7 +77,17 @@ type ContratoConPendientes = Prisma.ContratoGetPayload<{
 /** Lo que le toca al inquilino en un contrato (BK1-C). */
 export function pendientesDelContrato(
   contrato: ContratoConPendientes,
+  espera: Awaited<ReturnType<typeof porResponder>>,
 ): PendientesDelInquilinoDto {
+  /** Lo de este contrato, sin repetir de cuál es. */
+  const suyos = <T extends { contrato_id: string }>(cosas: T[]) =>
+    resumirPendientes(
+      cosas.filter((x) => x.contrato_id === contrato.id),
+      ({ contrato_id, ...cosa }) => {
+        void contrato_id;
+        return cosa;
+      },
+    );
   const sinResponder = contrato.pagos
     .filter(
       (p) =>
@@ -81,6 +97,23 @@ export function pendientesDelContrato(
     )
     .sort((a, b) => a.creado_en.getTime() - b.creado_en.getTime());
   return {
+    anulaciones_por_responder: resumirPendientes(
+      contrato.anulaciones_paz_y_salvo,
+      ({ id, ...a }) => ({ anulacion_id: id, ...a }),
+    ),
+    arreglos_por_responder: resumirPendientes(contrato.arreglos, (a) => ({
+      solicitud_id: a.id,
+      resuelta_en: a.resuelta_en!,
+    })),
+    cobros_por_responder: suyos(espera.cobros),
+    entregas_por_responder: resumirPendientes(contrato.actas_entrega, (a) => ({
+      acta_id: a.id,
+      momento: a.momento,
+      version: a.version,
+      enviada_en: a.enviada_en!,
+    })),
+    acuerdos_por_responder: suyos(espera.acuerdos),
+    cuotas_vencidas: suyos(espera.cuotas),
     pagos_anotados_sin_responder: resumirPendientes(sinResponder, (p) => ({
       pago_id: p.id,
       concepto: p.concepto,

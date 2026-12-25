@@ -32,7 +32,7 @@ export interface OpcionesEmisionNumerada {
   /** Lo que distingue a este documento: el pago (recibo) o la fecha de corte (paz y salvo). */
   vinculo: Pick<
     Prisma.DocumentoEmitidoUncheckedCreateInput,
-    'pago_id' | 'fecha_corte' | 'alcance' | 'contenido'
+    'pago_id' | 'acuerdo_id' | 'fecha_corte' | 'alcance' | 'contenido'
   >;
   /**
    * Relee el documento si otra petición ya lo creó (se llama en cada intento, dentro de la cola del
