@@ -1,6 +1,5 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
-import { PrismaService } from '../prisma/prisma.service';
 import { ServicioModule } from '../servicio/servicio.module';
 import { CierreService } from './cierre.service';
 import { DocumentosHistoriaService } from './documentos-historia.service';
@@ -18,12 +17,7 @@ import { HistoriaService } from './historia.service';
     HistoriaInquilinoController,
     HistoriaUnidadController,
   ],
-  providers: [
-    HistoriaService,
-    CierreService,
-    DocumentosHistoriaService,
-    PrismaService,
-  ],
+  providers: [HistoriaService, CierreService, DocumentosHistoriaService],
   exports: [HistoriaService],
 })
 export class HistoriaModule {}

@@ -1,6 +1,5 @@
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { PrismaService } from '../prisma/prisma.service';
 import { crearCanalIa } from './crear-canal-ia';
 import { UsoIaService } from './ia-uso.service';
 import { ConfiguracionIa, leerConfiguracionIa } from './ia.config';
@@ -37,7 +36,6 @@ import { IaService } from './ia.service';
     },
     UsoIaService,
     IaService,
-    PrismaService,
   ],
   exports: [IaService],
 })

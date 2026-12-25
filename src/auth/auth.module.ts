@@ -5,7 +5,6 @@ import { PassportModule } from '@nestjs/passport';
 import { AlmacenamientoModule } from '../almacenamiento/almacenamiento.module';
 import { VinculacionModule } from '../contrato/vinculacion.module';
 import { CorreoModule } from '../correo/correo.module';
-import { PrismaService } from '../prisma/prisma.service';
 import { ArrendadorGuard } from './arrendador.guard';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
@@ -45,7 +44,6 @@ import { VerificacionCorreoService } from './verificacion-correo.service';
     AuthService,
     VerificacionCorreoService,
     RecuperacionContrasenaService,
-    PrismaService,
     SesionService,
     JwtStrategy,
     JwtAuthGuard,

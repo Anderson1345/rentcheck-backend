@@ -1,7 +1,7 @@
 # RentCheck backend — reglas para agentes
 
 ## Stack
-NestJS 11 + TypeScript (strictNullChecks) + Prisma 7 (prisma-client-js, adapter @prisma/adapter-pg) + PostgreSQL (Supabase) + Supabase Storage. Despliegue: Render (build: npm install --include=dev && npx prisma generate && npx prisma migrate deploy && npm run build; start: node dist/src/main).
+NestJS 11 + TypeScript (strictNullChecks) + Prisma 7 (prisma-client-js, adapter @prisma/adapter-pg) + PostgreSQL (Supabase) + Supabase Storage. Despliegue: Render (build: npm install --include=dev && npx prisma generate && npx prisma migrate deploy && npm run build; start: node --max-old-space-size=300 dist/src/main). Render da 512 MB de memoria y la base admite 15 conexiones en total.
 Swagger: interfaz en /api/docs; JSON en /api-json (lo consume la app móvil para generar tipos).
 
 ## Reglas de negocio
@@ -19,6 +19,7 @@ Los archivos de docs/ son copias de solo lectura: no los modifiques; si encuentr
 - Nada con valor legal o financiero se borra físicamente; los PDF se versionan.
 - ArrendadorActual/InquilinoActual se exportan con `export` de TypeScript, nunca en `exports: []` de @Module.
 - Tras cambiar schema.prisma: npx prisma generate.
+- `PrismaService` lo da SOLO `PrismaModule` (`src/prisma/prisma.module.ts`, global): ningún otro módulo lo declara en `providers` ni crea un `PrismaClient`. Cada declaración de más es otro cliente completo (unos 8 MB y su propio grupo de conexiones); con 28 el servidor pasaba de 512 MB y Render lo mataba (SV1, 25/12/2026). Lo vigila `src/prisma/prisma-unico.spec.ts`. Lo mismo vale para cualquier servicio que guarde un cliente o una conexión: uno solo para todo el servidor. Antes de cerrar una entrega se mide la memoria del servidor compilado, al arrancar y después de varias vueltas de peticiones: si pasa de 420 MB, se busca la causa antes de publicar.
 - Errores: el filtro global responde `{ statusCode, codigo, mensaje, detalles?, message }`; para un código propio se lanza, por ejemplo, `new ConflictException({ codigo: 'CONTRATO_NO_ACTIVO', mensaje: '...' })`.
 - Ids de ruta: siempre con el pipe de B-22 (`ParseIdPipe`, en `src/common/pipes/parse-id.pipe.ts`).
 - Pruebas e2e: siempre `configurarApp(app)` (`src/configurar-app.ts`), nunca `useGlobalPipes` a mano.

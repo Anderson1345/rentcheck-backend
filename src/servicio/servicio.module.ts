@@ -2,7 +2,6 @@ import { Module } from '@nestjs/common';
 import { AlmacenamientoModule } from '../almacenamiento/almacenamiento.module';
 import { AuthModule } from '../auth/auth.module';
 import { IdempotenciaModule } from '../idempotencia/idempotencia.module';
-import { PrismaService } from '../prisma/prisma.service';
 import { AlDiaService } from './al-dia.service';
 import { FacturaServicioService } from './factura-servicio.service';
 import { ReglaRepartoService } from './reparto/regla-reparto.service';
@@ -29,7 +28,6 @@ import { ServicioController } from './servicio.controller';
     AlDiaService,
     ReglaRepartoService,
     RepartoService,
-    PrismaService,
   ],
   exports: [AlDiaService, FacturaServicioService],
 })

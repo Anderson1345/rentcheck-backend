@@ -2,7 +2,6 @@ import { Module } from '@nestjs/common';
 import { AlmacenamientoModule } from '../almacenamiento/almacenamiento.module';
 import { AuthModule } from '../auth/auth.module';
 import { IdempotenciaModule } from '../idempotencia/idempotencia.module';
-import { PrismaService } from '../prisma/prisma.service';
 import { TopeCanonModule } from '../tope-canon/tope-canon.module';
 import { ArriendoExistenteController } from './arriendo-existente.controller';
 import { ArriendoExistenteService } from './arriendo-existente.service';
@@ -35,7 +34,6 @@ import { TerminacionAnticipadaService } from './terminacion-anticipada.service';
     TerminacionAnticipadaService,
     AvisoNoRenovacionService,
     PorDecidirService,
-    PrismaService,
   ],
   exports: [
     DocumentoContratoService,

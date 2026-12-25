@@ -1,6 +1,5 @@
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { PrismaService } from '../prisma/prisma.service';
 import { CodigoCorreoService } from './codigo-correo.service';
 import { crearCanalCorreo } from './crear-canal-correo';
 import { leerConfiguracionCorreo } from './correo.config';
@@ -29,7 +28,6 @@ import { CorreoService } from './correo.service';
     },
     CorreoService,
     CodigoCorreoService,
-    PrismaService,
   ],
   exports: [CorreoService, CodigoCorreoService],
 })
