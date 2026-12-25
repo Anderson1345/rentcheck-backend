@@ -6,6 +6,10 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
+import {
+  conDesacuerdos,
+  mesesEnDesacuerdo,
+} from '../common/meses-en-desacuerdo';
 import { firmarTolerante } from '../common/firma-tolerante';
 import {
   EstadoContrato,
@@ -310,7 +314,10 @@ export class ContratoService {
     );
 
     return {
-      ...construirRespuestaEstadoCuenta(periodos),
+      ...conDesacuerdos(
+        construirRespuestaEstadoCuenta(periodos),
+        await mesesEnDesacuerdo(this.prisma, id),
+      ),
       saldo_anterior: resumenSaldoAnterior(contrato),
     };
   }

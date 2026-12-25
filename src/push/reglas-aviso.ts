@@ -146,6 +146,14 @@ export const AVISOS: Record<TipoAlerta, ReglaDeAviso> = {
     'Cuenta cerrada',
     'La persona que vive en una de tus unidades cerró su cuenta.',
   ),
+  ANULACION_PAZ_Y_SALVO_PEDIDA: pagos(
+    'Paz y salvo',
+    'Te piden anular un paz y salvo. Sigue vigente mientras no respondas.',
+  ),
+  ANULACION_PAZ_Y_SALVO_RESPONDIDA: pagos(
+    'Paz y salvo',
+    'Respondieron si aceptan anular un paz y salvo.',
+  ),
   REGLA_REPARTO_CAMBIADA: pagos(
     'Reparto de servicios',
     'Cambió cómo se reparte un servicio. Mira desde cuándo.',

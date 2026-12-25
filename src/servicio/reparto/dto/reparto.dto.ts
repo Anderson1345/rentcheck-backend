@@ -310,6 +310,13 @@ export class RepartoDto {
   @ApiProperty()
   enviado_en!: Date;
 
+  /** Lo que ya se recibió de las unidades. No cuenta lo que asume quien arrienda. */
+  @ApiProperty()
+  total_recibido_centavos!: number;
+
+  @ApiProperty()
+  total_por_recibir_centavos!: number;
+
   @ApiProperty({ type: () => [ParteDto] })
   partes!: ParteDto[];
 }

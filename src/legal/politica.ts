@@ -4,8 +4,8 @@ import type { Prisma } from '@prisma/client';
  * Política de tratamiento de datos personales (BK1 F5, B-46). Este archivo ES el texto: al cambiar lo que dice se
  * cambian `VERSION_POLITICA` y `POLITICA_VIGENTE_DESDE`, y la app vuelve a pedir la aceptación.
  */
-export const VERSION_POLITICA = '2026-12-24';
-export const POLITICA_VIGENTE_DESDE = '2026-12-24';
+export const VERSION_POLITICA = '2026-12-25';
+export const POLITICA_VIGENTE_DESDE = '2026-12-25';
 
 /** Mientras sea true, la página dice arriba que es un borrador para revisión. */
 export const POLITICA_ES_BORRADOR = true;
@@ -139,6 +139,11 @@ export const DATOS_POR_TABLA: Record<Prisma.ModelName, DatoGuardado | null> = {
   DocumentoEmitido: {
     que: 'Los recibos y paz y salvos en PDF, con su número y su código para comprobarlos. En el completo, también lo que escribió quien arrienda sobre cómo recibió el lugar.',
     para: 'Probar lo que se pagó.',
+    cuanto: VALOR_LEGAL,
+  },
+  AnulacionPazYSalvo: {
+    que: 'Si se pidió anular un paz y salvo: el motivo, lo que se escribió, cuándo y qué se respondió.',
+    para: 'Que un paz y salvo solo se anule si las dos partes quieren.',
     cuanto: VALOR_LEGAL,
   },
   Desacuerdo: {

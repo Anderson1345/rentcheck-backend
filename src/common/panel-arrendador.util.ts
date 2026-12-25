@@ -14,6 +14,7 @@ import {
 } from './estado-cuenta.util';
 import { sumarDiasUTC } from './fechas-contrato.util';
 import { incrementoDisponibleDesde } from './incremento-disponible.util';
+import { sumar } from './sumar';
 import {
   DatosTerminacion,
   fechaFinParaEstadoCuenta,
@@ -190,6 +191,15 @@ export interface InmueblePanel {
 export interface MesDeLaVentana extends MesAnioPanel {
   /** Todos los inmuebles, en el orden de `por_inmueble`; suman `actual_centavos`. */
   por_inmueble: { inmueble_id: string; ingresos_centavos: number }[];
+}
+
+/** Los meses terminados de la ventana frente a los mismos del año anterior (BK2 G1). */
+export interface ComparacionDeMeses {
+  desde: string;
+  hasta: string;
+  meses: number;
+  actual_centavos: number;
+  anterior_centavos: number;
 }
 
 export const ESTADOS_OCUPACION_UNIDAD = [
@@ -390,13 +400,44 @@ function construirUltimosMeses(
   return mesesHastaHoy(hoy, MESES_DE_LA_VENTANA).map((mes) => ({
     mes,
     actual_centavos: de(mes),
-    anterior_centavos: de(`${Number(mes.slice(0, 4)) - 1}${mes.slice(4)}`),
+    anterior_centavos: de(mesDelAnioAnterior(mes)),
     por_inmueble: inmuebles.map((inmueble_id) => ({
       inmueble_id,
       ingresos_centavos: de(`${mes} ${inmueble_id}`),
     })),
   }));
 }
+
+/**
+ * El mes en curso no entra: está a medias. Tampoco un mes cuyo par es anterior al primer ingreso registrado: ahí no hubo
+ * cero, no se llevaban las cuentas. Si no queda ninguno, no hay con qué comparar.
+ */
+export function compararMeses(
+  ventana: MesDeLaVentana[],
+  contratos: ContratoParaPanel[],
+): ComparacionDeMeses | null {
+  const primero = contratos
+    .flatMap((c) => c.pagos)
+    .filter((p) => p.estado === 'APROBADO')
+    .map((p) => claveMes(p.fecha_reportada))
+    .reduce<string | null>((a, b) => (a === null || b < a ? b : a), null);
+  const comparables = ventana
+    .slice(0, -1)
+    .filter(
+      ({ mes }) => primero !== null && mesDelAnioAnterior(mes) >= primero,
+    );
+  if (comparables.length === 0) return null;
+  return {
+    desde: comparables[0].mes,
+    hasta: comparables[comparables.length - 1].mes,
+    meses: comparables.length,
+    actual_centavos: sumar(comparables.map((m) => m.actual_centavos)),
+    anterior_centavos: sumar(comparables.map((m) => m.anterior_centavos)),
+  };
+}
+
+const mesDelAnioAnterior = (mes: string): string =>
+  `${Number(mes.slice(0, 4)) - 1}${mes.slice(4)}`;
 
 /** Suma en `meses` (índice 0 = enero) los ingresos del año en curso (1 de enero a hoy) de un contrato. */
 function sumarIngresosDelAnio(

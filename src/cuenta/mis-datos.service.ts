@@ -119,7 +119,21 @@ const SELECT_CONTRATO = {
   },
   documentos_emitidos: {
     where: { tipo: TipoDocumentoEmitido.PAZ_Y_SALVO },
-    select: { numero: true, fecha_corte: true, contenido: true },
+    select: {
+      numero: true,
+      fecha_corte: true,
+      contenido: true,
+      anulaciones: {
+        select: {
+          estado: true,
+          motivo: true,
+          mensaje: true,
+          pedida_en: true,
+          cerrada_en: true,
+        },
+        orderBy: { pedida_en: 'asc' },
+      },
+    },
     orderBy: { numero: 'asc' },
   },
   desacuerdos: {
@@ -416,6 +430,8 @@ export class MisDatosService {
           hasta: d.fecha_corte && dia(d.fecha_corte),
           estado_del_lugar: dice?.estado_del_lugar ?? null,
           llaves_devueltas: dice?.llaves_devueltas ?? null,
+          juegos_de_llaves: dice?.juegos_de_llaves ?? null,
+          anulaciones: d.anulaciones,
         };
       }),
       versiones_de_desacuerdos: c.desacuerdos.flatMap(({ versiones }) =>

@@ -208,6 +208,10 @@ export class ContratoInquilinoRespuestaDto {
   @ApiProperty({ enum: OrigenContrato, enumName: 'OrigenContrato' })
   origen!: OrigenContrato;
 
+  /** Desde qué mes se llevan las cuentas aquí; null: desde el inicio del contrato. */
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  cuentas_desde!: Date | null;
+
   /** Lo que se debía antes de llevar las cuentas aquí; null si no hay. */
   @ApiProperty({ type: () => SaldoAnteriorDto, nullable: true })
   saldo_anterior!: SaldoAnteriorDto | null;

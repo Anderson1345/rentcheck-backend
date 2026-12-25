@@ -5,6 +5,8 @@ import { anioIpcParaIncremento } from '../common/incremento-disponible.util';
 import {
   construirPanel,
   ContratoParaPanel,
+  compararMeses,
+  type ComparacionDeMeses,
   PanelArrendador,
 } from '../common/panel-arrendador.util';
 import {
@@ -18,6 +20,7 @@ import {
 } from './pendientes-panel';
 
 type PanelCompleto = PanelArrendador & {
+  comparacion_12_meses: ComparacionDeMeses | null;
   pendientes: PendientesPorResponder & {
     contratos_por_decidir: ReturnType<typeof resumenPorDecidir>;
   };
@@ -191,6 +194,7 @@ export class PanelArrendadorService {
     );
     return {
       ...panel,
+      comparacion_12_meses: compararMeses(panel.ultimos_12_meses, paraElPanel),
       pendientes: {
         ...panel.pendientes,
         contratos_por_decidir: resumenPorDecidir(porDecidir, hoy),

@@ -1,5 +1,9 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import {
+  conDesacuerdos,
+  mesesEnDesacuerdo,
+} from '../common/meses-en-desacuerdo';
 import { firmarTolerante } from '../common/firma-tolerante';
 import {
   ConceptoPago,
@@ -346,6 +350,7 @@ export class InquilinoPanelService {
       programado: contrato.estado === EstadoContrato.PROGRAMADO,
       canon_centavos: contrato.canon_centavos,
       origen: contrato.origen,
+      cuentas_desde: contrato.cuentas_desde,
       saldo_anterior: resumenSaldoAnterior(contrato),
       dia_pago: contrato.dia_pago,
       forma_pago: contrato.forma_pago,
@@ -395,9 +400,12 @@ export class InquilinoPanelService {
       SELECT_CONTRATO_PORTAL,
     );
     return {
-      ...construirRespuestaEstadoCuenta(
-        this.periodosDe(contrato, hoyEnBogota()),
-        (periodo) => this.referencia(contrato.id, periodo),
+      ...conDesacuerdos(
+        construirRespuestaEstadoCuenta(
+          this.periodosDe(contrato, hoyEnBogota()),
+          (periodo) => this.referencia(contrato.id, periodo),
+        ),
+        await mesesEnDesacuerdo(this.prisma, contrato.id),
       ),
       saldo_anterior: resumenSaldoAnterior(contrato),
     };

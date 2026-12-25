@@ -38,6 +38,7 @@ import {
   HistoriaPdfQueryDto,
   HistoriaQueryDto,
   PaginaHistoriaDto,
+  PaginaHistoriaUnidadDto,
 } from './dto/historia.dto';
 import { DocumentosHistoriaService } from './documentos-historia.service';
 import { CierreService } from './cierre.service';
@@ -103,6 +104,32 @@ const inquilino = (id: string): Quien => ({
   rol: RolSolicitante.INQUILINO,
   id,
 });
+
+@ApiTags('Historia')
+@Controller('inmuebles/:inmuebleId/unidades/:unidadId')
+@UseGuards(JwtAuthGuard, ArrendadorGuard)
+@ApiBearerAuth()
+export class HistoriaUnidadController {
+  constructor(private readonly historia: HistoriaService) {}
+
+  @Get('historia')
+  @ApiOperation({
+    summary: 'La historia de un lugar: todos sus arriendos y su ficha',
+    description:
+      'De lo más nuevo a lo más viejo, con las mismas reglas de la historia de un arriendo. Solo la ve quien arrienda.',
+  })
+  @ApiOkResponse({ type: PaginaHistoriaUnidadDto })
+  @ApiBadRequestResponse({ description: 'VALIDACION: grupo, límite o cursor.' })
+  @ApiNotFoundResponse({ description: 'Unidad inexistente o ajena.' })
+  ver(
+    @Param('inmuebleId', ParseIdPipe) inmuebleId: string,
+    @Param('unidadId', ParseIdPipe) unidadId: string,
+    @Query() query: HistoriaQueryDto,
+    @ArrendadorActual() yo: string,
+  ): Promise<PaginaHistoriaUnidadDto> {
+    return this.historia.paginaDeUnidad(yo, { inmuebleId, unidadId }, query);
+  }
+}
 
 @ApiTags('Historia')
 @Controller('contratos/:id')

@@ -6,7 +6,15 @@ import {
   RolSolicitante,
   TipoDesacuerdo,
 } from '@prisma/client';
-import { IsEnum, IsIn } from 'class-validator';
+import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  ArrayUnique,
+  IsArray,
+  IsEnum,
+  IsIn,
+  IsUUID,
+} from 'class-validator';
 import { TextoOpcional } from '../dto/texto-corto';
 
 /** Tope de lo que cuenta cada parte (también lo impone la base). */
@@ -120,4 +128,38 @@ export class DesacuerdoDto {
   /** De la primera a la última. */
   @ApiProperty({ type: () => VersionDesacuerdoDto, isArray: true })
   versiones!: VersionDesacuerdoDto[];
+}
+
+export const MAXIMO_PAGOS_A_LA_VEZ = 60;
+
+/** Solo para confirmar: un «No fue así» va de a uno, con lo que la persona cuenta. */
+export class ConfirmarVariosDto {
+  @ApiProperty({
+    type: [String],
+    format: 'uuid',
+    minItems: 1,
+    maxItems: MAXIMO_PAGOS_A_LA_VEZ,
+  })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(MAXIMO_PAGOS_A_LA_VEZ)
+  @ArrayUnique()
+  @IsUUID(undefined, { each: true })
+  pago_ids!: string[];
+
+  @ApiProperty({ enum: [RespuestaInquilinoPago.CONFIRMO] })
+  @IsIn([RespuestaInquilinoPago.CONFIRMO])
+  respuesta!: 'CONFIRMO';
+}
+
+export class PagoRespondidoDto {
+  @ApiProperty()
+  pago_id!: string;
+
+  @ApiProperty()
+  confirmado!: boolean;
+
+  /** Por qué no: PAGO_YA_RESPONDIDO, PAGO_NO_ADMITE_RESPUESTA o NO_ENCONTRADO. */
+  @ApiProperty({ type: String, nullable: true })
+  codigo!: string | null;
 }

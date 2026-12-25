@@ -7,6 +7,7 @@ import {
   Param,
   Patch,
   Post,
+  Res,
   UploadedFile,
   UseGuards,
   UseInterceptors,
@@ -18,12 +19,14 @@ import {
   ApiConflictResponse,
   ApiConsumes,
   ApiCreatedResponse,
+  ApiHeader,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
   ApiTags,
   ApiUnsupportedMediaTypeResponse,
 } from '@nestjs/swagger';
+import type { Response } from 'express';
 import {
   ArrendadorActual,
   ArrendadorGuard,
@@ -31,6 +34,7 @@ import {
 } from '../../auth/auth.module';
 import { interceptorFotoPerfil } from '../../common/foto-perfil';
 import { ParseIdPipe } from '../../common/pipes/parse-id.pipe';
+import { ClaveIdempotencia } from '../../idempotencia/clave-idempotencia.decorator';
 import {
   ActualizarFichaDto,
   ActualizarFotoFichaDto,
@@ -85,6 +89,7 @@ export class FichaController {
   @UseInterceptors(...interceptorFotoPerfil())
   @ApiConsumes('multipart/form-data')
   @ApiOperation({ summary: 'Agregar una foto a la ficha (hasta 20)' })
+  @ApiHeader({ name: 'Idempotency-Key', required: false })
   @ApiBody({
     schema: {
       type: 'object',
@@ -115,21 +120,26 @@ export class FichaController {
   @ApiUnsupportedMediaTypeResponse({
     description: 'No es una foto JPEG o PNG (ARCHIVO_CONTENIDO_INVALIDO).',
   })
-  subirFoto(
+  async subirFoto(
     @Param('inmuebleId', ParseIdPipe) inmuebleId: string,
     @Param('unidadId', ParseIdPipe) unidadId: string,
     @UploadedFile() foto: Express.Multer.File,
     @Body() dto: SubirFotoFichaDto,
     @ArrendadorActual() arrendadorId: string,
+    @ClaveIdempotencia() clave: string | undefined,
+    @Res({ passthrough: true }) respuesta: Response,
   ): Promise<FotoFichaDto> {
     if (!foto) {
       throw new BadRequestException('La foto es obligatoria.');
     }
-    return this.ficha.subirFoto(
+    const { valor, repetido } = await this.ficha.subirFoto(
       { inmuebleId, unidadId, arrendadorId },
       dto,
       foto,
+      clave,
     );
+    if (repetido) respuesta.setHeader('Idempotent-Replayed', 'true');
+    return valor;
   }
 
   // Antes que `fotos/:fotoId`: si no, «orden» se leería como un id.

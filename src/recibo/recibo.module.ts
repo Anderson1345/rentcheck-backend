@@ -6,6 +6,7 @@ import {
   PazYSalvoController,
   PazYSalvoInquilinoController,
 } from './paz-y-salvo.controller';
+import { AnulacionPazYSalvoService } from './anulacion-paz-y-salvo.service';
 import { HojaEmpresaService } from './hoja-empresa.service';
 import { PazYSalvoService } from './paz-y-salvo.service';
 import {
@@ -29,6 +30,7 @@ import { VerificacionController } from './verificacion.controller';
   providers: [
     ReciboService,
     PazYSalvoService,
+    AnulacionPazYSalvoService,
     HojaEmpresaService,
     PrismaService,
   ],

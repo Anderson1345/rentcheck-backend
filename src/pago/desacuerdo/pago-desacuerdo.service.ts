@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  HttpException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -48,6 +49,7 @@ import {
   REGLA_DE_RESOLUCION,
 } from './desacuerdo';
 import {
+  type PagoRespondidoDto,
   RESOLUCIONES_ARRENDADOR,
   RESOLUCIONES_INQUILINO,
   ResponderPagoDto,
@@ -157,6 +159,44 @@ export class PagoDesacuerdoService {
       responderPago(tx, pago, elInquilino(inquilinoId), dto),
     );
     return this.leer(pagoId, parte);
+  }
+
+  /**
+   * Confirma varios pagos que se anotaron antes de que tuviera cuenta (BK2 G1). Cada uno pasa por `responderPago` en su
+   * propia transacción: uno que no se pueda no detiene a los demás.
+   */
+  async confirmarVarios(
+    contratoId: string,
+    pagoIds: string[],
+    inquilinoId: string,
+  ): Promise<PagoRespondidoDto[]> {
+    await contratoVinculadoDelInquilino(this.prisma, inquilinoId, contratoId, {
+      id: true,
+    });
+    const parte: Parte = { rol: RolSolicitante.INQUILINO, id: inquilinoId };
+    const resultados: PagoRespondidoDto[] = [];
+    for (const pago_id of pagoIds) {
+      try {
+        await this.conPagoBloqueado(pago_id, parte, async (tx, pago) => {
+          if (pago.contrato_id !== contratoId) {
+            throw new NotFoundException('Pago no encontrado.');
+          }
+          await responderPago(tx, pago, elInquilino(inquilinoId), {
+            respuesta: RespuestaInquilinoPago.CONFIRMO,
+          });
+        });
+        resultados.push({ pago_id, confirmado: true, codigo: null });
+      } catch (error) {
+        if (!(error instanceof HttpException)) throw error;
+        const { codigo } = error.getResponse() as { codigo?: string };
+        resultados.push({
+          pago_id,
+          confirmado: false,
+          codigo: codigo ?? 'NO_ENCONTRADO',
+        });
+      }
+    }
+    return resultados;
   }
 
   /** El inquilino no está de acuerdo con que se haya anulado un pago. */

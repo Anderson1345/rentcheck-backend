@@ -5,6 +5,10 @@ function sha256Hex(contenido: Buffer | string): string {
   return createHash('sha256').update(contenido).digest('hex');
 }
 
+/** La huella de un archivo, para que su contenido cuente en la de la petición. */
+export const huellaDeArchivo = (contenido: Buffer): string =>
+  sha256Hex(contenido);
+
 function fechaISO(fecha: Date): string {
   return fecha.toISOString().slice(0, 10);
 }

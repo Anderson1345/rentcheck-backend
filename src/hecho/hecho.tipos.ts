@@ -11,6 +11,7 @@ import {
   MotivoReclamoParte,
   ResolucionReclamo,
   MotivoAnulacionPago,
+  MotivoAnulacionPazYSalvo,
   MotivoRechazoPago,
   OrigenContrato,
   PropositoEnlace,
@@ -180,6 +181,20 @@ export interface DatosDeHecho {
     antes: null;
     /** `alcance` solo si es el completo (BK1 F13). */
     despues: { numero: number; fecha_corte: Dia | null; alcance?: 'COMPLETO' };
+  };
+  /** Lo que escribió quien la pide queda en su fila: aquí no. */
+  ANULACION_PAZ_Y_SALVO_PEDIDA: {
+    antes: null;
+    despues: { numero: number; motivo: MotivoAnulacionPazYSalvo };
+  };
+  ANULACION_PAZ_Y_SALVO_RETIRADA: { antes: null; despues: { numero: number } };
+  ANULACION_PAZ_Y_SALVO_NO_ACEPTADA: {
+    antes: null;
+    despues: { numero: number };
+  };
+  PAZ_Y_SALVO_ANULADO: {
+    antes: null;
+    despues: { numero: number; motivo: MotivoAnulacionPazYSalvo };
   };
   CODIGO_ACCESO_REGENERADO: { antes: null; despues: null };
   PAGO_ANOTADO: { antes: null; despues: PagoEnHecho };
@@ -361,6 +376,10 @@ export const VISIBLE_PARA_INQUILINO: Record<TipoHecho, boolean> = {
   PARTE_RECLAMADA: true,
   RECLAMO_RESUELTO: true,
   CIERRE_ACEPTADO: true,
+  ANULACION_PAZ_Y_SALVO_PEDIDA: true,
+  ANULACION_PAZ_Y_SALVO_RETIRADA: true,
+  ANULACION_PAZ_Y_SALVO_NO_ACEPTADA: true,
+  PAZ_Y_SALVO_ANULADO: true,
 };
 
 export const TIPOS_VISIBLES_PARA_INQUILINO: TipoHecho[] = Object.values(

@@ -4,8 +4,12 @@ import { Transform } from 'class-transformer';
 import {
   IsBoolean,
   IsEnum,
+  IsInt,
+  IsOptional,
   IsString,
+  Max,
   MaxLength,
+  Min,
   MinLength,
   ValidateIf,
 } from 'class-validator';
@@ -37,6 +41,14 @@ export class EmitirPazYSalvoDto {
   @ValidateIf(esCompleto)
   @IsBoolean({ message: 'Di si te devolvieron las llaves.' })
   llaves_devueltas?: boolean;
+
+  /** Cuántos juegos devolvieron. Solo cuenta en COMPLETO. */
+  @ApiPropertyOptional({ minimum: 1, maximum: 50 })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(50)
+  juegos_de_llaves?: number;
 }
 
 export class RenglonPazYSalvoDto {
@@ -56,6 +68,10 @@ export class DiceElArrendadorDto {
 
   @ApiProperty()
   llaves_devueltas!: boolean;
+
+  /** No viene si no lo dijo. */
+  @ApiPropertyOptional()
+  juegos_de_llaves?: number;
 }
 
 export class GruposPazYSalvoDto {

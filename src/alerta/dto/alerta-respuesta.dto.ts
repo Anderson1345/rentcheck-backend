@@ -68,6 +68,10 @@ export class AlertaDto {
   @ApiProperty({ type: String, format: 'date-time' })
   creado_en!: Date;
 
+  /** El recibo de servicio del que habla, en las alertas de una parte o de un reclamo. */
+  @ApiProperty({ type: String, nullable: true })
+  factura_id!: string | null;
+
   /** A dónde navegar; null si la alerta no apunta a nada. */
   @ApiProperty({ type: () => AlertaRecursoDto, nullable: true })
   recurso!: AlertaRecursoDto | null;

@@ -8,6 +8,7 @@ import {
 } from './formato-recibo';
 import {
   ANCHO,
+  COLOR_ANULADO,
   COLOR_SECUNDARIO,
   COLOR_TEXTO,
   dibujarQr,
@@ -40,6 +41,8 @@ export interface DatosPdfRecibo {
   entregado_por: string | null;
   recibido_por: string | null;
   url_verificacion: string;
+  /** Solo en la copia que se arma al pedir un recibo anulado. */
+  anulado?: { en: Date; codigo: string };
 }
 
 const LEYENDA: Record<RolSolicitante, string> = {
@@ -60,11 +63,40 @@ const LEYENDA: Record<RolSolicitante, string> = {
 export function construirPdfRecibo(datos: DatosPdfRecibo): Promise<Buffer> {
   return generarPdf(
     {
-      titulo: `Recibo de pago ${datos.etiqueta}`,
-      asunto: 'Constancia de pago de arriendo',
+      titulo: `Recibo de pago ${datos.etiqueta}${datos.anulado ? ' (ANULADO)' : ''}`,
+      asunto: datos.anulado
+        ? 'Recibo anulado: ya no vale'
+        : 'Constancia de pago de arriendo',
     },
     (doc) => dibujar(doc, datos),
   );
+}
+
+/** «ANULADO» en grande, arriba de los datos: nadie puede confundir esta copia con el recibo que valía. */
+function sello(
+  doc: PDFKit.PDFDocument,
+  y: number,
+  { en, codigo }: NonNullable<DatosPdfRecibo['anulado']>,
+): number {
+  doc
+    .font('Helvetica-Bold')
+    .fontSize(44)
+    .fillColor(COLOR_ANULADO)
+    .text('ANULADO', MARGEN, y, {
+      width: ANCHO,
+      align: 'center',
+      lineBreak: false,
+    });
+  doc
+    .font('Helvetica')
+    .fontSize(9)
+    .text(
+      `Se anuló el ${fechaLargaBogota(en)}. Ya no vale como recibo. Código del original: ${codigo}`,
+      MARGEN,
+      y + 48,
+      { width: ANCHO, align: 'center' },
+    );
+  return y + 72;
 }
 
 function dibujar(doc: PDFKit.PDFDocument, datos: DatosPdfRecibo): void {
@@ -93,6 +125,7 @@ function dibujar(doc: PDFKit.PDFDocument, datos: DatosPdfRecibo): void {
   let y = MARGEN + 56;
   linea(doc, y);
   y += 16;
+  if (datos.anulado) y = sello(doc, y, datos.anulado);
 
   // Datos del pago.
   y = fila(doc, y, 'Fecha de emisión', fechaLargaBogota(datos.emitido_en));

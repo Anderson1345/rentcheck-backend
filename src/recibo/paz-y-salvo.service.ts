@@ -264,6 +264,18 @@ export class PazYSalvoService {
         documento.tipo,
       ),
       anulado: documento.anulado_en !== null,
+      anulado_en: documento.anulado_en,
+      anulacion: await this.prisma.anulacionPazYSalvo.findFirst({
+        where: { documento_id: documento.id },
+        orderBy: { pedida_en: 'desc' },
+        select: {
+          estado: true,
+          motivo: true,
+          mensaje: true,
+          pedida_en: true,
+          cerrada_en: true,
+        },
+      }),
       alcance: documento.alcance ?? AlcancePazYSalvo.CANONES,
       grupos: documento.contenido as unknown as GruposPazYSalvoDto | null,
     };
@@ -308,6 +320,10 @@ export class PazYSalvoService {
         dice_arrendador: {
           estado_del_lugar: pedido.estado_del_lugar!,
           llaves_devueltas: pedido.llaves_devueltas!,
+          // Si no lo dijo no se guarda nada: el contenido es el mismo de siempre.
+          ...(pedido.juegos_de_llaves
+            ? { juegos_de_llaves: pedido.juegos_de_llaves }
+            : {}),
         },
       };
     }
@@ -486,4 +502,5 @@ const mismoTexto = (
   b: DiceElArrendadorDto | null,
 ) =>
   a?.estado_del_lugar === b?.estado_del_lugar &&
-  a?.llaves_devueltas === b?.llaves_devueltas;
+  a?.llaves_devueltas === b?.llaves_devueltas &&
+  a?.juegos_de_llaves === b?.juegos_de_llaves;

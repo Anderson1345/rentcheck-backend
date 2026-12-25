@@ -105,7 +105,7 @@ export class InquilinoAuthController {
   @ApiResponse({
     status: HttpStatus.CONFLICT,
     description:
-      'REQUIERE_INICIO_SESION (la persona ya tiene cuenta) o no fue posible completar el registro con esos datos (mensaje genérico; no revela si el correo existe).',
+      'REQUIERE_INICIO_SESION (la persona ya tiene cuenta) o no fue posible completar el registro con esos datos (mensaje genérico; no revela si el correo existe), o POLITICA_DESACTUALIZADA si se envió la política.',
   })
   @ApiResponse({
     status: HttpStatus.TOO_MANY_REQUESTS,

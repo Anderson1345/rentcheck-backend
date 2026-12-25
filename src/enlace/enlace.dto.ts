@@ -90,7 +90,10 @@ export class EnlaceDto {
 }
 
 export class EnlaceCreadoDto extends EnlaceDto {
-  /** La dirección completa para enviar. No se guarda ni se puede volver a pedir. */
-  @ApiProperty({ example: 'https://…/e/…' })
-  url!: string;
+  /**
+   * La dirección completa para enviar. No se guarda ni se puede volver a pedir: al repetir la petición con la misma
+   * `Idempotency-Key` llega `null`, y lo que queda es anular el enlace y crear otro.
+   */
+  @ApiProperty({ type: String, nullable: true, example: 'https://…/e/…' })
+  url!: string | null;
 }

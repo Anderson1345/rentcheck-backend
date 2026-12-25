@@ -279,6 +279,7 @@ model Contrato {
   fotos_inventario      FotoInventario[]
   alertas               Alerta[]
   documentos_emitidos   DocumentoEmitido[]
+  anulaciones_paz_y_salvo AnulacionPazYSalvo[]
   hechos                Hecho[]
   desacuerdos           Desacuerdo[]
   enlaces               EnlacePrivado[]
@@ -644,9 +645,42 @@ model DocumentoEmitido {
   contenido           Json?
   anulado_en          DateTime?
   hechos              Hecho[]
+  anulaciones         AnulacionPazYSalvo[]
 
   @@unique([arrendador_id, tipo, numero])
   @@unique([codigo_verificacion])
+}
+
+enum MotivoAnulacionPazYSalvo {
+  DATO_EQUIVOCADO
+  CUENTA_EQUIVOCADA
+  OTRO
+}
+
+enum EstadoAnulacionPazYSalvo {
+  PEDIDA
+  ACEPTADA
+  NO_ACEPTADA
+  RETIRADA
+}
+
+/// Quien arrienda pide anular un paz y salvo y quien vive ahí responde (BK2 G1). Una PEDIDA por documento: índice único
+/// parcial anulacion_paz_y_salvo_una_abierta, escrito a mano en la migración.
+model AnulacionPazYSalvo {
+  id           String                   @id @default(uuid()) @db.Uuid
+  documento_id String                   @db.Uuid
+  documento    DocumentoEmitido         @relation(fields: [documento_id], references: [id], onDelete: Restrict)
+  contrato_id  String                   @db.Uuid
+  contrato     Contrato                 @relation(fields: [contrato_id], references: [id], onDelete: Restrict)
+  motivo       MotivoAnulacionPazYSalvo
+  mensaje      String?
+  estado       EstadoAnulacionPazYSalvo @default(PEDIDA)
+  pedida_en    DateTime                 @db.Timestamptz(3)
+  /// Cuándo se respondió o se retiró.
+  cerrada_en   DateTime?                @db.Timestamptz(3)
+
+  @@index([documento_id, pedida_en(sort: Desc)])
+  @@index([contrato_id])
 }
 
 enum UrgenciaMantenimiento {
@@ -716,6 +750,8 @@ enum TipoAlerta {
   RECLAMO_RESPONDIDO
   CONTRATO_POR_DECIDIR
   PAGO_REPORTADO
+  ANULACION_PAZ_Y_SALVO_PEDIDA
+  ANULACION_PAZ_Y_SALVO_RESPONDIDA
 }
 
 /// Destinatario: exactamente uno de arrendador_id e inquilino_id (CHECK alerta_un_solo_destinatario, escrito a mano
@@ -734,6 +770,9 @@ model Alerta {
   solicitud_mantenimiento     SolicitudMantenimiento? @relation(fields: [solicitud_mantenimiento_id], references: [id])
   pago_id                     String?     @db.Uuid
   pago                        Pago?       @relation(fields: [pago_id], references: [id])
+  /// La factura de una parte o de un reclamo (BK2 G1).
+  factura_id                  String?     @db.Uuid
+  factura                     FacturaServicio? @relation(fields: [factura_id], references: [id])
   /// Primer día del mes que cubre el período al que se refiere la alerta (recordatorio, mora, pago).
   periodo                     DateTime?   @db.Date
   leida                       Boolean     @default(false)
@@ -915,6 +954,10 @@ enum TipoHecho {
   PARTE_RECLAMADA
   RECLAMO_RESUELTO
   CIERRE_ACEPTADO
+  ANULACION_PAZ_Y_SALVO_PEDIDA
+  ANULACION_PAZ_Y_SALVO_RETIRADA
+  ANULACION_PAZ_Y_SALVO_NO_ACEPTADA
+  PAZ_Y_SALVO_ANULADO
 }
 
 enum ActorHecho {
@@ -1114,6 +1157,7 @@ model FacturaServicio {
   mensaje_anulacion       String?
   repartos                RepartoFactura[]
   reclamos                ReclamoParte[]
+  alertas                 Alerta[]
 
   @@index([contrato_id, mes])
   @@index([inmueble_id, mes])

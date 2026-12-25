@@ -1,10 +1,16 @@
-import { ConflictException, Injectable } from '@nestjs/common';
+import { ConflictException, Injectable, Logger } from '@nestjs/common';
 import {
   EstadoSolicitudMantenimiento,
   Prisma,
   TipoPlantillaContrato,
 } from '@prisma/client';
+import { AlmacenamientoService } from '../../almacenamiento/almacenamiento.service';
 import { resumirDeuda } from '../../common/deuda-contrato.util';
+import type { PeriodoEstadoCuenta } from '../../common/estado-cuenta.util';
+import {
+  firmarFotoOpcional,
+  prefijoFotoUnidad,
+} from '../../common/foto-perfil';
 import { hoyEnBogota } from '../../common/hoy-bogota.util';
 import { limiteDeAviso } from '../../common/limite-aviso.util';
 import {
@@ -18,7 +24,7 @@ import {
 } from '../../common/recalcular-estado-pago';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ContratoService } from '../contrato.service';
-import { ComoHaPagadoDto, ContratoPorDecidirDto } from './por-decidir.dto';
+import type { ContratoPorDecidirDto, MesPagadoDto } from './por-decidir.dto';
 
 /** Lo que la ley le exige al arrendador para terminar un contrato de vivienda (`src/base-legal`). */
 export const BASE_LEGAL_PARA_DECIDIR = [
@@ -45,7 +51,12 @@ const SELECT = {
   tipo_plantilla: true,
   inquilino_nombre: true,
   unidad: {
-    select: { nombre: true, inmueble: { select: { direccion: true } } },
+    select: {
+      nombre: true,
+      inmueble_id: true,
+      foto_principal_url: true,
+      inmueble: { select: { direccion: true } },
+    },
   },
   pagos: {
     select: {
@@ -61,9 +72,12 @@ type Contrato = Prisma.ContratoGetPayload<{ select: typeof SELECT }>;
 /** Contratos cerca de su fin sin nada decidido (BK1 F12). Solo muestra: ni puntaje ni recomendación. */
 @Injectable()
 export class PorDecidirService {
+  private readonly logger = new Logger(PorDecidirService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly contratos: ContratoService,
+    private readonly almacenamiento: AlmacenamientoService,
   ) {}
 
   async listar(arrendadorId: string): Promise<ContratoPorDecidirDto[]> {
@@ -88,6 +102,12 @@ export class PorDecidirService {
       const nota = !limite ? 'sin_fecha' : vencido ? 'vencida' : 'vigente';
       respuesta.push({
         contrato_id: c.id,
+        foto_url: await firmarFotoOpcional(
+          this.almacenamiento,
+          c.unidad.foto_principal_url,
+          prefijoFotoUnidad(c.unidad.inmueble_id, c.unidad_id),
+          this.logger,
+        ),
         unidad: c.unidad.nombre,
         inmueble: c.unidad.inmueble.direccion,
         inquilino_nombre: c.inquilino_nombre,
@@ -100,7 +120,7 @@ export class PorDecidirService {
           c.tipo_plantilla === TipoPlantillaContrato.VIVIENDA_URBANA_LEY_820
             ? BASE_LEGAL_PARA_DECIDIR
             : [],
-        pagos: comoHaPagado(c, hoy),
+        ...comoHaPagado(c, hoy),
         ...(await this.aumento(c.id, arrendadorId)),
         arreglos_abiertos: arreglos.get(claveDeLugar(c)) ?? 0,
         desacuerdos_abiertos: desacuerdos.get(c.id) ?? 0,
@@ -173,10 +193,12 @@ export class PorDecidirService {
 const claveDeLugar = (c: { unidad_id: string; inquilino_id: string }) =>
   `${c.unidad_id}|${c.inquilino_id}`;
 
-function comoHaPagado(contrato: Contrato, hoy: Date): ComoHaPagadoDto {
-  const vencidos = periodosDelContrato(contrato, hoy).filter(
-    (p) => p.fecha_limite < hoy,
-  );
+function comoHaPagado(
+  contrato: Contrato,
+  hoy: Date,
+): Pick<ContratoPorDecidirDto, 'pagos' | 'ultimos_12_meses'> {
+  const periodos = periodosDelContrato(contrato, hoy);
+  const vencidos = periodos.filter((p) => p.fecha_limite < hoy);
   const aprobados = contrato.pagos.filter(
     (p) => p.estado === 'APROBADO' && p.concepto === 'CANON',
   );
@@ -184,10 +206,32 @@ function comoHaPagado(contrato: Contrato, hoy: Date): ComoHaPagadoDto {
   const aTiempo = pagados.filter((p) => sePagoATiempo(p, aprobados)).length;
   const deuda = resumirDeuda(vencidos);
   return {
-    a_tiempo: aTiempo,
-    tarde: pagados.length - aTiempo,
-    debe: deuda.cantidad,
-    por_confirmar: vencidos.length - pagados.length - deuda.cantidad,
-    deuda_centavos: deuda.total_pendiente_centavos,
+    pagos: {
+      a_tiempo: aTiempo,
+      tarde: pagados.length - aTiempo,
+      debe: deuda.cantidad,
+      por_confirmar: vencidos.length - pagados.length - deuda.cantidad,
+      deuda_centavos: deuda.total_pendiente_centavos,
+    },
+    ultimos_12_meses: periodos
+      .filter((p) => p.periodo <= hoy)
+      .slice(-12)
+      .map((p) => ({
+        mes: p.periodo.toISOString().slice(0, 7),
+        como: comoSePago(p, aprobados, hoy),
+      })),
   };
+}
+
+function comoSePago(
+  periodo: PeriodoEstadoCuenta,
+  aprobados: Parameters<typeof sePagoATiempo>[1],
+  hoy: Date,
+): MesPagadoDto['como'] {
+  if (periodo.estado === 'PAGADO') {
+    return sePagoATiempo(periodo, aprobados) ? 'A_TIEMPO' : 'TARDE';
+  }
+  if (periodo.estado === 'EN_REVISION') return 'POR_CONFIRMAR';
+  if (periodo.fecha_limite >= hoy) return 'NO_HA_VENCIDO';
+  return periodo.monto_aprobado_centavos > 0 ? 'EN_PARTE' : 'SIN_PAGAR';
 }

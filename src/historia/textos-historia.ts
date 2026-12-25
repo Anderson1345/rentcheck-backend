@@ -49,6 +49,14 @@ export const TEXTO_DE_HECHO: {
   RECIBO_EMITIDO: ({ despues }) => `Salió el recibo número ${despues.numero}.`,
   PAZ_Y_SALVO_EMITIDO: ({ despues }) =>
     `Salió el paz y salvo número ${despues.numero}.`,
+  ANULACION_PAZ_Y_SALVO_PEDIDA: ({ despues }) =>
+    `Se pidió anular el paz y salvo número ${despues.numero}. Sigue vigente.`,
+  ANULACION_PAZ_Y_SALVO_RETIRADA: ({ despues }) =>
+    `Se retiró la solicitud de anular el paz y salvo número ${despues.numero}.`,
+  ANULACION_PAZ_Y_SALVO_NO_ACEPTADA: ({ despues }) =>
+    `No se aceptó anular el paz y salvo número ${despues.numero}. Sigue vigente.`,
+  PAZ_Y_SALVO_ANULADO: ({ despues }) =>
+    `Se anuló el paz y salvo número ${despues.numero}, con el acuerdo de las dos partes.`,
   DESACUERDO_ABIERTO: () => 'Se abrió un desacuerdo: hay dos versiones.',
   DESACUERDO_VERSION_AGREGADA: ({ despues }) =>
     `Se agregó una versión al desacuerdo${despues.con_foto ? ', con foto' : ''}.`,

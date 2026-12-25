@@ -666,6 +666,43 @@ describe('Registro de hechos (e2e, BK1 F1)', () => {
     expect((await tiposDe(contratoId)).slice(-1)).toEqual(['CIERRE_ACEPTADO']);
   });
 
+  it('BK2 G1: pedir, retirar, no aceptar y anular un paz y salvo', async () => {
+    const { inquilino, id: contratoId } = await vinculado({
+      fecha_inicio: enDias(0),
+      fecha_fin: enDias(365),
+    });
+    const emitido = await post(
+      `/contratos/${contratoId}/paz-y-salvo`,
+      token,
+      {},
+    );
+    expect(emitido.status).toBe(HttpStatus.CREATED);
+    const ruta = `/contratos/${contratoId}/paz-y-salvo/${id(emitido)}`;
+    const pedir = () =>
+      post(`${ruta}/pedir-anulacion`, token, {
+        motivo: 'OTRO',
+        mensaje: MOTIVO_LIBRE,
+      }).expect(HttpStatus.OK);
+    const responder = (respuesta: string) =>
+      post(`/inquilino${ruta}/responder-anulacion`, inquilino, {
+        respuesta,
+      }).expect(HttpStatus.OK);
+    await pedir();
+    await post(`${ruta}/retirar-anulacion`, token, {}).expect(HttpStatus.OK);
+    await pedir();
+    await responder('NO_ACEPTO');
+    await pedir();
+    await responder('ACEPTO');
+    expect((await tiposDe(contratoId)).slice(3)).toEqual([
+      'ANULACION_PAZ_Y_SALVO_PEDIDA',
+      'ANULACION_PAZ_Y_SALVO_RETIRADA',
+      'ANULACION_PAZ_Y_SALVO_PEDIDA',
+      'ANULACION_PAZ_Y_SALVO_NO_ACEPTADA',
+      'ANULACION_PAZ_Y_SALVO_PEDIDA',
+      'PAZ_Y_SALVO_ANULADO',
+    ]);
+  });
+
   it('BK1 F5: cerrar la cuenta', async () => {
     const { inquilino, id: contratoId } = await vinculado();
     await post('/cuenta/baja', inquilino, {

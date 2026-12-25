@@ -3,6 +3,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  StreamableFile,
 } from '@nestjs/common';
 import {
   DocumentoEmitido,
@@ -58,6 +59,24 @@ const SELECT_PAGO_PARA_RECIBO = {
     },
   },
 } as const;
+
+/** Lo que el recibo dice del pago. */
+const delPago = (
+  pago: Prisma.PagoGetPayload<{ select: typeof SELECT_PAGO_PARA_RECIBO }>,
+) => ({
+  arrendador_nombre: pago.arrendador.nombre,
+  inquilino_nombre: pago.contrato.inquilino_nombre,
+  inmueble_direccion: pago.contrato.unidad.inmueble.direccion,
+  unidad_nombre: pago.contrato.unidad.nombre,
+  periodo: pago.periodo,
+  concepto: pago.concepto,
+  monto_centavos: pago.monto_centavos,
+  fecha_reportada: pago.fecha_reportada,
+  medio: pago.medio,
+  anotado_por: pago.registrado_por,
+  entregado_por: pago.entregado_por,
+  recibido_por: pago.recibido_por,
+});
 
 function errorPagoNoAprobado() {
   return new ConflictException({
@@ -159,21 +178,10 @@ export class ReciboService {
         descripcion: `de recibo al pago ${pagoId}`,
         construirPdf: (contexto) =>
           construirPdfRecibo({
+            ...delPago(pago),
             etiqueta: contexto.etiqueta,
             numero: contexto.numero,
             emitido_en: contexto.emitidoEn,
-            arrendador_nombre: pago.arrendador.nombre,
-            inquilino_nombre: pago.contrato.inquilino_nombre,
-            inmueble_direccion: pago.contrato.unidad.inmueble.direccion,
-            unidad_nombre: pago.contrato.unidad.nombre,
-            periodo: pago.periodo,
-            concepto: pago.concepto,
-            monto_centavos: pago.monto_centavos,
-            fecha_reportada: pago.fecha_reportada,
-            medio: pago.medio,
-            anotado_por: pago.registrado_por,
-            entregado_por: pago.entregado_por,
-            recibido_por: pago.recibido_por,
             url_verificacion: contexto.urlVerificacion,
           }),
       }),
@@ -242,6 +250,63 @@ export class ReciboService {
       throw errorPagoNoAprobado();
     }
     return this.aRespuesta(await this.emitirParaPago(pago.id));
+  }
+
+  /**
+   * El recibo de un pago ANULADO, marcado (BK2 G1). Se arma al pedirlo y no se guarda: el original, su número y su
+   * huella quedan como estaban. Si nunca hubo recibo no hay nada que mostrar.
+   */
+  async anuladoDeArrendador(
+    pagoId: string,
+    arrendadorId: string,
+  ): Promise<StreamableFile> {
+    return this.pdfAnulado({ id: pagoId, arrendador_id: arrendadorId });
+  }
+
+  async anuladoDelInquilino(
+    inquilinoId: string,
+    contratoId: string,
+    pagoId: string,
+  ): Promise<StreamableFile> {
+    await contratoVinculadoDelInquilino(this.prisma, inquilinoId, contratoId, {
+      id: true,
+    });
+    return this.pdfAnulado({ id: pagoId, contrato_id: contratoId });
+  }
+
+  private async pdfAnulado(
+    where: Prisma.PagoWhereInput,
+  ): Promise<StreamableFile> {
+    const pago = await this.prisma.pago.findFirst({
+      where,
+      select: { ...SELECT_PAGO_PARA_RECIBO, documento_emitido: true },
+    });
+    const original = pago?.documento_emitido;
+    if (!pago || !original) {
+      throw new NotFoundException('Ese pago no existe o nunca tuvo recibo.');
+    }
+    if (pago.estado !== EstadoPago.ANULADO || !original.anulado_en) {
+      throw new ConflictException({
+        codigo: 'PAGO_NO_ANULADO',
+        mensaje: 'Ese pago no está anulado: pide su recibo de siempre.',
+      });
+    }
+    const etiqueta = etiquetaDocumento(original.tipo, original.numero);
+    const pdf = await construirPdfRecibo({
+      ...delPago(pago),
+      etiqueta,
+      numero: original.numero,
+      emitido_en: original.emitido_en,
+      url_verificacion: urlVerificacion(original.codigo_verificacion),
+      anulado: {
+        en: original.anulado_en,
+        codigo: original.codigo_verificacion,
+      },
+    });
+    return new StreamableFile(pdf, {
+      type: 'application/pdf',
+      disposition: `attachment; filename="${etiqueta}-ANULADO.pdf"`,
+    });
   }
 
   /** Pagos APROBADOS de un contrato vinculado al inquilino, con su recibo si ya existe. */

@@ -30,6 +30,7 @@ import { errorCodigoNoValido } from '../contrato/codigo-no-valido.exception';
 import { IntentosCodigoService } from '../contrato/intentos-codigo.service';
 import { VinculacionContratoService } from '../contrato/vinculacion-contrato.service';
 import { COSTO_BCRYPT } from './contrasena.util';
+import type { AceptaPoliticaOpcionalDto } from './dto/acepta-politica.dto';
 import { CompletarRegistroInquilinoDto } from './dto/completar-registro-inquilino.dto';
 import { LoginArrendadorDto } from './dto/login-arrendador.dto';
 import { LoginInquilinoDto } from './dto/login-inquilino.dto';
@@ -44,6 +45,13 @@ const MENSAJE_INICIA_SESION =
 /** Mismo texto (y mismo 409) para arrendador e inquilino, sin distinguir tabla. */
 const MENSAJE_REGISTRO_NO_COMPLETADO =
   'No fue posible completar el registro con esos datos. Si ya tienes cuenta, inicia sesión.';
+
+/** La app publicada no la manda. Si viene, tiene que ser la vigente. */
+function vieneLaPolitica(dto: AceptaPoliticaOpcionalDto): boolean {
+  if (dto.politica_version === undefined) return false;
+  exigirVersionVigente(dto.politica_version);
+  return true;
+}
 
 @Injectable()
 export class AuthService {
@@ -79,6 +87,7 @@ export class AuthService {
   }
 
   async registrarArrendador(dto: RegistroArrendadorDto) {
+    const aceptaPolitica = vieneLaPolitica(dto);
     const correo = normalizarCorreo(dto.correo);
     // Se verifican las dos tablas; el mensaje no dice en cuál está.
     if (await this.correoYaRegistrado(this.prisma, correo)) {
@@ -87,14 +96,27 @@ export class AuthService {
 
     const contrasena_hash = await bcrypt.hash(dto.contrasena, COSTO_BCRYPT);
     try {
-      const arrendador = await this.prisma.arrendador.create({
-        data: {
-          nombre: dto.nombre,
-          correo,
-          telefono: dto.telefono,
-          contrasena_hash,
-        },
-        include: { aceptaciones: SELECT_ACEPTACION_VIGENTE },
+      const arrendador = await this.prisma.$transaction(async (tx) => {
+        const { id } = await tx.arrendador.create({
+          data: {
+            nombre: dto.nombre,
+            correo,
+            telefono: dto.telefono,
+            contrasena_hash,
+          },
+          select: { id: true },
+        });
+        if (aceptaPolitica) {
+          await registrarAceptacion(
+            tx,
+            { rol: RolSolicitante.ARRENDADOR, id },
+            MedioAceptacionPolitica.REGISTRO,
+          );
+        }
+        return tx.arrendador.findUniqueOrThrow({
+          where: { id },
+          include: { aceptaciones: SELECT_ACEPTACION_VIGENTE },
+        });
       });
       // Con un proveedor de correo: sin token hasta verificar el correo.
       if (this.correoService.correoDisponible()) {
@@ -300,6 +322,7 @@ export class AuthService {
   }
 
   private async completarSinBloqueo(dto: CompletarRegistroInquilinoDto) {
+    const aceptaPolitica = vieneLaPolitica(dto);
     const correo = normalizarCorreo(dto.correo);
     const contrasena_hash = await bcrypt.hash(dto.contrasena, COSTO_BCRYPT);
 
@@ -371,6 +394,13 @@ export class AuthService {
       );
       if (!vinculado) {
         throw errorCodigoNoValido();
+      }
+      if (aceptaPolitica) {
+        await registrarAceptacion(
+          tx,
+          { rol: RolSolicitante.INQUILINO, id: inquilinoId },
+          MedioAceptacionPolitica.REGISTRO,
+        );
       }
 
       return tx.inquilino.findUniqueOrThrow({

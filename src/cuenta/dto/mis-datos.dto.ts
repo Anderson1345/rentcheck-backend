@@ -17,6 +17,7 @@ import {
   UrgenciaMantenimiento,
 } from '@prisma/client';
 import { DatosFichaDto } from '../../inmueble/ficha/dto/ficha.dto';
+import { AnulacionPazYSalvoDto } from '../../recibo/dto/anulacion-paz-y-salvo.dto';
 
 // Respuesta de GET /cuenta/mis-datos (BK1 F5). Los archivos se nombran, no se incluyen: se abren desde la app.
 // Dinero en centavos; los días van como AAAA-MM-DD y los momentos como fecha y hora.
@@ -293,6 +294,13 @@ export class MiPazYSalvoDto {
 
   @ApiProperty({ type: Boolean, nullable: true })
   llaves_devueltas!: boolean | null;
+
+  @ApiProperty({ type: Number, nullable: true })
+  juegos_de_llaves!: number | null;
+
+  /** Las veces que se pidió anularlo. */
+  @ApiProperty({ type: () => [AnulacionPazYSalvoDto] })
+  anulaciones!: AnulacionPazYSalvoDto[];
 }
 
 export class MiVersionDto {

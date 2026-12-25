@@ -25,6 +25,7 @@ import { AlmacenamientoService } from '../../almacenamiento/almacenamiento.servi
 import { extensionDeComprobante } from '../../common/comprobante-tipo.util';
 import { contratoVinculadoDelInquilino } from '../../common/contrato-vinculado-inquilino';
 import { firmarTolerante } from '../../common/firma-tolerante';
+import { sumar } from '../../common/sumar';
 import { fechaFinParaEstadoCuenta } from '../../common/terminacion.util';
 import { bloquearContrato } from '../../contrato/reglas-contrato';
 import {
@@ -41,6 +42,7 @@ import {
   FacturaServicioService,
   SELECT_FACTURA,
 } from '../factura-servicio.service';
+import { exigirSinPazYSalvoCompleto } from '../factura-cubierta';
 import {
   AjusteRepartoDto,
   ConfirmarRepartoDto,
@@ -235,11 +237,20 @@ export class RepartoService {
     if (!factura || !actual) throw noEsta('Reparto');
     const { repartos, reclamos, ...datos } = factura;
     const anterior = repartos.at(1);
+    const deOtros = actual.partes.filter((p) => p.contrato_id !== null);
+    const recibido = sumar(deOtros.map((p) => p.entregado_centavos));
     return {
       factura: await this.facturas.vista(datos),
       version: actual.version,
       metodo: actual.metodo,
       enviado_en: actual.creado_en,
+      total_recibido_centavos: recibido,
+      // Lo que alguien dio de más no baja lo que falta por recibir de otra persona.
+      total_por_recibir_centavos: sumar(
+        deOtros.map((p) =>
+          Math.max(0, p.valor_centavos - p.entregado_centavos),
+        ),
+      ),
       partes: await Promise.all(
         actual.partes.map(async (parte): Promise<ParteDto> => ({
           ...this.cuentas(parte),
@@ -469,6 +480,7 @@ export class RepartoService {
           contratoId,
           TipoAlerta.PARTE_DICHA,
           textoParteDicha(factura.servicio, factura.mes),
+          { factura_id: factura.id },
         );
       },
     );
@@ -526,6 +538,7 @@ export class RepartoService {
             contratoId,
             TipoAlerta.PARTE_RECLAMADA,
             textoReclamo(factura.servicio, factura.mes),
+            { factura_id: factura.id },
           );
         },
       );
@@ -777,6 +790,11 @@ export class RepartoService {
     if (calculo.huella !== dto.huella) throw cambio();
     const { actual } = calculo;
     if (actual?.huella === calculo.huella) return false;
+    if (actual) {
+      await exigirSinPazYSalvoCompleto(tx, factura, {
+        contratos: calculo.partes.flatMap((p) => p.contrato_id ?? []),
+      });
+    }
 
     if (calculo.valor_centavos !== factura.valor_centavos) {
       await tx.facturaServicio.update({
@@ -869,6 +887,7 @@ export class RepartoService {
         },
       });
       await alertarAlInquilinoDelContrato(tx, parte.contrato_id, {
+        factura_id: factura.id,
         tipo:
           antes === null ? TipoAlerta.PARTE_ENVIADA : TipoAlerta.PARTE_CAMBIO,
         mensaje:
@@ -956,6 +975,7 @@ export class RepartoService {
         },
       });
       await alertarAlInquilinoDelContrato(tx, parte.contrato_id!, {
+        factura_id: factura.id,
         tipo: TipoAlerta.PARTE_RESPONDIDA,
         mensaje:
           hecho.tipo === 'PARTE_RECIBIDA'
@@ -1085,6 +1105,7 @@ export class RepartoService {
     });
     await alertarAlInquilinoDelContrato(tx, contrato_id, {
       tipo: TipoAlerta.RECLAMO_RESPONDIDO,
+      factura_id: factura.id,
       mensaje: textoReclamoResuelto(factura.servicio, factura.mes, aceptado),
     });
   }

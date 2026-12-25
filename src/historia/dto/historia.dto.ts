@@ -111,6 +111,21 @@ export class PaginaHistoriaDto {
   siguiente_cursor!: string | null;
 }
 
+export class EntradaHistoriaUnidadDto extends EntradaHistoriaDto {
+  /** De cuál de sus arriendos es; null si es de la ficha. */
+  @ApiProperty({ type: String, nullable: true })
+  contrato_id!: string | null;
+}
+
+export class PaginaHistoriaUnidadDto {
+  @ApiProperty({ type: () => [EntradaHistoriaUnidadDto] })
+  items!: EntradaHistoriaUnidadDto[];
+
+  /** null si no hay más. */
+  @ApiProperty({ type: String, nullable: true })
+  siguiente_cursor!: string | null;
+}
+
 // ---- El cierre de un mes ----
 
 export class PagoDelCierreDto {

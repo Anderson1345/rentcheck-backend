@@ -47,7 +47,9 @@ import { AnularPagoDto } from '../dto/anular-pago.dto';
 import { PagoRespuestaDto } from '../dto/pago-respuesta.dto';
 import { PagoAnotadoService } from '../pago-anotado.service';
 import {
+  ConfirmarVariosDto,
   MAXIMO_TEXTO_VERSION,
+  PagoRespondidoDto,
   ResolverComoArrendadorDto,
   ResolverComoInquilinoDto,
   ResponderPagoDto,
@@ -244,6 +246,32 @@ export class PagoDesacuerdoController {
       { rol: RolSolicitante.ARRENDADOR, id: arrendadorId },
       dto.resolucion,
     );
+  }
+}
+
+@ApiTags('Pagos')
+@Controller('inquilino/contratos/:id/pagos')
+@UseGuards(JwtAuthGuard, InquilinoGuard)
+@ApiBearerAuth()
+export class ConfirmarPagosController {
+  constructor(private readonly desacuerdos: PagoDesacuerdoService) {}
+
+  @Post('responder-varios')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Confirmar varios pagos que anotó el arrendador (inquilino)',
+    description:
+      'Cada uno se responde por aparte y devuelve cómo quedó. Solo sirve para confirmar: decir que un pago no fue así va de a uno.',
+  })
+  @ApiOkResponse({ type: PagoRespondidoDto, isArray: true })
+  @ApiBadRequestResponse({ description: 'VALIDACION.' })
+  @ApiNotFoundResponse({ description: 'El contrato no existe o no es tuyo.' })
+  confirmarVarios(
+    @Param('id', ParseIdPipe) contratoId: string,
+    @Body() { pago_ids }: ConfirmarVariosDto,
+    @InquilinoActual() inquilinoId: string,
+  ): Promise<PagoRespondidoDto[]> {
+    return this.desacuerdos.confirmarVarios(contratoId, pago_ids, inquilinoId);
   }
 }
 

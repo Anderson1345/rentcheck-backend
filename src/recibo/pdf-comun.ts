@@ -10,6 +10,7 @@ export const ANCHO = ANCHO_PAGINA - 2 * MARGEN;
 export const LADO_QR = 140;
 export const COLOR_TEXTO = '#111827';
 export const COLOR_SECUNDARIO = '#6b7280';
+export const COLOR_ANULADO = '#b91c1c';
 const COLOR_LINEA = '#d1d5db';
 
 /** Crea el documento A4, deja que `dibujar` lo llene y devuelve el PDF completo en un buffer. */

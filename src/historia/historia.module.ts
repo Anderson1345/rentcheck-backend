@@ -7,12 +7,17 @@ import { DocumentosHistoriaService } from './documentos-historia.service';
 import {
   HistoriaController,
   HistoriaInquilinoController,
+  HistoriaUnidadController,
 } from './historia.controller';
 import { HistoriaService } from './historia.service';
 
 @Module({
   imports: [AuthModule, ServicioModule],
-  controllers: [HistoriaController, HistoriaInquilinoController],
+  controllers: [
+    HistoriaController,
+    HistoriaInquilinoController,
+    HistoriaUnidadController,
+  ],
   providers: [
     HistoriaService,
     CierreService,

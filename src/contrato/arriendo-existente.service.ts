@@ -34,6 +34,7 @@ import {
 } from '../idempotencia/idempotencia.service';
 import { fichaAlCrear } from '../inmueble/ficha/ficha.util';
 import { PrismaService } from '../prisma/prisma.service';
+import { exigirSaldoSinPazYSalvo } from '../recibo/paz-y-salvo-vigente';
 import { supera } from '../tope-canon/exigir-confirmacion-tope';
 import { TopeCanonService } from '../tope-canon/tope-canon.service';
 import { ContratoService } from './contrato.service';
@@ -194,6 +195,7 @@ export class ArriendoExistenteService {
         const cambiaDesde =
           desde != null && desde.getTime() !== desdeAntes.getTime();
         if (nuevo === antes && !cambiaDesde) return;
+        await exigirSaldoSinPazYSalvo(tx, id);
 
         await tx.contrato.update({
           where: { id },

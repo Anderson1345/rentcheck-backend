@@ -23,6 +23,10 @@ export class PeriodoEstadoCuentaDto {
   @ApiProperty()
   montoAprobadoCentavos!: number;
 
+  /** Hay un pago de este mes en desacuerdo. No cambia lo que suma. */
+  @ApiProperty()
+  desacuerdo_abierto!: boolean;
+
   /** Solo en la respuesta del inquilino. */
   @ApiPropertyOptional({ example: 'REF-7K3QX-M9R2P' })
   referencia?: string;

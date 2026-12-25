@@ -14,6 +14,8 @@ import type { ClienteDeTransaccion } from '../hecho/registrar-hecho';
 export async function exigirSinPazYSalvoCompleto(
   tx: ClienteDeTransaccion,
   factura: { id: string; contrato_id: string | null; creado_en: Date },
+  /** Al rehacer un reparto: los contratos que quedarían con parte también cuentan. */
+  alRehacer?: { contratos: string[] },
 ): Promise<void> {
   const repartos = factura.contrato_id
     ? []
@@ -31,7 +33,10 @@ export async function exigirSinPazYSalvoCompleto(
   const conParte = (reparto: (typeof repartos)[number] | undefined) =>
     (reparto?.partes ?? []).map((p) => p.contrato_id!);
   // Siempre en el mismo orden: dos anulaciones a la vez no se traban.
-  const contratos = [...new Set(repartos.flatMap(conParte))].sort();
+  const nuevos = alRehacer?.contratos ?? [];
+  const contratos = [
+    ...new Set([...repartos.flatMap(conParte), ...nuevos]),
+  ].sort();
   for (const id of contratos) await bloquearContrato(tx, id);
 
   const emitidos = await tx.documentoEmitido.findMany({
@@ -49,6 +54,7 @@ export async function exigirSinPazYSalvoCompleto(
   const cubierta = emitidos.some(
     ({ contrato_id, emitido_en }) =>
       factura.contrato_id !== null ||
+      nuevos.includes(contrato_id) ||
       [repartos.at(0), repartos.find((r) => r.creado_en <= emitido_en)].some(
         (reparto) => conParte(reparto).includes(contrato_id),
       ),
@@ -56,8 +62,7 @@ export async function exigirSinPazYSalvoCompleto(
   if (cubierta) {
     throw new ConflictException({
       codigo: 'FACTURA_CUBIERTA_POR_PAZ_Y_SALVO',
-      mensaje:
-        'Después de esta factura salió un paz y salvo completo que la cubre: ya no se puede anular.',
+      mensaje: `Después de esta factura salió un paz y salvo completo que la cubre: ya no se puede ${alRehacer ? 'cambiar cómo se reparte' : 'anular'}.`,
     });
   }
 }
