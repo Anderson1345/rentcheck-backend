@@ -126,8 +126,9 @@ describe('todo endpoint de subida pasa por el validador de contenido', () => {
     for (const ruta of controladores) {
       const fuente = readFileSync(ruta, 'utf8');
       const enSubidas = (
-        fuente.match(/interceptorArchivo\(|\.\.\.interceptorFotoPerfil\(/g) ??
-        []
+        fuente.match(
+          /interceptorArchivo\(|interceptorArchivosValidados\(|\.\.\.interceptorFotoPerfil\(/g,
+        ) ?? []
       ).length;
       const usoDirecto = (fuente.match(/[^.]interceptorFotoPerfil\(\)/g) ?? [])
         .length;
@@ -144,7 +145,7 @@ describe('todo endpoint de subida pasa por el validador de contenido', () => {
       const soloMulter = (fuente.match(/interceptorArchivo\(/g) ?? []).length;
       expect([ruta, validadores]).toEqual([ruta, soloMulter]);
     }
-    // arrendador(1) + inmueble(3: documentos, portada, foto-principal) + pago + pago leer-comprobante + solicitud + inventario + inquilino perfil
-    expect(subidas).toBe(9);
+    // arrendador(1) + inmueble(3: documentos, portada, foto-principal) + pago + pago leer-comprobante + solicitud + inventario + inquilino perfil + foto de un desacuerdo (un solo interceptor para todos) + contrato aportado + reclamo de una parte (BK1 F10)
+    expect(subidas).toBe(13);
   });
 });

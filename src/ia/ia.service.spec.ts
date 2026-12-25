@@ -785,4 +785,67 @@ describe('IaService', () => {
       }
     });
   });
+
+  describe('no manda una petición que va a fallar (BK1 F8)', () => {
+    /** Responde con 0 fichas libres de 6.000, que se llenan en `reinicioMs`. */
+    const agotado = (reinicioMs: number) => {
+      const llamar = jest.fn<Promise<RespuestaCanal>, []>(() =>
+        Promise.resolve({
+          texto: JSON.stringify(OK_VALIDO),
+          limite: { tokens: { maximo: 6_000, quedan: 0, reinicioMs } },
+        }),
+      );
+      return { proveedor: 'falso' as const, llamar };
+    };
+    const pedir = (servicio: IaService, texto: string) =>
+      servicio.generarJson({
+        tarea: 't',
+        usuarioId: 'u',
+        instruccionSistema: 'x'.repeat(8_000),
+        texto,
+        esquema: Datos,
+      });
+
+    it('si la espera es larga responde ocupado con los segundos reales, sin llamar', async () => {
+      const canal = agotado(60_000);
+      const { servicio, uso } = crear({}, canal);
+      await pedir(servicio, 'uno');
+      const error: unknown = await pedir(servicio, 'dos').catch(
+        (e: unknown) => e,
+      );
+      expect((error as HttpException).getResponse()).toMatchObject({
+        codigo: 'IA_PROVEEDOR_OCUPADO',
+        // 8.003 caracteres son unas 2.001 fichas: a 100 por segundo, 21 s.
+        detalles: { reintentar_en_segundos: 21 },
+      });
+      expect(canal.llamar).toHaveBeenCalledTimes(1);
+      // No gasta la cuota de la persona.
+      expect(uso.filas.map((f) => [f.resultado, f.tokensEntrada])).toEqual([
+        ['OK', undefined],
+        ['ERROR', undefined],
+      ]);
+    });
+
+    it('si la espera es corta, espera y la manda una sola vez', async () => {
+      const canal = agotado(60);
+      const { servicio } = crear({}, canal);
+      await pedir(servicio, 'uno');
+      await expect(pedir(servicio, 'dos')).resolves.toMatchObject({
+        datos: OK_VALIDO,
+      });
+      expect(canal.llamar).toHaveBeenCalledTimes(2);
+    });
+
+    it('tras un 429 con Retry-After largo, la siguiente persona no lo repite', async () => {
+      const llamar = jest.fn(() =>
+        Promise.reject(new ErrorProveedorIa('CUOTA', 'x', 20_000)),
+      );
+      const { servicio } = crear({}, { proveedor: 'falso', llamar });
+      await expect(pedir(servicio, 'uno')).rejects.toThrow();
+      await expect(pedir(servicio, 'dos')).rejects.toMatchObject({
+        response: { detalles: { reintentar_en_segundos: 20 } },
+      });
+      expect(llamar).toHaveBeenCalledTimes(1);
+    });
+  });
 });

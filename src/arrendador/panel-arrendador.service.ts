@@ -7,7 +7,21 @@ import {
   ContratoParaPanel,
   PanelArrendador,
 } from '../common/panel-arrendador.util';
+import {
+  contratosPorDecidir,
+  resumenPorDecidir,
+} from '../common/por-decidir.util';
 import { PrismaService } from '../prisma/prisma.service';
+import {
+  pendientesPorResponder,
+  type PendientesPorResponder,
+} from './pendientes-panel';
+
+type PanelCompleto = PanelArrendador & {
+  pendientes: PendientesPorResponder & {
+    contratos_por_decidir: ReturnType<typeof resumenPorDecidir>;
+  };
+};
 
 /**
  * Panel del arrendador (B-58): solo lee, por lote, y deja toda la regla a `construirPanel` (función
@@ -23,7 +37,7 @@ export class PanelArrendadorService {
   async obtener(
     arrendadorId: string,
     maximoMorosos?: number,
-  ): Promise<PanelArrendador> {
+  ): Promise<PanelCompleto> {
     const hoy = hoyEnBogota();
 
     const [
@@ -33,6 +47,8 @@ export class PanelArrendadorService {
       comprobantesPendientes,
       solicitudes,
       ipc,
+      porDecidir,
+      porResponder,
     ] = await Promise.all([
       // Todos los contratos con sus incrementos y sus pagos PENDIENTE y APROBADO (los únicos que
       // cuentan para períodos e ingresos): una lectura por tabla, no una por contrato.
@@ -48,6 +64,8 @@ export class PanelArrendadorService {
           fecha_fin: true,
           dia_pago: true,
           canon_centavos: true,
+          cuentas_desde: true,
+          ultimo_aumento_previo: true,
           terminacionAnticipadaSolicitada: true,
           terminacionAnticipadaSolicitadaPor: true,
           terminacionAnticipadaSolicitadaEn: true,
@@ -76,6 +94,8 @@ export class PanelArrendadorService {
               periodo: true,
               estado: true,
               monto_centavos: true,
+              medio: true,
+              concepto: true,
               fecha_reportada: true,
             },
           },
@@ -114,6 +134,11 @@ export class PanelArrendadorService {
         where: { anio: anioIpcParaIncremento(hoy) },
         select: { id: true },
       }),
+      this.prisma.contrato.findMany({
+        where: { arrendador_id: arrendadorId, ...contratosPorDecidir(hoy) },
+        select: { fecha_fin: true, tipo_plantilla: true },
+      }),
+      pendientesPorResponder(this.prisma, arrendadorId),
     ]);
 
     const direccionDe = new Map(inmuebles.map((i) => [i.id, i.direccion]));
@@ -130,6 +155,8 @@ export class PanelArrendadorService {
       fecha_fin: c.fecha_fin,
       dia_pago: c.dia_pago,
       canon_centavos: c.canon_centavos,
+      cuentas_desde: c.cuentas_desde,
+      ultimo_aumento_previo: c.ultimo_aumento_previo,
       terminacionAnticipadaSolicitada: c.terminacionAnticipadaSolicitada,
       terminacionAnticipadaSolicitadaPor: c.terminacionAnticipadaSolicitadaPor,
       terminacionAnticipadaSolicitadaEn: c.terminacionAnticipadaSolicitadaEn,
@@ -141,7 +168,7 @@ export class PanelArrendadorService {
       pagos: c.pagos,
     }));
 
-    return construirPanel(
+    const panel = construirPanel(
       {
         contratos: paraElPanel,
         inmuebles,
@@ -162,5 +189,13 @@ export class PanelArrendadorService {
       hoy,
       maximoMorosos,
     );
+    return {
+      ...panel,
+      pendientes: {
+        ...panel.pendientes,
+        contratos_por_decidir: resumenPorDecidir(porDecidir, hoy),
+        ...porResponder,
+      },
+    };
   }
 }

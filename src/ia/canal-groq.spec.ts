@@ -247,4 +247,24 @@ describe('CanalGroq', () => {
     expect(e).toBeInstanceOf(ErrorProveedorIa);
     expect(e.tipo).toBe('TIEMPO');
   });
+
+  it('entrega el límite que informan las cabeceras, o nada si no vienen (BK1 F8)', async () => {
+    const conLimite = respuesta(
+      200,
+      { choices: [{ message: { content: '{}' } }] },
+      {
+        'x-ratelimit-limit-tokens': '6000',
+        'x-ratelimit-remaining-tokens': '3500',
+        'x-ratelimit-reset-tokens': '25s',
+      },
+    );
+    const f = nuevoFetch()
+      .mockResolvedValueOnce(conLimite)
+      .mockResolvedValueOnce(exito('{}'));
+    const canal = crear(f);
+    expect((await canal.llamar(solicitud())).limite).toEqual({
+      tokens: { maximo: 6000, quedan: 3500, reinicioMs: 25_000 },
+    });
+    expect((await canal.llamar(solicitud())).limite).toBeUndefined();
+  });
 });

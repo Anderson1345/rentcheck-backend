@@ -6,6 +6,7 @@ import {
   PazYSalvoController,
   PazYSalvoInquilinoController,
 } from './paz-y-salvo.controller';
+import { HojaEmpresaService } from './hoja-empresa.service';
 import { PazYSalvoService } from './paz-y-salvo.service';
 import {
   ReciboContratoController,
@@ -25,7 +26,12 @@ import { VerificacionController } from './verificacion.controller';
     PazYSalvoInquilinoController,
     VerificacionController,
   ],
-  providers: [ReciboService, PazYSalvoService, PrismaService],
+  providers: [
+    ReciboService,
+    PazYSalvoService,
+    HojaEmpresaService,
+    PrismaService,
+  ],
   exports: [ReciboService, PazYSalvoService],
 })
 export class ReciboModule {}

@@ -1,3 +1,4 @@
+import type { ConceptoPago, MedioPago } from '@prisma/client';
 import { createHash } from 'crypto';
 
 function sha256Hex(contenido: Buffer | string): string {
@@ -13,7 +14,11 @@ export interface DatosHuellaPago {
   monto_centavos: number;
   fecha_reportada: Date;
   periodo?: Date | null;
-  comprobante: Buffer;
+  comprobante: Buffer | null;
+  medio?: MedioPago;
+  entregado_por?: string;
+  recibido_por?: string;
+  concepto?: ConceptoPago;
 }
 
 export interface DatosHuellaSolicitud {
@@ -30,7 +35,12 @@ export function calcularHuellaPago(datos: DatosHuellaPago): string {
     monto_centavos: datos.monto_centavos,
     fecha_reportada: fechaISO(datos.fecha_reportada),
     periodo: datos.periodo ? fechaISO(datos.periodo) : null,
-    comprobante: sha256Hex(datos.comprobante),
+    comprobante: datos.comprobante ? sha256Hex(datos.comprobante) : null,
+    // JSON.stringify omite lo que no llegó: la huella de un reporte sin estos campos es la misma de siempre.
+    medio: datos.medio,
+    entregado_por: datos.entregado_por,
+    recibido_por: datos.recibido_por,
+    concepto: datos.concepto === 'CANON' ? undefined : datos.concepto,
   });
   return sha256Hex(canonico);
 }
@@ -44,4 +54,9 @@ export function calcularHuellaSolicitud(datos: DatosHuellaSolicitud): string {
     adjunto: datos.adjunto ? sha256Hex(datos.adjunto) : null,
   });
   return sha256Hex(canonico);
+}
+
+/** SHA-256 hex de un cuerpo ya validado, para los endpoints que solo reciben JSON. */
+export function calcularHuellaDeCuerpo(cuerpo: object): string {
+  return sha256Hex(JSON.stringify(cuerpo));
 }

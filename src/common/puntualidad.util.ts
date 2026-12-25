@@ -47,6 +47,16 @@ function fechaEnQueSeCompleto(
   return null;
 }
 
+/** ¿El canon del período se completó a más tardar en su fecha límite? Uno pagado por adelantado también cuenta. */
+export function sePagoATiempo(
+  periodo: PeriodoEstadoCuenta,
+  pagosAprobados: PagoAprobadoConFecha[],
+): boolean {
+  if (periodo.estado !== 'PAGADO') return false;
+  const completado = fechaEnQueSeCompleto(periodo, pagosAprobados);
+  return completado !== null && completado <= periodo.fecha_limite;
+}
+
 /**
  * Puntualidad del inquilino (B-87).
  *
@@ -78,14 +88,7 @@ export function puntualidad(
       continue;
     }
     total += 1;
-    if (periodo.estado !== 'PAGADO') {
-      continue;
-    }
-    const completado = fechaEnQueSeCompleto(periodo, pagosAprobados);
-    if (
-      completado !== null &&
-      completado.getTime() <= periodo.fecha_limite.getTime()
-    ) {
+    if (sePagoATiempo(periodo, pagosAprobados)) {
       aTiempo += 1;
     }
   }

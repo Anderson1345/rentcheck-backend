@@ -15,6 +15,7 @@ export interface ContratoParaCuenta {
   fecha_fin: Date;
   dia_pago: number;
   canon_centavos: number;
+  cuentas_desde: Date | null;
   terminacionAnticipadaConfirmadaEn: Date | null;
   terminacion_fecha_efectiva: Date | null;
   incrementos_ipc: DatosIncrementoParaEstadoCuenta[];
@@ -32,6 +33,7 @@ export const SELECT_PARA_CUENTA = {
   fecha_fin: true,
   dia_pago: true,
   canon_centavos: true,
+  cuentas_desde: true,
   terminacionAnticipadaConfirmadaEn: true,
   terminacion_fecha_efectiva: true,
   incrementos_ipc: {
@@ -42,7 +44,15 @@ export const SELECT_PARA_CUENTA = {
     },
     orderBy: { fecha_aplicacion: 'asc' },
   },
-  pagos: { select: { periodo: true, estado: true, monto_centavos: true } },
+  pagos: {
+    select: {
+      periodo: true,
+      estado: true,
+      monto_centavos: true,
+      medio: true,
+      concepto: true,
+    },
+  },
 } as const;
 
 /**
@@ -65,6 +75,7 @@ export function periodosDeContrato(
       }),
       dia_pago: contrato.dia_pago,
       canon_centavos: contrato.canon_centavos,
+      cuentas_desde: contrato.cuentas_desde,
     },
     contrato.incrementos_ipc,
     contrato.pagos,
@@ -90,7 +101,14 @@ export function proximoPeriodoPorPagar(
   ) {
     return null;
   }
-  let corte = contrato.fecha_inicio > hoy ? contrato.fecha_inicio : hoy;
+  // Desde el primer mes que existe: antes del inicio o de `cuentas_desde` no se genera ninguno.
+  let corte = new Date(
+    Math.max(
+      hoy.getTime(),
+      contrato.fecha_inicio.getTime(),
+      contrato.cuentas_desde?.getTime() ?? 0,
+    ),
+  );
   for (let i = 0; i < MAXIMO_PERIODOS_ADELANTADOS; i += 1) {
     const periodos = periodosDeContrato(contrato, corte);
     const proximo = periodos.find(

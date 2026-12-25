@@ -1,6 +1,12 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { ESTADOS_OCUPACION_UNIDAD } from '../../common/panel-arrendador.util';
 import type { EstadoOcupacionUnidad } from '../../common/panel-arrendador.util';
+import {
+  DesacuerdosDelPanelDto,
+  PartesDelPanelDto,
+  ReclamosDelPanelDto,
+  ServiciosDelPanelDto,
+} from './pendientes-panel.dto';
 
 // Respuesta de GET /arrendadores/panel (B-58). Las clases solo DESCRIBEN lo que construye la función
 // pura src/common/panel-arrendador.util.ts: no cambian nada. Los decoradores van explícitos para que
@@ -323,6 +329,16 @@ export class TerminacionesPorConfirmarPanelDto {
   contratos!: ContratoPendienteDto[];
 }
 
+export class ContratosPorDecidirPanelDto {
+  /** Los mismos de `GET /contratos/por-decidir`. */
+  @ApiProperty({ example: 1 })
+  cantidad!: number;
+
+  /** La próxima fecha límite para avisar que no ha pasado; `null` si no hay. */
+  @ApiProperty({ type: String, nullable: true, example: '2026-12-31' })
+  fecha_limite_mas_cercana!: string | null;
+}
+
 export class PendientesPanelDto {
   /** Pagos en estado PENDIENTE de todos sus contratos. */
   @ApiProperty({ example: 2 })
@@ -340,6 +356,10 @@ export class PendientesPanelDto {
   @ApiProperty({ type: () => ContratosPorVencerPanelDto })
   contratos_por_vencer!: ContratosPorVencerPanelDto;
 
+  /** Contratos cerca de su fin sin aviso ni terminación acordada. */
+  @ApiProperty({ type: () => ContratosPorDecidirPanelDto })
+  contratos_por_decidir!: ContratosPorDecidirPanelDto;
+
   /** Contratos ACTIVO con 12 meses cumplidos desde el último incremento (o el inicio): ya se puede aplicar uno. */
   @ApiProperty({ type: () => IncrementosDisponiblesPanelDto })
   incrementos_disponibles!: IncrementosDisponiblesPanelDto;
@@ -347,6 +367,47 @@ export class PendientesPanelDto {
   /** Terminaciones anticipadas pedidas por el inquilino que el arrendador aún no confirma. */
   @ApiProperty({ type: () => TerminacionesPorConfirmarPanelDto })
   terminaciones_por_confirmar!: TerminacionesPorConfirmarPanelDto;
+
+  /** Desacuerdos sobre un pago o sobre el saldo de antes que nadie ha cerrado. */
+  @ApiProperty({ type: () => DesacuerdosDelPanelDto })
+  desacuerdos_abiertos!: DesacuerdosDelPanelDto;
+
+  /** Partes de un recibo que el inquilino dice que dio y falta decir si llegaron. */
+  @ApiProperty({ type: () => PartesDelPanelDto })
+  partes_por_confirmar!: PartesDelPanelDto;
+
+  /** Reclamos sobre una parte, sin responder. */
+  @ApiProperty({ type: () => ReclamosDelPanelDto })
+  reclamos_de_partes!: ReclamosDelPanelDto;
+
+  /** Servicios que el inquilino dice que pagó, sin comprobante y sin confirmar. */
+  @ApiProperty({ type: () => ServiciosDelPanelDto })
+  servicios_por_confirmar!: ServiciosDelPanelDto;
+}
+
+export class InmuebleDelMesPanelDto {
+  @ApiProperty()
+  inmueble_id!: string;
+
+  @ApiProperty({ example: 1200000 })
+  ingresos_centavos!: number;
+}
+
+export class MesDeLaVentanaPanelDto {
+  @ApiProperty({ example: '2026-04' })
+  mes!: string;
+
+  /** Pagos APROBADOS con fecha_reportada en ese mes. */
+  @ApiProperty({ example: 3400000 })
+  actual_centavos!: number;
+
+  /** Lo mismo, en ese mes del año anterior. */
+  @ApiProperty({ example: 3000000 })
+  anterior_centavos!: number;
+
+  /** Todos los inmuebles, en el orden de `por_inmueble` del Panel (ahí está la dirección); suman `actual_centavos`. */
+  @ApiProperty({ type: () => [InmuebleDelMesPanelDto] })
+  por_inmueble!: InmuebleDelMesPanelDto[];
 }
 
 /** El Panel del arrendador, calculado para el día de hoy en Bogotá. */
@@ -395,6 +456,10 @@ export class PanelArrendadorDto {
   /** Todos los inmuebles (también sin ingresos), por ingresos del año descendente y luego dirección. */
   @ApiProperty({ type: () => [InmueblePanelDto] })
   por_inmueble!: InmueblePanelDto[];
+
+  /** Siempre 12 meses seguidos, del más antiguo al actual: no se corta en enero como `anio`. */
+  @ApiProperty({ type: () => [MesDeLaVentanaPanelDto] })
+  ultimos_12_meses!: MesDeLaVentanaPanelDto[];
 
   @ApiProperty({ type: () => PendientesPanelDto })
   pendientes!: PendientesPanelDto;

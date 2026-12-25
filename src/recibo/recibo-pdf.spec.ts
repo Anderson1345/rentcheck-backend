@@ -18,8 +18,13 @@ function datos(extra: Partial<DatosPdfRecibo> = {}): DatosPdfRecibo {
     inmueble_direccion: 'Calle 45 # 12-30',
     unidad_nombre: 'Apto 302',
     periodo: new Date('2026-10-01T00:00:00Z'),
+    concepto: 'CANON',
     monto_centavos: 150_000_000,
     fecha_reportada: new Date('2026-10-01T00:00:00Z'),
+    medio: null,
+    anotado_por: 'INQUILINO',
+    entregado_por: null,
+    recibido_por: null,
     url_verificacion: URL_VERIFICACION,
     ...extra,
   };
@@ -56,6 +61,25 @@ describe('construirPdfRecibo', () => {
     );
   });
 
+  it('anotado por el arrendador: dice el medio, quién entregó y recibió, y no que lo reportó el inquilino', async () => {
+    const texto = textoDelPdf(
+      await construirPdfRecibo(
+        datos({
+          medio: 'EFECTIVO',
+          anotado_por: 'ARRENDADOR',
+          entregado_por: 'Una tía',
+          recibido_por: 'Un vecino',
+        }),
+      ),
+    );
+    expect(texto).toContain('Efectivo');
+    expect(texto).toContain('Una tía');
+    expect(texto).toContain('Un vecino');
+    expect(texto).toContain('Lo anotó el arrendador');
+    expect(texto).toContain('del pago que anotó el arrendador');
+    expect(texto).not.toContain('reportó');
+  });
+
   it('no incluye la referencia de pago ni la cédula', async () => {
     const texto = textoDelPdf(await construirPdfRecibo(datos()));
     expect(texto).not.toMatch(/REF-[0-9A-Z]{5}-[0-9A-Z]{5}/);
@@ -80,6 +104,9 @@ describe('construirPdfRecibo', () => {
         inmueble_direccion: 'Carrera 100 # 200-300 Torre 4 Apto 1203 '.repeat(
           4,
         ),
+        medio: 'CONSIGNACION',
+        entregado_por: 'Persona de nombre larguísimo '.repeat(3).slice(0, 80),
+        recibido_por: 'Persona de nombre larguísimo '.repeat(3).slice(0, 80),
       }),
     );
     expect(pdf.subarray(0, 5).toString('latin1')).toBe('%PDF-');

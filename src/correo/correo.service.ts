@@ -36,6 +36,9 @@ export class CorreoService {
     codigo: string,
     proposito: PropositoCodigoCorreo,
   ): Promise<void> {
+    if (proposito === PropositoCodigoCorreo.YA_TIENE_CUENTA) {
+      return this.enviarAvisoYaTieneCuenta(para);
+    }
     const vigencia = `Vence en ${VIGENCIA_CODIGO_MINUTOS} minutos.`;
     const plantilla =
       proposito === PropositoCodigoCorreo.RECUPERACION
@@ -56,6 +59,18 @@ export class CorreoService {
       asunto: plantilla.asunto,
       texto: `${plantilla.presentacion} ${codigo}\n\n${vigencia}\n\n${plantilla.ignorar}`,
       html: `<p>${plantilla.presentacion}</p><p style="font-size:24px;letter-spacing:4px"><strong>${codigo}</strong></p><p>${vigencia}</p><p>${plantilla.ignorar}</p>`,
+    });
+  }
+
+  /** A quien ya tiene cuenta y alguien intentó registrar otra vez su correo. No lleva código. */
+  private enviarAvisoYaTieneCuenta(para: string): Promise<void> {
+    const aviso =
+      'Alguien quiso crear una cuenta de RentCheck con este correo, pero ya tienes una. Si fuiste tú, entra con tu contraseña o usa "Olvidé mi contraseña". Si no fuiste tú, no tienes que hacer nada.';
+    return this.canal.enviar({
+      para,
+      asunto: 'Ya tienes una cuenta en RentCheck',
+      texto: aviso,
+      html: `<p>${aviso}</p>`,
     });
   }
 

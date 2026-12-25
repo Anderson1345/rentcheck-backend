@@ -18,6 +18,9 @@ import {
 import { alertarAlInquilinoDelContrato } from '../alerta/crear-alerta';
 import { fechaDeAlerta } from '../alerta/textos-alerta';
 import { AlmacenamientoService } from '../almacenamiento/almacenamiento.service';
+import { diaDeHecho } from '../hecho/hecho.tipos';
+import { elArrendador, registrarHecho } from '../hecho/registrar-hecho';
+import { fichaAlCrear } from '../inmueble/ficha/ficha.util';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   exigirConfirmacionSiSuperaTope,
@@ -53,6 +56,11 @@ import {
   fechaFinParaEstadoCuenta,
   resumenTerminacion,
 } from '../common/terminacion.util';
+import {
+  resumenSaldoAnterior,
+  SELECT_PARA_SALDO_ANTERIOR,
+  SELECT_RESUMEN_SALDO_ANTERIOR,
+} from '../common/saldo-anterior.util';
 import { recalcularEstadoPagoContrato } from '../common/recalcular-estado-pago';
 import { AplicarIncrementoDto } from './dto/aplicar-incremento.dto';
 import { CrearContratoDto } from './dto/crear-contrato.dto';
@@ -67,9 +75,11 @@ import {
 } from './dto/vista-previa.dto';
 import { DocumentoContratoService } from './documento-contrato.service';
 import {
+  avisoSinOtrosi,
   bloquearUnidad,
   esColisionDeCodigoAcceso,
   estadoInicialSegunFecha,
+  identidadPorCedula,
   normalizarDeposito,
   validarDepositoSegunPlantilla,
   validarFinFuturo,
@@ -85,6 +95,8 @@ const SELECT_CONTRATO_PARA_ESTADO_CUENTA = {
   fecha_fin: true,
   dia_pago: true,
   canon_centavos: true,
+  cuentas_desde: true,
+  ...SELECT_RESUMEN_SALDO_ANTERIOR,
   incrementos_ipc: {
     select: {
       fecha_aplicacion: true,
@@ -92,7 +104,15 @@ const SELECT_CONTRATO_PARA_ESTADO_CUENTA = {
       canon_nuevo_centavos: true,
     },
   },
-  pagos: { select: { periodo: true, estado: true, monto_centavos: true } },
+  pagos: {
+    select: {
+      periodo: true,
+      estado: true,
+      monto_centavos: true,
+      medio: true,
+      concepto: true,
+    },
+  },
 } as const satisfies Prisma.ContratoSelect;
 
 const SELECT_INMUEBLE_RESUMEN = {
@@ -103,6 +123,11 @@ const SELECT_INMUEBLE_RESUMEN = {
   matricula_inmobiliaria: true,
   creado_en: true,
 } as const satisfies Prisma.InmuebleSelect;
+
+/** Columnas del contrato que son solo para adentro: no salen en ninguna respuesta. */
+const NO_SALE = {
+  ficha_al_crear: true,
+} as const satisfies Prisma.ContratoOmit;
 
 @Injectable()
 export class ContratoService {
@@ -156,6 +181,7 @@ export class ContratoService {
           inmueble: { arrendador_id: arrendadorId },
         },
       },
+      omit: NO_SALE,
       include: {
         unidad: {
           select: {
@@ -197,6 +223,7 @@ export class ContratoService {
         fecha_fin,
         dia_pago: datos.dia_pago,
         canon_centavos: datos.canon_centavos,
+        cuentas_desde: null,
       },
       [],
       [],
@@ -210,13 +237,14 @@ export class ContratoService {
   }
 
   async encontrarUno(id: string, arrendadorId: string) {
-    const contrato = await this.prisma.contrato.findFirst({
+    const encontrado = await this.prisma.contrato.findFirst({
       where: {
         id,
         unidad: {
           inmueble: { arrendador_id: arrendadorId },
         },
       },
+      omit: NO_SALE,
       include: {
         unidad: true,
         incrementos_ipc: true,
@@ -224,14 +252,22 @@ export class ContratoService {
         codigo_acceso: {
           select: { codigo: true, expira_en: true },
         },
+        pagos: SELECT_PARA_SALDO_ANTERIOR.pagos,
+        desacuerdos: SELECT_RESUMEN_SALDO_ANTERIOR.desacuerdos,
       },
     });
 
-    if (!contrato) {
+    if (!encontrado) {
       return null;
     }
+    const { pagos, desacuerdos, ...contrato } = encontrado;
     return {
       ...(await this.exponerUrlFirmada(conInquilinoDeLaCopia(contrato))),
+      saldo_anterior: resumenSaldoAnterior({
+        saldo_anterior_centavos: contrato.saldo_anterior_centavos,
+        pagos,
+        desacuerdos,
+      }),
       vinculado: contrato.vinculado_en !== null,
       aviso_no_renovacion: resumenAvisoNoRenovacion(
         contrato.aviso_no_renovacion,
@@ -266,13 +302,17 @@ export class ContratoService {
         fecha_fin: fechaFinParaEstadoCuenta(contrato),
         dia_pago: contrato.dia_pago,
         canon_centavos: contrato.canon_centavos,
+        cuentas_desde: contrato.cuentas_desde,
       },
       contrato.incrementos_ipc,
       contrato.pagos,
       hoyEnBogota(),
     );
 
-    return construirRespuestaEstadoCuenta(periodos);
+    return {
+      ...construirRespuestaEstadoCuenta(periodos),
+      saldo_anterior: resumenSaldoAnterior(contrato),
+    };
   }
 
   /**
@@ -353,6 +393,19 @@ export class ContratoService {
         },
       });
 
+      await registrarHecho(tx, {
+        tipo: 'INCREMENTO_APLICADO',
+        contrato_id: id,
+        incremento_id: incremento.id,
+        quien: elArrendador(arrendadorId),
+        antes: { canon_centavos: contrato.canon_centavos },
+        despues: {
+          canon_centavos: canonNuevo,
+          porcentaje,
+          desde: diaDeHecho(hoy),
+        },
+      });
+
       // B-50: el estado de pago se recalcula con el canon nuevo, en la misma
       // transacción y antes de leer el contrato para la respuesta.
       await recalcularEstadoPagoContrato(tx, id, hoy);
@@ -373,7 +426,10 @@ export class ContratoService {
     });
 
     await this.documentos.generarSinPropagarErrores(id);
-    return resultado;
+    return {
+      ...resultado,
+      ...avisoSinOtrosi(resultado.contrato.origen),
+    };
   }
 
   /**
@@ -471,6 +527,7 @@ export class ContratoService {
         tipo: TipoProrroga.MANUAL,
         fechaAplicacion: hoy,
         hoy,
+        quien: elArrendador(arrendadorId),
       });
       if (!prorroga) {
         throw new ConflictException({
@@ -495,7 +552,10 @@ export class ContratoService {
     });
 
     await this.documentos.generarSinPropagarErrores(id);
-    return resultado;
+    return {
+      ...resultado,
+      ...avisoSinOtrosi(resultado.contrato.origen),
+    };
   }
 
   /**
@@ -531,6 +591,14 @@ export class ContratoService {
         });
       }
 
+      await registrarHecho(tx, {
+        tipo: 'CONTRATO_CANCELADO',
+        contrato_id: id,
+        quien: elArrendador(arrendadorId),
+        antes: { estado: EstadoContrato.PROGRAMADO },
+        despues: { estado: EstadoContrato.CANCELADO },
+      });
+
       return tx.contrato.findUniqueOrThrow({
         where: { id },
         omit: { pdf_contrato_ruta: true, ...OMITIR_COPIA_INQUILINO },
@@ -552,7 +620,8 @@ export class ContratoService {
     if (!contrato) {
       throw new NotFoundException('Contrato no encontrado.');
     }
-    if (!contrato.codigo_acceso) {
+    const actual = contrato.codigo_acceso;
+    if (!actual) {
       throw new NotFoundException(
         'El contrato no tiene un código de acceso asociado.',
       );
@@ -560,13 +629,23 @@ export class ContratoService {
 
     for (let intento = 1; intento <= 5; intento += 1) {
       try {
-        const codigoAcceso = await this.prisma.codigoAcceso.update({
-          where: { id: contrato.codigo_acceso.id },
-          // El código nuevo invalida el anterior y vive 7 días desde ahora.
-          data: {
-            codigo: this.generarCodigoAcceso(),
-            expira_en: fechaExpiracionCodigo(),
-          },
+        const codigoAcceso = await this.prisma.$transaction(async (tx) => {
+          const nuevo = await tx.codigoAcceso.update({
+            where: { id: actual.id },
+            // El código nuevo invalida el anterior y vive 7 días desde ahora.
+            data: {
+              codigo: this.generarCodigoAcceso(),
+              expira_en: fechaExpiracionCodigo(),
+            },
+          });
+          await registrarHecho(tx, {
+            tipo: 'CODIGO_ACCESO_REGENERADO',
+            contrato_id: id,
+            quien: elArrendador(arrendadorId),
+            antes: null,
+            despues: null,
+          });
+          return nuevo;
         });
         return {
           codigo: codigoAcceso.codigo,
@@ -596,10 +675,7 @@ export class ContratoService {
    * legada de `POST /inquilinos` (`arrendador_id` = él), los de la ficha.
    * Cualquier otro caso es "no encontrado" (igual que un id inexistente).
    */
-  private async resolverInquilinoPorId(
-    inquilinoId: string,
-    arrendadorId: string,
-  ) {
+  async resolverInquilinoPorId(inquilinoId: string, arrendadorId: string) {
     const anterior = await this.prisma.contrato.findFirst({
       where: { arrendador_id: arrendadorId, inquilino_id: inquilinoId },
       orderBy: { creado_en: 'desc' },
@@ -617,13 +693,13 @@ export class ContratoService {
       };
     }
     const ficha = await this.prisma.inquilino.findFirst({
-      where: { id: inquilinoId, arrendador_id: arrendadorId },
+      where: { id: inquilinoId, arrendador_id: arrendadorId, baja_en: null },
       select: { nombre: true, cedula: true, telefono: true },
     });
     if (!ficha) {
       throw new NotFoundException('Inquilino no encontrado');
     }
-    return ficha;
+    return { ...ficha, telefono: ficha.telefono ?? '' };
   }
 
   async crear(dto: CrearContratoDto, arrendadorId: string) {
@@ -686,10 +762,19 @@ export class ContratoService {
       datosInquilino = normalizarYValidarDatosInquilino(dto.inquilino_nuevo);
       cedulaNueva = datosInquilino.cedula;
     } else {
-      datosInquilino = await this.resolverInquilinoPorId(
+      const { cedula, ...anterior } = await this.resolverInquilinoPorId(
         dto.inquilino_id ?? '',
         arrendadorId,
       );
+      // El contrato que hace RentCheck lleva la cédula de las dos partes.
+      if (cedula === null) {
+        throw new ConflictException({
+          codigo: 'CEDULA_INQUILINO_REQUERIDA',
+          mensaje:
+            'Falta la cédula de esta persona. Agrégala antes de hacer el contrato.',
+        });
+      }
+      datosInquilino = { ...anterior, cedula };
     }
 
     // B-41: con fecha de inicio futura el contrato nace PROGRAMADO y no
@@ -731,23 +816,11 @@ export class ContratoService {
             // Si existe se reutiliza SIN modificar su nombre ni su teléfono.
             let inquilinoId = dto.inquilino_id ?? '';
             if (cedulaNueva !== null) {
-              await tx.inquilino.createMany({
-                data: [
-                  {
-                    nombre: datosInquilino.nombre,
-                    cedula: cedulaNueva,
-                    telefono: datosInquilino.telefono,
-                    arrendador_id: null,
-                  },
-                ],
-                skipDuplicates: true,
+              inquilinoId = await identidadPorCedula(tx, {
+                nombre: datosInquilino.nombre,
+                cedula: cedulaNueva,
+                telefono: datosInquilino.telefono,
               });
-              inquilinoId = (
-                await tx.inquilino.findUniqueOrThrow({
-                  where: { cedula: cedulaNueva },
-                  select: { id: true },
-                })
-              ).id;
             }
 
             const contrato = await tx.contrato.create({
@@ -769,6 +842,7 @@ export class ContratoService {
                 fecha_inicio: dto.fecha_inicio,
                 fecha_fin: dto.fecha_fin,
                 estado: estadoInicial,
+                ficha_al_crear: await fichaAlCrear(tx, dto.unidad_id),
               },
             });
 
@@ -779,6 +853,21 @@ export class ContratoService {
                 contrato_id: contrato.id,
                 unidad_id: dto.unidad_id,
                 inquilino_id: inquilinoId,
+              },
+            });
+
+            await registrarHecho(tx, {
+              tipo: 'CONTRATO_CREADO',
+              contrato_id: contrato.id,
+              quien: elArrendador(arrendadorId),
+              antes: null,
+              despues: {
+                estado: contrato.estado,
+                canon_centavos: contrato.canon_centavos,
+                dia_pago: contrato.dia_pago,
+                deposito_centavos: contrato.deposito_centavos,
+                fecha_inicio: diaDeHecho(contrato.fecha_inicio),
+                fecha_fin: diaDeHecho(contrato.fecha_fin),
               },
             });
 
@@ -826,6 +915,7 @@ export class ContratoService {
 
     const creado = await this.prisma.contrato.findUniqueOrThrow({
       where: { id: contratoConfirmado.id },
+      omit: NO_SALE,
       include: {
         codigo_acceso: true,
         unidad: {

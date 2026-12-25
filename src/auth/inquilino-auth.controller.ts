@@ -9,10 +9,19 @@ import {
 } from '@nestjs/common';
 import type { Response } from 'express';
 import { Throttle } from '@nestjs/throttler';
-import { ApiBody, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBody,
+  ApiExtraModels,
+  ApiOperation,
+  ApiResponse,
+  ApiTags,
+  getSchemaPath,
+} from '@nestjs/swagger';
 import { AuthService } from './auth.service';
 import { CompletarRegistroInquilinoDto } from './dto/completar-registro-inquilino.dto';
 import { LoginInquilinoDto } from './dto/login-inquilino.dto';
+import { RegistroInquilinoDto } from './dto/registro-inquilino.dto';
+import { RequiereVerificacionDto, SesionInquilinoDto } from './dto/sesion.dto';
 import { RespuestaValidarCodigoDto } from './dto/respuesta-validar-codigo.dto';
 import { ValidarCodigoAccesoDto } from './dto/validar-codigo-acceso.dto';
 
@@ -20,6 +29,40 @@ import { ValidarCodigoAccesoDto } from './dto/validar-codigo-acceso.dto';
 @Controller('auth/inquilino')
 export class InquilinoAuthController {
   constructor(private readonly authService: AuthService) {}
+
+  @Post('registro')
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  @ApiOperation({
+    summary: 'Crear una cuenta de inquilino sin cédula y sin código',
+    description:
+      'Entra al portal sin contratos; con un código (`POST /inquilino/contratos/vincular`) ve el suyo. Con proveedor de correo la respuesta es siempre la misma, tenga o no cuenta ese correo: si ya tiene, se le avisa a su dueño por correo.',
+  })
+  @ApiExtraModels(SesionInquilinoDto, RequiereVerificacionDto)
+  @ApiResponse({
+    status: HttpStatus.CREATED,
+    description:
+      'Sin proveedor de correo, la sesión. Con proveedor, `{ requiere_verificacion, correo }` sin token.',
+    schema: {
+      oneOf: [
+        { $ref: getSchemaPath(SesionInquilinoDto) },
+        { $ref: getSchemaPath(RequiereVerificacionDto) },
+      ],
+    },
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'VALIDACION (también si no acepta la política).',
+  })
+  @ApiResponse({
+    status: HttpStatus.CONFLICT,
+    description:
+      'POLITICA_DESACTUALIZADA (`detalles.version` trae la vigente). Solo sin proveedor de correo: no fue posible completar el registro con esos datos.',
+  })
+  registrar(
+    @Body() dto: RegistroInquilinoDto,
+  ): Promise<SesionInquilinoDto | RequiereVerificacionDto> {
+    return this.authService.registrarInquilino(dto);
+  }
 
   @Post('validar-codigo')
   @HttpCode(HttpStatus.OK)
@@ -91,6 +134,7 @@ export class InquilinoAuthController {
   @ApiBody({ type: LoginInquilinoDto })
   @ApiResponse({
     status: HttpStatus.OK,
+    type: SesionInquilinoDto,
     description: 'Inicio de sesión correcto.',
   })
   @ApiResponse({
@@ -102,7 +146,7 @@ export class InquilinoAuthController {
     description:
       'CORREO_NO_VERIFICADO: con proveedor de correo, credenciales correctas pero el correo no está verificado (sin token).',
   })
-  iniciarSesion(@Body() dto: LoginInquilinoDto) {
+  iniciarSesion(@Body() dto: LoginInquilinoDto): Promise<SesionInquilinoDto> {
     return this.authService.iniciarSesionInquilino(dto);
   }
 }

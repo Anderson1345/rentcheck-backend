@@ -31,6 +31,7 @@ import {
 import { interceptorFotoPerfil } from '../common/foto-perfil';
 import { ArrendadorService } from './arrendador.service';
 import { ActualizarPerfilArrendadorDto } from './dto/actualizar-perfil-arrendador.dto';
+import { PerfilArrendadorDto } from './dto/perfil-arrendador.dto';
 
 @ApiTags('Arrendadores')
 @Controller('arrendadores')
@@ -42,6 +43,7 @@ export class ArrendadorController {
   @Get('perfil')
   @ApiOperation({ summary: 'Obtener el perfil del arrendador autenticado' })
   @ApiOkResponse({
+    type: PerfilArrendadorDto,
     description:
       'Datos del arrendador: nombre, correo, telefono, cedula, foto de cedula/NIT y llave_breb (null si no la tiene).',
   })
@@ -76,7 +78,10 @@ export class ArrendadorController {
       },
     },
   })
-  @ApiOkResponse({ description: 'Perfil con la foto de cédula firmada.' })
+  @ApiOkResponse({
+    type: PerfilArrendadorDto,
+    description: 'Perfil con la foto de cédula firmada.',
+  })
   @ApiBadRequestResponse({ description: 'La foto es obligatoria.' })
   @ApiUnsupportedMediaTypeResponse({
     description: 'El tipo de archivo de la foto no está permitido.',
@@ -98,6 +103,7 @@ export class ArrendadorController {
       'Actualiza solo los campos recibidos (nombre, telefono, cedula, llave_breb). `llave_breb` se recorta; null o vacío la borra; con valor debe tener de 3 a 60 caracteres sin espacios ni caracteres de control (400 LLAVE_BREB_INVALIDA). No permite cambiar el correo ni la contraseña.',
   })
   @ApiOkResponse({
+    type: PerfilArrendadorDto,
     description: 'Arrendador actualizado sin contrasena_hash.',
   })
   @ApiNotFoundResponse({ description: 'Arrendador no encontrado.' })

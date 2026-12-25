@@ -23,6 +23,8 @@ it('el asistente recibe máximo 10 morosos y nunca el teléfono', async () => {
     fecha_fin: d('2027-08-31'),
     dia_pago: 5,
     canon_centavos: 1_000_000,
+    cuentas_desde: null,
+    ultimo_aumento_previo: null,
     terminacionAnticipadaSolicitada: false,
     terminacionAnticipadaSolicitadaPor: null,
     terminacionAnticipadaSolicitadaEn: null,

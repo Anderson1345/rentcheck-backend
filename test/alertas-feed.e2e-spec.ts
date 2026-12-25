@@ -892,7 +892,17 @@ describe('Alertas: modelo con destinatario y feed por cursor (e2e)', () => {
       // RP19-A agrega POST /pagos/leer-comprobante.
       // IA2-BV5 agrega 2 rutas (vista previa del primer cobro y recibos de un contrato).
       // PS-B2 agrega POST /unidades/{id}/precio-sugerido.
-      expect(Object.keys(documento.paths)).toHaveLength(96);
+      // BK1 bloque A (F1 a F4) agrega hechos, desacuerdos, arriendo existente y enlaces privados.
+      // BK1 F5 agrega cuenta libre, política, mis datos, sesiones y baja.
+      // BK1 F6 agrega la ficha de la unidad y la entrega desde la ficha.
+      // BK1 F7 agrega los celulares y las preferencias de avisos.
+      // BK1 F8 agrega los últimos 12 meses al Panel.
+      // BK1 F9 agrega servicios, facturas y el tablero del mes.
+      // BK1 F10 agrega el reparto de un recibo, las partes y los reclamos.
+      // BK1 F11 agrega la historia del arriendo y el cierre del mes.
+      // BK1 F12 agrega los contratos por decidir.
+      // BK1 F13 agrega el paz y salvo completo y la hoja para la empresa.
+      expect(Object.keys(documento.paths)).toHaveLength(168);
 
       // Base previa a B0.6-B1: operaciones documentadas de los módulos existentes.
       // B0.6-B1 agrega las 7 operaciones nuevas de alertas.
@@ -902,12 +912,23 @@ describe('Alertas: modelo con destinatario y feed por cursor (e2e)', () => {
       // RP19-A agrega POST /pagos/leer-comprobante.
       // IA2-BV5 agrega 3 operaciones (esas 2 y DELETE de la foto de portada).
       // PS-B2 agrega POST /unidades/{id}/precio-sugerido.
+      // BK1 bloque A (F1 a F4) agrega hechos, desacuerdos, arriendo existente y enlaces privados.
+      // BK1 F5 agrega cuenta libre, política, mis datos, sesiones y baja.
+      // BK1 F6 agrega la ficha de la unidad y la entrega desde la ficha.
+      // BK1 F7 agrega los celulares y las preferencias de avisos.
+      // BK1 F8 agrega los últimos 12 meses al Panel.
+      // BK1 F9 agrega servicios, facturas y el tablero del mes.
+      // BK1 F10 agrega el reparto de un recibo, las partes y los reclamos.
+      // BK1 F11 agrega la historia del arriendo y el cierre del mes.
+      // BK1 F12 agrega los contratos por decidir.
+      // BK1 F13 agrega el paz y salvo completo y la hoja para la empresa.
+      // BK1-C agrega la corrección del saldo de antes y los pendientes del inicio.
       expect(
         Object.values(documento.paths).reduce(
           (total, metodos) => total + Object.keys(metodos).length,
           0,
         ),
-      ).toBe(110);
+      ).toBe(190);
 
       // Base previa a B0.6-B1: esquemas OpenAPI de los módulos existentes.
       // B0.6-B1 agrega 7 esquemas de alertas.
@@ -920,7 +941,17 @@ describe('Alertas: modelo con destinatario y feed por cursor (e2e)', () => {
       // IA2-B2 F2 agrega 5 (borrador de contrato: datos, primer cobro, opción de unidad y aviso).
       // IA2-B2 F3 agrega 4 (borradores de cobros y de arreglo con sus filas).
       // PS-B2 agrega 10 (9 del precio sugerido y la enumeración de advertencias).
-      expect(Object.keys(documento.components.schemas)).toHaveLength(140);
+      // BK1 bloque A (F1 a F4) agrega hechos, desacuerdos, arriendo existente y enlaces privados.
+      // BK1 F5 agrega cuenta libre, política, mis datos, sesiones y baja.
+      // BK1 F6 agrega la ficha de la unidad y la entrega desde la ficha.
+      // BK1 F7 agrega los celulares y las preferencias de avisos.
+      // BK1 F8 agrega los últimos 12 meses al Panel.
+      // BK1 F9 agrega servicios, facturas y el tablero del mes.
+      // BK1 F10 agrega el reparto de un recibo, las partes y los reclamos.
+      // BK1 F11 agrega la historia del arriendo y el cierre del mes.
+      // BK1 F12 agrega los contratos por decidir.
+      // BK1 F13 agrega el paz y salvo completo y la hoja para la empresa.
+      expect(Object.keys(documento.components.schemas)).toHaveLength(312);
     });
   });
 });

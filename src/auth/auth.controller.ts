@@ -4,6 +4,7 @@ import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { AuthService } from './auth.service';
 import { LoginArrendadorDto } from './dto/login-arrendador.dto';
 import { RegistroArrendadorDto } from './dto/registro-arrendador.dto';
+import { SesionArrendadorDto } from './dto/sesion.dto';
 
 @ApiTags('Autenticación de Arrendador')
 @Controller('auth/arrendador')
@@ -32,6 +33,7 @@ export class AuthController {
   @ApiOperation({ summary: 'Iniciar sesión como Arrendador' })
   @ApiResponse({
     status: HttpStatus.OK,
+    type: SesionArrendadorDto,
     description: 'Inicio de sesión correcto.',
   })
   @ApiResponse({
@@ -43,7 +45,7 @@ export class AuthController {
     description:
       'CORREO_NO_VERIFICADO: con proveedor de correo, credenciales correctas pero el correo no está verificado (sin token).',
   })
-  iniciarSesion(@Body() dto: LoginArrendadorDto) {
+  iniciarSesion(@Body() dto: LoginArrendadorDto): Promise<SesionArrendadorDto> {
     return this.authService.iniciarSesionArrendador(dto);
   }
 }

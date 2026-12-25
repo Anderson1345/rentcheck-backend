@@ -1,3 +1,5 @@
+import type { ConceptoPago, EstadoPago, MedioPago } from '@prisma/client';
+
 export type EstadoPeriodo =
   'PAGADO' | 'EN_REVISION' | 'PENDIENTE' | 'VENCIDO' | 'PARCIAL';
 
@@ -10,6 +12,11 @@ export interface DatosContratoParaEstadoCuenta {
    * canon de un período pasado se deriva del historial de incrementos.
    */
   canon_centavos: number;
+  /**
+   * Primer mes que lleva RentCheck (BK1 F3): los anteriores no se generan. null: desde el inicio. Obligatorio en el
+   * tipo para que ningún llamador olvide leerlo.
+   */
+  cuentas_desde: Date | null;
 }
 
 export interface DatosIncrementoParaEstadoCuenta {
@@ -20,8 +27,15 @@ export interface DatosIncrementoParaEstadoCuenta {
 
 export interface DatosPagoParaEstadoCuenta {
   periodo: Date; // primer día del mes que cubre (ver Pago.periodo, se agrega en B0.2-B)
-  estado: 'PENDIENTE' | 'APROBADO' | 'RECHAZADO' | 'REEMPLAZADO';
+  estado: EstadoPago;
   monto_centavos: number;
+  /**
+   * Obligatorio en el tipo para que nadie olvide leerlo: un EFECTIVO por confirmar no trae comprobante, así que
+   * no pone el período en revisión ni saca el contrato de mora (BK1 F2).
+   */
+  medio: MedioPago | null;
+  /** Un abono al saldo de antes no paga ningún mes. Obligatorio por la misma razón. */
+  concepto: ConceptoPago;
 }
 
 export interface PeriodoEstadoCuenta {
@@ -146,7 +160,9 @@ export function calcularEstadoCuenta(
   hoy: Date,
 ): PeriodoEstadoCuenta[] {
   const periodos: PeriodoEstadoCuenta[] = [];
+  const pagosDeMeses = pagos.filter((pago) => pago.concepto === 'CANON');
   let inicioPeriodo = contrato.fecha_inicio;
+  let esElPrimero = true;
 
   while (
     inicioPeriodo.getTime() <= hoy.getTime() &&
@@ -164,11 +180,12 @@ export function calcularEstadoCuenta(
     // aunque estuviera pagado). La única excepción es un contrato más corto que su primer día de pago,
     // que conserva un único período que vence en su fecha de fin.
     if (
-      periodos.length > 0 &&
+      !esElPrimero &&
       fechaLimiteCalculada.getTime() > contrato.fecha_fin.getTime()
     ) {
       break;
     }
+    esElPrimero = false;
 
     // La clave de mes se calcula sobre la fecha límite SIN el tope de
     // fecha_fin: el recorte (solo el del período único de un contrato más corto
@@ -181,6 +198,14 @@ export function calcularEstadoCuenta(
       ),
     );
 
+    if (
+      contrato.cuentas_desde &&
+      clavePeriodo.getTime() < contrato.cuentas_desde.getTime()
+    ) {
+      inicioPeriodo = sumarUnDiaUTC(fechaLimiteCalculada);
+      continue;
+    }
+
     const fechaLimite =
       fechaLimiteCalculada.getTime() > contrato.fecha_fin.getTime()
         ? contrato.fecha_fin
@@ -188,14 +213,14 @@ export function calcularEstadoCuenta(
 
     const canonVigente = canonVigenteEn(contrato, incrementos, fechaLimite);
 
-    const pagosDelPeriodo = pagos.filter((pago) =>
+    const pagosDelPeriodo = pagosDeMeses.filter((pago) =>
       mismoMesCalendarioUTC(pago.periodo, clavePeriodo),
     );
     const montoAprobado = pagosDelPeriodo
       .filter((pago) => pago.estado === 'APROBADO')
       .reduce((suma, pago) => suma + pago.monto_centavos, 0);
     const hayPagoEnRevision = pagosDelPeriodo.some(
-      (pago) => pago.estado === 'PENDIENTE',
+      (pago) => pago.estado === 'PENDIENTE' && pago.medio !== 'EFECTIVO',
     );
 
     let estado: EstadoPeriodo;

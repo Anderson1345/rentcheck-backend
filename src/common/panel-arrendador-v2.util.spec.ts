@@ -30,6 +30,8 @@ function contrato(extra: Partial<ContratoParaPanel> = {}): ContratoParaPanel {
     fecha_fin: d('2027-08-31'),
     dia_pago: 5,
     canon_centavos: MILLON,
+    cuentas_desde: null,
+    ultimo_aumento_previo: null,
     terminacionAnticipadaSolicitada: false,
     terminacionAnticipadaSolicitadaPor: null,
     terminacionAnticipadaSolicitadaEn: null,
@@ -53,6 +55,8 @@ function pago(
     periodo: d(periodo),
     estado,
     monto_centavos: monto,
+    medio: null,
+    concepto: 'CANON',
     fecha_reportada: d(fechaReportada),
   };
 }
@@ -126,6 +130,8 @@ describe('morosos (quién me debe)', () => {
           unidad_id: `u${i}`,
           fecha_inicio: d(`2026-${String(mesInicio).padStart(2, '0')}-01`),
           canon_centavos: MILLON + (i < 6 ? 0 : 500_000),
+          cuentas_desde: null,
+          ultimo_aumento_previo: null,
         }),
       );
     }
@@ -677,6 +683,87 @@ describe('IA2-BV5 F4: datos para la app v5', () => {
       ['dos', '2027-01-01'],
       ['nunca', null],
       ['prog', null],
+    ]);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+describe('últimos 12 meses (BK1 F8, G-17)', () => {
+  const HOY = d('2027-01-15');
+  const inmuebles = [
+    { id: 'i1', direccion: 'Calle 1' },
+    { id: 'i2', direccion: 'Calle 2' },
+  ];
+  const panel = construirPanel(
+    entradas({
+      inmuebles,
+      contratos: [
+        contrato({
+          pagos: [
+            pago('2027-01-01', 'APROBADO', 100, '2027-01-04'),
+            pago('2026-12-01', 'APROBADO', 200, '2026-12-31'),
+            pago('2026-02-01', 'APROBADO', 300, '2026-02-01'),
+            pago('2026-01-01', 'APROBADO', 400, '2026-01-31'),
+            pago('2025-12-01', 'APROBADO', 500, '2025-12-05'),
+            pago('2025-01-01', 'APROBADO', 999, '2025-01-31'),
+            pago('2026-12-01', 'PENDIENTE', 777, '2026-12-06'),
+          ],
+        }),
+        contrato({
+          id: 'c2',
+          inmueble_id: 'i2',
+          estado: EstadoContrato.VENCIDO,
+          pagos: [pago('2026-12-01', 'APROBADO', 50, '2026-12-01')],
+        }),
+      ],
+    }),
+    HOY,
+  );
+
+  it('en enero trae 12 meses seguidos, del más antiguo al actual, cada uno con su año anterior', () => {
+    const { ultimos_12_meses: meses } = panel;
+    expect(meses.map((m) => m.mes)).toEqual([
+      ...Array.from(
+        { length: 11 },
+        (_, i) => `2026-${String(i + 2).padStart(2, '0')}`,
+      ),
+      '2027-01',
+    ]);
+    const de = (mes: string) => meses.find((m) => m.mes === mes);
+    expect(de('2027-01')).toMatchObject({
+      actual_centavos: 100,
+      anterior_centavos: 400,
+    });
+    expect(de('2026-12')).toMatchObject({
+      actual_centavos: 250,
+      anterior_centavos: 500,
+    });
+    expect(de('2026-02')).toMatchObject({
+      actual_centavos: 300,
+      anterior_centavos: 0,
+    });
+  });
+
+  it('el desglose trae todos los inmuebles y suma lo del mes', () => {
+    for (const m of panel.ultimos_12_meses) {
+      expect(m.por_inmueble).toHaveLength(2);
+      expect(m.por_inmueble.reduce((s, i) => s + i.ingresos_centavos, 0)).toBe(
+        m.actual_centavos,
+      );
+    }
+    expect(
+      panel.ultimos_12_meses.find((m) => m.mes === '2026-12')?.por_inmueble,
+    ).toEqual(
+      expect.arrayContaining([
+        { inmueble_id: 'i1', ingresos_centavos: 200 },
+        { inmueble_id: 'i2', ingresos_centavos: 50 },
+      ]),
+    );
+  });
+
+  it('usa la misma regla de `anio` y no lo cambia', () => {
+    expect(panel.anio.meses).toEqual([
+      { mes: '2027-01', actual_centavos: 100, anterior_centavos: 400 },
     ]);
   });
 });

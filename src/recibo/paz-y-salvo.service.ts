@@ -4,7 +4,13 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { DocumentoEmitido, Prisma, TipoDocumentoEmitido } from '@prisma/client';
+import {
+  AlcancePazYSalvo,
+  DocumentoEmitido,
+  EstadoPago,
+  Prisma,
+  TipoDocumentoEmitido,
+} from '@prisma/client';
 import { AlmacenamientoService } from '../almacenamiento/almacenamiento.service';
 import { contratoVinculadoDelInquilino } from '../common/contrato-vinculado-inquilino';
 import {
@@ -13,12 +19,27 @@ import {
 } from '../common/deuda-contrato.util';
 import { firmarTolerante } from '../common/firma-tolerante';
 import { hoyEnBogota } from '../common/hoy-bogota.util';
+import { saldoAnteriorDe } from '../common/saldo-anterior.util';
+import { bloquearContrato } from '../contrato/reglas-contrato';
+import { diaDeHecho } from '../hecho/hecho.tipos';
+import { elArrendador, registrarHecho } from '../hecho/registrar-hecho';
 import { PrismaService } from '../prisma/prisma.service';
 import { ColaPorClave } from './cola-por-clave';
+import type {
+  DiceElArrendadorDto,
+  EmitirPazYSalvoDto,
+  GruposPazYSalvoDto,
+  VistaPreviaPazYSalvoDto,
+} from './completo/completo.dto';
+import { construirPdfCompleto } from './completo/completo-pdf';
+import { leerCompleto } from './completo/leer-completo';
 import { PazYSalvoRespuestaDto } from './dto/paz-y-salvo-respuesta.dto';
 import { emitirNumerado } from './emision-numerada';
 import { construirPdfPazYSalvo } from './paz-y-salvo-pdf';
-import { evaluarProcedencia } from './procedencia-paz-y-salvo';
+import {
+  evaluarProcedencia,
+  type ProcedenciaPazYSalvo,
+} from './procedencia-paz-y-salvo';
 import {
   esCodigoVerificacionValido,
   etiquetaDocumento,
@@ -33,6 +54,11 @@ const MENSAJE_NO_PROCEDE = {
   DEUDA_VENCIDA: 'El contrato tiene cánones vencidos sin pagar.',
   PAGO_EN_REVISION:
     'Hay un pago en revisión: apruébalo o recházalo antes de emitir el paz y salvo.',
+  DESACUERDO_ABIERTO:
+    'Hay un desacuerdo abierto: ciérrenlo antes de emitir el paz y salvo.',
+  SALDO_ANTERIOR_PENDIENTE: 'Todavía queda saldo de antes por pagar.',
+  PARTES_SIN_DAR:
+    'Falta dar o confirmar la parte de algún recibo de servicios.',
 } as const;
 
 /**
@@ -53,24 +79,165 @@ export class PazYSalvoService {
     private readonly almacenamiento: AlmacenamientoService,
   ) {}
 
-  /** Punto único de escritura de la fila; separado para poder probar el fallo y la carrera. */
+  /**
+   * Punto único de escritura de la fila (y de su hecho, en la misma transacción y solo si la fila es nueva);
+   * separado para poder probar el fallo y la carrera.
+   */
   insertarFila(datos: Prisma.DocumentoEmitidoUncheckedCreateInput) {
-    return this.prisma.documentoEmitido.createMany({
-      data: [datos],
-      skipDuplicates: true,
+    return this.prisma.$transaction(async (tx) => {
+      // Mientras se armaba el PDF pudo cambiar un pago (anularse, o abrirse un desacuerdo): se comprueba otra vez con
+      // el contrato bloqueado.
+      await bloquearContrato(tx, datos.contrato_id);
+      const completo = datos.alcance === AlcancePazYSalvo.COMPLETO;
+      const { grupos } = await this.exigirProcedencia(
+        tx,
+        datos.contrato_id,
+        hoyEnBogota(),
+        completo,
+      );
+      // El PDF ya está hecho: si lo que dice cambió mientras tanto, no se guarda.
+      if (
+        completo &&
+        !dicenLoMismo(grupos, datos.contenido as unknown as GruposPazYSalvoDto)
+      ) {
+        throw new ConflictException({
+          codigo: 'PAZ_Y_SALVO_CAMBIO',
+          mensaje:
+            'Algo cambió mientras se hacía. Revísalo e intenta otra vez.',
+        });
+      }
+      const creadas = await tx.documentoEmitido.createMany({
+        data: [datos],
+        skipDuplicates: true,
+      });
+      if (creadas.count === 1) {
+        await registrarHecho(tx, {
+          tipo: 'PAZ_Y_SALVO_EMITIDO',
+          contrato_id: datos.contrato_id,
+          documento_emitido_id: datos.id,
+          quien: elArrendador(datos.arrendador_id),
+          antes: null,
+          despues: {
+            numero: datos.numero,
+            fecha_corte:
+              datos.fecha_corte instanceof Date
+                ? diaDeHecho(datos.fecha_corte)
+                : null,
+            ...(completo && { alcance: AlcancePazYSalvo.COMPLETO }),
+          },
+        });
+      }
+      return creadas;
     });
   }
 
-  private vigenteDelDia(contratoId: string, fechaCorte: Date) {
-    return this.prisma.documentoEmitido.findFirst({
+  private async evaluar(
+    cliente: Prisma.TransactionClient,
+    contratoId: string,
+    hoy: Date,
+    completo: boolean,
+  ): Promise<{
+    procedencia: ProcedenciaPazYSalvo;
+    grupos: GruposPazYSalvoDto | null;
+  }> {
+    const contrato = await cliente.contrato.findUniqueOrThrow({
+      where: { id: contratoId },
+      select: {
+        ...SELECT_PARA_CUENTA,
+        saldo_anterior_centavos: true,
+        _count: { select: { desacuerdos: { where: { resuelto_en: null } } } },
+      },
+    });
+    // El de cánones no mira los servicios: sigue igual.
+    const servicios = completo
+      ? await leerCompleto(cliente, contratoId, hoy)
+      : null;
+    return {
+      procedencia: evaluarProcedencia({
+        estadoContrato: contrato.estado,
+        periodos: periodosDeContrato(contrato, hoy),
+        hoy,
+        pagoPorConfirmar: contrato.pagos.some(
+          (p) => p.estado === EstadoPago.PENDIENTE,
+        ),
+        desacuerdoAbierto:
+          contrato._count.desacuerdos + (servicios?.reclamosAbiertos ?? 0) > 0,
+        saldoAnterior: saldoAnteriorDe(contrato),
+        partesSinDar: servicios?.partes,
+      }),
+      grupos: servicios && { ...servicios.grupos, dice_arrendador: null },
+    };
+  }
+
+  /** 409 PAZ_Y_SALVO_NO_PROCEDE con el motivo en `detalles` si el contrato no está a paz y salvo. */
+  private async exigirProcedencia(
+    cliente: Prisma.TransactionClient,
+    contratoId: string,
+    hoy: Date,
+    completo = false,
+  ) {
+    const evaluacion = await this.evaluar(cliente, contratoId, hoy, completo);
+    const { procedencia } = evaluacion;
+    if (!procedencia.procede) {
+      const { procede, ...detalles } = procedencia;
+      void procede;
+      throw new ConflictException({
+        codigo: 'PAZ_Y_SALVO_NO_PROCEDE',
+        mensaje: MENSAJE_NO_PROCEDE[procedencia.motivo],
+        detalles,
+      });
+    }
+    return evaluacion;
+  }
+
+  /** Qué diría el completo si se emitiera ahora. No guarda nada. */
+  async vistaPrevia(
+    contratoId: string,
+    arrendadorId: string,
+  ): Promise<VistaPreviaPazYSalvoDto> {
+    await this.existeContratoDelArrendador(contratoId, arrendadorId);
+    const { procedencia, grupos } = await this.evaluar(
+      this.prisma,
+      contratoId,
+      hoyEnBogota(),
+      true,
+    );
+    return {
+      procede: procedencia.procede,
+      motivo: procedencia.procede ? null : procedencia.motivo,
+      mensaje: procedencia.procede
+        ? null
+        : MENSAJE_NO_PROCEDE[procedencia.motivo],
+      grupos: grupos!,
+    };
+  }
+
+  /** El completo solo es el mismo si además dice lo mismo: lo que escribe quien arrienda no se pierde. */
+  private async vigenteDelDia(
+    contratoId: string,
+    fechaCorte: Date,
+    contenido: GruposPazYSalvoDto | null = null,
+  ): Promise<DocumentoEmitido | null> {
+    const deHoy = await this.prisma.documentoEmitido.findMany({
       where: {
         contrato_id: contratoId,
         tipo: TipoDocumentoEmitido.PAZ_Y_SALVO,
         fecha_corte: fechaCorte,
         anulado_en: null,
+        alcance: contenido ? AlcancePazYSalvo.COMPLETO : null,
       },
       orderBy: { numero: 'asc' },
     });
+    if (!contenido) return deHoy[0] ?? null;
+    return (
+      deHoy.find((d) => {
+        const guardado = d.contenido as unknown as GruposPazYSalvoDto;
+        return (
+          dicenLoMismo(guardado, contenido) &&
+          mismoTexto(guardado.dice_arrendador, contenido.dice_arrendador)
+        );
+      }) ?? null
+    );
   }
 
   private async aRespuesta(
@@ -97,6 +264,8 @@ export class PazYSalvoService {
         documento.tipo,
       ),
       anulado: documento.anulado_en !== null,
+      alcance: documento.alcance ?? AlcancePazYSalvo.CANONES,
+      grupos: documento.contenido as unknown as GruposPazYSalvoDto | null,
     };
   }
 
@@ -107,11 +276,11 @@ export class PazYSalvoService {
   async emitir(
     contratoId: string,
     arrendadorId: string,
+    pedido: EmitirPazYSalvoDto = {},
   ): Promise<{ documento: PazYSalvoRespuestaDto; creado: boolean }> {
     const contrato = await this.prisma.contrato.findFirst({
       where: { id: contratoId, arrendador_id: arrendadorId },
       select: {
-        ...SELECT_PARA_CUENTA,
         id: true,
         inquilino_nombre: true,
         arrendador: { select: { nombre: true } },
@@ -125,31 +294,29 @@ export class PazYSalvoService {
     }
 
     const hoy = hoyEnBogota();
-    const yaEmitido = await this.vigenteDelDia(contrato.id, hoy);
+    const completo = pedido.alcance === AlcancePazYSalvo.COMPLETO;
+    let contenido: GruposPazYSalvoDto | null = null;
+    if (completo) {
+      const { grupos } = await this.exigirProcedencia(
+        this.prisma,
+        contrato.id,
+        hoy,
+        true,
+      );
+      contenido = {
+        ...grupos!,
+        dice_arrendador: {
+          estado_del_lugar: pedido.estado_del_lugar!,
+          llaves_devueltas: pedido.llaves_devueltas!,
+        },
+      };
+    }
+    const yaEmitido = await this.vigenteDelDia(contrato.id, hoy, contenido);
     if (yaEmitido) {
       return { documento: await this.aRespuesta(yaEmitido), creado: false };
     }
 
-    const procedencia = evaluarProcedencia({
-      estadoContrato: contrato.estado,
-      periodos: periodosDeContrato(contrato, hoy),
-      hoy,
-    });
-    if (!procedencia.procede) {
-      const detalles =
-        procedencia.motivo === 'DEUDA_VENCIDA'
-          ? {
-              motivo: procedencia.motivo,
-              cantidad: procedencia.cantidad,
-              total_pendiente_centavos: procedencia.total_pendiente_centavos,
-            }
-          : { motivo: procedencia.motivo };
-      throw new ConflictException({
-        codigo: 'PAZ_Y_SALVO_NO_PROCEDE',
-        mensaje: MENSAJE_NO_PROCEDE[procedencia.motivo],
-        detalles,
-      });
-    }
+    if (!completo) await this.exigirProcedencia(this.prisma, contrato.id, hoy);
 
     const { documento, creado } = await this.cola.ejecutar(arrendadorId, () =>
       emitirNumerado({
@@ -159,12 +326,18 @@ export class PazYSalvoService {
         arrendadorId,
         contratoId: contrato.id,
         tipo: TipoDocumentoEmitido.PAZ_Y_SALVO,
-        vinculo: { fecha_corte: hoy },
-        existente: () => this.vigenteDelDia(contrato.id, hoy),
+        vinculo: {
+          fecha_corte: hoy,
+          ...(contenido && {
+            alcance: AlcancePazYSalvo.COMPLETO,
+            contenido: contenido as unknown as Prisma.InputJsonObject,
+          }),
+        },
+        existente: () => this.vigenteDelDia(contrato.id, hoy, contenido),
         insertarFila: (datos) => this.insertarFila(datos),
         descripcion: `de paz y salvo al contrato ${contrato.id}`,
-        construirPdf: (contexto) =>
-          construirPdfPazYSalvo({
+        construirPdf: (contexto) => {
+          const datos = {
             etiqueta: contexto.etiqueta,
             numero: contexto.numero,
             emitido_en: contexto.emitidoEn,
@@ -175,7 +348,11 @@ export class PazYSalvoService {
             unidad_nombre: contrato.unidad.nombre,
             codigo_verificacion: contexto.codigo,
             url_verificacion: contexto.urlVerificacion,
-          }),
+          };
+          return contenido
+            ? construirPdfCompleto({ ...datos, grupos: contenido })
+            : construirPdfPazYSalvo(datos);
+        },
       }),
     );
     return { documento: await this.aRespuesta(documento), creado };
@@ -277,6 +454,7 @@ export class PazYSalvoService {
         anulado_en: true,
         fecha_corte: true,
         emitido_en: true,
+        contenido: true,
       },
     });
     if (!documento) {
@@ -287,6 +465,25 @@ export class PazYSalvoService {
       etiqueta: etiquetaDocumento(documento.tipo, documento.numero),
       fecha_corte: documento.fecha_corte ?? documento.emitido_en,
       hash_sha256: documento.hash_sha256,
+      grupos: documento.contenido as unknown as GruposPazYSalvoDto | null,
     };
   }
 }
+
+type DelServidor = Pick<GruposPazYSalvoDto, 'con_respaldo' | 'sin_comprobar'>;
+
+/** Los renglones que arma el servidor. JSONB no conserva el orden de las claves: se comparan por su texto. */
+function dicenLoMismo(a: DelServidor | null, b: DelServidor | null): boolean {
+  const textos = (g: DelServidor | null) =>
+    JSON.stringify(
+      g && [g.con_respaldo, g.sin_comprobar].map((r) => r.map((x) => x.texto)),
+    );
+  return textos(a) === textos(b);
+}
+
+const mismoTexto = (
+  a: DiceElArrendadorDto | null,
+  b: DiceElArrendadorDto | null,
+) =>
+  a?.estado_del_lugar === b?.estado_del_lugar &&
+  a?.llaves_devueltas === b?.llaves_devueltas;

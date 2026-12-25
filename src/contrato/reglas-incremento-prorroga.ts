@@ -11,10 +11,7 @@ import {
   anioIpcParaIncremento,
   incrementoDisponibleDesde,
 } from '../common/incremento-disponible.util';
-import {
-  fechaFinTrasProrroga,
-  mesesDelTerminoInicial,
-} from './aplicar-prorroga';
+import { fechaFinTrasProrroga, mesesParaProrrogar } from './aplicar-prorroga';
 
 // Reglas de incremento (Ley 820, art. 20) y de prórroga (Ley 820, art. 6), UNA sola vez: las usan tanto
 // el POST (que luego escribe en su transacción) como la vista previa (que no escribe nada) para que no
@@ -32,6 +29,7 @@ export const SELECT_CONTRATO_PARA_INCREMENTO = {
   tipo_plantilla: true,
   canon_centavos: true,
   fecha_inicio: true,
+  ultimo_aumento_previo: true,
   incrementos_ipc: {
     select: { fecha_aplicacion: true },
     orderBy: { fecha_aplicacion: 'desc' },
@@ -77,7 +75,8 @@ export async function evaluarIncremento(
 
   const puedeDesde = incrementoDisponibleDesde(
     contrato.fecha_inicio,
-    contrato.incrementos_ipc[0]?.fecha_aplicacion ?? null,
+    contrato.incrementos_ipc[0]?.fecha_aplicacion ??
+      contrato.ultimo_aumento_previo,
   );
   if (hoy.getTime() < puedeDesde.getTime()) {
     throw new ConflictException({
@@ -137,6 +136,7 @@ export const SELECT_CONTRATO_PARA_PRORROGA = {
   estado: true,
   fecha_inicio: true,
   fecha_fin: true,
+  termino_meses: true,
   prorrogas: {
     select: { fecha_fin_anterior: true },
     orderBy: [{ fecha_aplicacion: 'asc' }, { creado_en: 'asc' }],
@@ -188,13 +188,7 @@ export function evaluarProrroga(
     });
   }
 
-  const meses =
-    mesesSolicitados ??
-    mesesDelTerminoInicial(
-      contrato.fecha_inicio,
-      contrato.fecha_fin,
-      contrato.prorrogas[0]?.fecha_fin_anterior ?? null,
-    );
+  const meses = mesesSolicitados ?? mesesParaProrrogar(contrato);
 
   return {
     fecha_fin_actual: contrato.fecha_fin,

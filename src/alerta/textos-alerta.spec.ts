@@ -8,6 +8,7 @@ import {
 
 // Un mes cualquiera: solo importa el formato (mes en español y año de 4 dígitos).
 const PERIODO = new Date('2031-04-01T00:00:00.000Z');
+const PAGO = { periodo: PERIODO, concepto: 'CANON' as const };
 
 describe('textos de alertas', () => {
   it('mesDePeriodo: mes en minúscula y año, sin que la zona horaria lo corra al mes anterior', () => {
@@ -21,14 +22,14 @@ describe('textos de alertas', () => {
   });
 
   it('pago aprobado menciona el mes', () => {
-    expect(textoPagoAprobado(PERIODO)).toBe(
+    expect(textoPagoAprobado(PAGO)).toBe(
       'Tu pago de abril de 2031 fue aprobado.',
     );
   });
 
   describe('pago rechazado', () => {
     it('sin motivo: texto genérico de rechazo', () => {
-      expect(textoPagoRechazado(PERIODO, null, null)).toBe(
+      expect(textoPagoRechazado(PAGO, null, null)).toBe(
         'Tu pago de abril de 2031 fue rechazado.',
       );
     });
@@ -39,7 +40,7 @@ describe('textos de alertas', () => {
       [MotivoRechazoPago.COMPROBANTE_ILEGIBLE, 'el comprobante es ilegible'],
       [MotivoRechazoPago.OTRO, 'otro motivo'],
     ])('con el motivo %s lo dice en lenguaje humano', (motivo, humano) => {
-      expect(textoPagoRechazado(PERIODO, motivo, null)).toBe(
+      expect(textoPagoRechazado(PAGO, motivo, null)).toBe(
         `Tu pago de abril de 2031 fue rechazado: ${humano}.`,
       );
     });
@@ -48,7 +49,7 @@ describe('textos de alertas', () => {
       const mensaje = 'Sube otra foto, por favor <b>clara</b> & "completa"';
       expect(
         textoPagoRechazado(
-          PERIODO,
+          PAGO,
           MotivoRechazoPago.COMPROBANTE_ILEGIBLE,
           mensaje,
         ),
@@ -59,11 +60,7 @@ describe('textos de alertas', () => {
 
     it('un mensaje de 200 caracteres no se recorta', () => {
       const mensaje = 'x'.repeat(200);
-      const texto = textoPagoRechazado(
-        PERIODO,
-        MotivoRechazoPago.OTRO,
-        mensaje,
-      );
+      const texto = textoPagoRechazado(PAGO, MotivoRechazoPago.OTRO, mensaje);
       expect(texto.endsWith(mensaje)).toBe(true);
     });
   });

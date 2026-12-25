@@ -13,12 +13,18 @@ import { calcularEstadoCuenta } from '../common/estado-cuenta.util';
 import { sumarDiasUTC, sumarMesesUTC } from '../common/fechas-contrato.util';
 import { hoyEnBogota, inicioDelDiaBogota } from '../common/hoy-bogota.util';
 import { recalcularEstadoPagoContrato } from '../common/recalcular-estado-pago';
+import { limiteDeAviso } from '../common/limite-aviso.util';
+import {
+  contratosPorDecidir,
+  DIAS_AVISO_POR_DECIDIR,
+} from '../common/por-decidir.util';
 import { fechaFinParaEstadoCuenta } from '../common/terminacion.util';
 import {
   aplicarProrroga,
-  mesesDelTerminoInicial,
+  mesesParaProrrogar,
 } from '../contrato/aplicar-prorroga';
 import { DocumentoContratoService } from '../contrato/documento-contrato.service';
+import { registrarHecho, SISTEMA } from '../hecho/registrar-hecho';
 import { alertarAlInquilinoDelContrato, crearAlerta } from './crear-alerta';
 import { LimpiezaTecnicaService } from './limpieza-tecnica.service';
 import { fechaDeAlerta } from './textos-alerta';
@@ -33,6 +39,8 @@ const SELECT_PAGOS_PARA_ESTADO_CUENTA = {
   periodo: true,
   estado: true,
   monto_centavos: true,
+  medio: true,
+  concepto: true,
 } as const;
 
 export interface ResultadoTarea {
@@ -141,6 +149,7 @@ export class AlertaSchedulerService {
           () => this.ejecutarActivacionContratosProgramados(hoy),
         ],
         ['aviso_contrato_por_vencer', () => this.ejecutarVencimiento(ahora)],
+        ['aviso_contrato_por_decidir', () => this.ejecutarPorDecidir(ahora)],
         ['recordatorio_pago', () => this.ejecutarRecordatorioPago(hoy)],
         ['inquilino_en_mora', () => this.ejecutarInquilinoEnMora(ahora)],
         [
@@ -243,9 +252,12 @@ export class AlertaSchedulerService {
     ahora: Date = new Date(),
   ): Promise<{ alertasPurgadas: number }> {
     const limite = new Date(ahora.getTime() - DIAS_RETENCION_LEIDAS * DIA_MS);
-    const { count } = await this.prisma.alerta.deleteMany({
-      where: { leida: true, leida_en: { lt: limite } },
-    });
+    const viejas = { leida: true, leida_en: { lt: limite } };
+    // Sus envíos al celular (BK1 F7) no sirven sin ellas.
+    const [, { count }] = await this.prisma.$transaction([
+      this.prisma.envioPush.deleteMany({ where: { alerta: viejas } }),
+      this.prisma.alerta.deleteMany({ where: viejas }),
+    ]);
     this.logger.log(
       `Purga de alertas: ${count} alerta(s) leída(s) hace más de ${DIAS_RETENCION_LEIDAS} días borrada(s).`,
     );
@@ -380,18 +392,16 @@ export class AlertaSchedulerService {
           })) !== null;
 
         if (conAviso || haySucesor) {
-          const resultado = await this.prisma.contrato.updateMany({
-            where: {
-              id: candidato.id,
-              estado: EstadoContrato.ACTIVO,
+          vencidos += await this.vencerContrato(
+            candidato.id,
+            EstadoContrato.ACTIVO,
+            {
               fecha_fin: { lt: hoy },
               ...(conAviso
                 ? { aviso_no_renovacion: { is: { cancelado_en: null } } }
                 : {}),
             },
-            data: { estado: EstadoContrato.VENCIDO },
-          });
-          vencidos += resultado.count;
+          );
         } else if (await this.prorrogarAutomaticamente(candidato.id, hoy)) {
           prorrogados += 1;
         }
@@ -411,6 +421,33 @@ export class AlertaSchedulerService {
   }
 
   /**
+   * Pasa un contrato a VENCIDO si sigue en `origen` y cumple `condicion`, y registra el hecho en la misma
+   * transacción. Devuelve 1 si lo cambió y 0 si otra corrida ya lo había hecho (entonces no registra nada).
+   */
+  private vencerContrato(
+    id: string,
+    origen: EstadoContrato,
+    condicion: Prisma.ContratoWhereInput,
+  ): Promise<number> {
+    return this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.contrato.updateMany({
+        where: { ...condicion, id, estado: origen },
+        data: { estado: EstadoContrato.VENCIDO },
+      });
+      if (count === 1) {
+        await registrarHecho(tx, {
+          tipo: 'CONTRATO_VENCIDO',
+          contrato_id: id,
+          quien: SISTEMA,
+          antes: { estado: origen },
+          despues: { estado: EstadoContrato.VENCIDO },
+        });
+      }
+      return count;
+    });
+  }
+
+  /**
    * Prórroga automática (D-1) de un contrato ACTIVO sin aviso vigente, en una
    * sola transacción: por el término inicial, con `fecha_aplicacion` el día
    * siguiente a la fecha de fin anterior. Si el cron perdió días repite hasta
@@ -427,6 +464,7 @@ export class AlertaSchedulerService {
           arrendador_id: true,
           fecha_inicio: true,
           fecha_fin: true,
+          termino_meses: true,
           unidad: { select: { nombre: true } },
           prorrogas: {
             select: { fecha_fin_anterior: true },
@@ -446,11 +484,7 @@ export class AlertaSchedulerService {
         return 0;
       }
 
-      const meses = mesesDelTerminoInicial(
-        contrato.fecha_inicio,
-        contrato.fecha_fin,
-        contrato.prorrogas[0]?.fecha_fin_anterior ?? null,
-      );
+      const meses = mesesParaProrrogar(contrato);
       let fechaFin = contrato.fecha_fin;
       let aplicadas = 0;
       while (
@@ -463,6 +497,7 @@ export class AlertaSchedulerService {
           tipo: TipoProrroga.AUTOMATICA,
           fechaAplicacion: sumarDiasUTC(fechaFin, 1),
           hoy,
+          quien: SISTEMA,
         });
         if (!prorroga) {
           if (aplicadas === 0) {
@@ -535,6 +570,13 @@ export class AlertaSchedulerService {
         if (resultado.count === 0) {
           return false;
         }
+        await registrarHecho(tx, {
+          tipo: 'CONTRATO_TERMINADO',
+          contrato_id: id,
+          quien: SISTEMA,
+          antes: { estado: EstadoContrato.ACTIVO },
+          despues: { estado: EstadoContrato.TERMINADO_ANTICIPADAMENTE },
+        });
         await recalcularEstadoPagoContrato(tx, id, hoy);
         return true;
       });
@@ -573,15 +615,9 @@ export class AlertaSchedulerService {
     let pendientes = 0;
     for (const { id, fecha_fin } of candidatos) {
       if (fecha_fin.getTime() < hoy.getTime()) {
-        const vencido = await this.prisma.contrato.updateMany({
-          where: {
-            id,
-            estado: EstadoContrato.PROGRAMADO,
-            fecha_fin: { lt: hoy },
-          },
-          data: { estado: EstadoContrato.VENCIDO },
+        vencidos += await this.vencerContrato(id, EstadoContrato.PROGRAMADO, {
+          fecha_fin: { lt: hoy },
         });
-        vencidos += vencido.count;
         continue;
       }
 
@@ -599,6 +635,13 @@ export class AlertaSchedulerService {
           if (resultado.count === 0) {
             return false;
           }
+          await registrarHecho(tx, {
+            tipo: 'CONTRATO_ACTIVADO',
+            contrato_id: id,
+            quien: SISTEMA,
+            antes: { estado: EstadoContrato.PROGRAMADO },
+            despues: { estado: EstadoContrato.ACTIVO },
+          });
           await recalcularEstadoPagoContrato(tx, id, hoy);
           return true;
         });
@@ -672,6 +715,49 @@ export class AlertaSchedulerService {
     return { creadas };
   }
 
+  /** BK1 F12: solo al arrendador, desde 15 días antes de la fecha límite y una vez por fecha de fin. */
+  async ejecutarPorDecidir(
+    ahora: Date = new Date(),
+  ): Promise<{ creadas: number }> {
+    const hoy = hoyEnBogota(ahora);
+    const contratos = await this.prisma.contrato.findMany({
+      where: contratosPorDecidir(hoy),
+      select: {
+        id: true,
+        arrendador_id: true,
+        fecha_fin: true,
+        tipo_plantilla: true,
+        unidad: { select: { nombre: true } },
+      },
+    });
+    let creadas = 0;
+    for (const { id, arrendador_id, unidad, ...plazo } of contratos) {
+      const limite = limiteDeAviso(plazo);
+      if (!limite || limite < hoy) continue;
+      const desde = sumarDiasUTC(limite, -DIAS_AVISO_POR_DECIDIR);
+      if (desde > hoy) continue;
+      const evento = {
+        tipo: TipoAlerta.CONTRATO_POR_DECIDIR,
+        contrato_id: id,
+        arrendador_id,
+      };
+      // La de otra fecha de fin quedó antes de esta ventana.
+      if (await this.yaHayAlertaDesde(evento, inicioDelDiaBogota(desde))) {
+        continue;
+      }
+      await crearAlerta(this.prisma, {
+        ...evento,
+        mensaje: `El ${fechaDeAlerta(limite)} es el último día para avisar por escrito si el contrato de la unidad ${unidad.nombre} no sigue. Avisar no basta para terminarlo: revisa qué pide la ley.`,
+        creado_en: ahora,
+      });
+      creadas += 1;
+    }
+    this.logger.log(
+      `Contratos por decidir: ${contratos.length} contrato(s), ${creadas} alerta(s) nueva(s).`,
+    );
+    return { creadas };
+  }
+
   async ejecutarRecordatorioPago(hoy: Date = hoyEnBogota()): Promise<{
     revisados: number;
     creadas: number;
@@ -706,6 +792,7 @@ export class AlertaSchedulerService {
           fecha_fin: fechaFinParaEstadoCuenta(contrato),
           dia_pago: contrato.dia_pago,
           canon_centavos: contrato.canon_centavos,
+          cuentas_desde: contrato.cuentas_desde,
         },
         contrato.incrementos_ipc,
         contrato.pagos,
@@ -854,7 +941,7 @@ export class AlertaSchedulerService {
         ? contrato.incrementos_ipc.reduce((a, b) =>
             b.fecha_aplicacion.getTime() > a.fecha_aplicacion.getTime() ? b : a,
           ).fecha_aplicacion
-        : contrato.fecha_inicio;
+        : (contrato.ultimo_aumento_previo ?? contrato.fecha_inicio);
 
       const proximoAjuste = sumarMesesUTC(referencia, 12);
 

@@ -3,6 +3,7 @@ import { hoyEnBogota } from '../common/hoy-bogota.util';
 import { crearPresupuestoEspera, IaService } from '../ia/ia.service';
 import type { Borrador } from './borradores/borradores.tipos';
 import {
+  type Conversacion,
   ocultarContacto,
   ocultarDatosDelMensaje,
 } from './borradores/conversacion';
@@ -25,9 +26,15 @@ import { PasoAsistente } from './paso-asistente';
 import { leerFuentes, type Precarga } from './precarga';
 import {
   construirPrompt,
+  herramientasUtiles,
   type ResultadoParaModelo,
   type TurnoHistorial,
 } from './prompt-asistente';
+import {
+  preguntaExacta,
+  responderDirecto,
+  type RespuestaDirecta,
+} from './respuestas-directas';
 import { type IdsDelToken, resolverRol } from './resolver-rol';
 import { MAXIMO_TARJETAS, type TarjetaAsistente } from './tarjetas';
 import { comoLista, comoRegistro } from './herramientas/herramientas.registro';
@@ -179,7 +186,6 @@ export class AsistenteService {
     const acciones: AccionConVariantes[] = [];
     const ahora = this.reloj();
     const hoy = describirHoy(ahora);
-    const precarga = await this.precargar(contexto, ahora);
     const llavesDeAcciones = new Set<string>();
     const usadas = new Set<string>();
     const tarjetasDe = new Map<string, TarjetaAsistente | null | undefined>();
@@ -213,6 +219,25 @@ export class AsistenteService {
       }
     };
 
+    // Una sugerencia de la pantalla se responde con los datos del servidor: ni espera ni gasta modelo.
+    const directa = await this.sinModelo(
+      { mensaje, historial, hoy: hoyEnBogota(ahora) },
+      contexto,
+      ahora,
+    );
+    if (directa) {
+      acumular(directa.acciones);
+      resultados.push(...directa.resultados);
+      directa.resultados.forEach((r) => usadas.add(r.herramienta));
+      return salida(
+        directa.texto,
+        elegirTarjetas([directa.tarjeta]),
+        directa.borrador,
+      );
+    }
+    const precarga = await this.precargar(contexto, ahora);
+    const descritas = herramientasUtiles(definiciones, precarga?.datos);
+
     for (let llamada = 1; llamada <= MAXIMO_LLAMADAS; llamada++) {
       // La última llamada (o la que sigue a 3 herramientas) fuerza responder con lo recogido.
       const forzar =
@@ -222,7 +247,7 @@ export class AsistenteService {
 
       const { instruccionSistema, texto } = construirPrompt({
         rol,
-        definiciones,
+        definiciones: descritas,
         hoy,
         precarga: precarga?.datos,
         historial,
@@ -320,6 +345,29 @@ export class AsistenteService {
       });
     }
     return salida(MENSAJE_NO_COMPLETADO);
+  }
+
+  /** null si no es una pregunta exacta o si no se pudo responder: sigue el camino de siempre. */
+  private async sinModelo(
+    conversacion: Conversacion,
+    contexto: ContextoHerramienta,
+    ahora: Date,
+  ): Promise<RespuestaDirecta | null> {
+    const pregunta = preguntaExacta(contexto.rol, conversacion.mensaje);
+    // Con la IA apagada la respuesta sigue siendo 503.
+    if (!pregunta || !this.ia.disponible()) return null;
+    try {
+      return await responderDirecto(pregunta, this.herramientas, {
+        conversacion,
+        contexto,
+        ahora,
+      });
+    } catch {
+      this.logger.warn(
+        `No se pudo responder sin modelo una pregunta exacta (${contexto.rol}).`,
+      );
+      return null;
+    }
   }
 
   /** El resumen inicial es una ayuda: si no se puede armar, el mensaje sigue sin él. */

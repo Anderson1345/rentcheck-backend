@@ -1,0 +1,3 @@
+-- AlterEnum
+ALTER TYPE "TipoHecho" ADD VALUE 'CIERRE_ACEPTADO';
+

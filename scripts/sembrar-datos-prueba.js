@@ -87,9 +87,30 @@ const prisma = new PrismaClient({ adapter });
 
 async function limpiarDatosDeNegocio() {
   // Orden de borrado respetando llaves foráneas: hijos antes que padres.
+  // El registro de hechos solo se puede limpiar con esta variable, local a la transacción.
+  await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT set_config('rentcheck.permitir_limpiar_hechos', 'si', true)`;
+    await tx.hecho.deleteMany();
+    await tx.aceptacionPolitica.deleteMany();
+  });
+  await prisma.envioPush.deleteMany();
+  await prisma.dispositivoPush.deleteMany();
+  await prisma.preferenciaAviso.deleteMany();
   await prisma.alerta.deleteMany();
   await prisma.fotoInventario.deleteMany();
+  await prisma.fotoUnidad.deleteMany();
   await prisma.solicitudMantenimiento.deleteMany();
+  await prisma.documentoEmitido.deleteMany();
+  await prisma.versionDesacuerdo.deleteMany();
+  await prisma.desacuerdo.deleteMany();
+  await prisma.enlacePrivado.deleteMany();
+  await prisma.reclamoParte.deleteMany();
+  await prisma.parteFactura.deleteMany();
+  await prisma.repartoFactura.deleteMany();
+  await prisma.participanteReparto.deleteMany();
+  await prisma.reglaReparto.deleteMany();
+  await prisma.facturaServicio.deleteMany();
+  await prisma.servicioUnidad.deleteMany();
   await prisma.pago.deleteMany();
   await prisma.intentoCodigo.deleteMany();
   await prisma.avisoNoRenovacion.deleteMany();

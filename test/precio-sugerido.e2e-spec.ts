@@ -32,7 +32,7 @@ import {
   registrarArrendador,
 } from './helpers/crear-datos.helper';
 import { enDias, hoyDePrueba } from './helpers/fechas.helper';
-import { limpiarBd } from './helpers/limpiar-bd';
+import { limpiarBd, limpiarHechos } from './helpers/limpiar-bd';
 
 const MILLON = 100_000_000; // $1.000.000 en centavos
 const VARIABLES = [
@@ -194,6 +194,7 @@ describe('POST /unidades/:id/precio-sugerido (e2e, PS-B2)', () => {
 
   beforeEach(async () => {
     canal.reiniciar();
+    await prisma.$transaction(limpiarHechos);
     await prisma.codigoAcceso.deleteMany();
     await prisma.alerta.deleteMany();
     await prisma.documentoContrato.deleteMany();

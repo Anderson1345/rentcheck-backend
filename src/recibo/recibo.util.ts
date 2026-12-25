@@ -46,6 +46,14 @@ export function esCodigoVerificacionValido(texto: string): boolean {
   return FORMATO_CODIGO.test(texto);
 }
 
+/** Base de las direcciones públicas del servidor, sin barra final. */
+export function urlBasePublica(): string {
+  const base = (process.env.URL_PUBLICA_BACKEND ?? '')
+    .trim()
+    .replace(/\/+$/, '');
+  return base === '' ? URL_PUBLICA_POR_DEFECTO : base;
+}
+
 /**
  * Enlace público de verificación (el del QR): `${URL_PUBLICA_BACKEND}/verificar/recibo/${codigo}` o, para el
  * paz y salvo, `.../verificar/paz-y-salvo/${codigo}` (sin barra final en la base). Sin tipo, el del recibo.
@@ -54,12 +62,9 @@ export function urlVerificacion(
   codigo: string,
   tipo: TipoDocumentoEmitido = TipoDocumentoEmitido.RECIBO,
 ): string {
-  const base = (process.env.URL_PUBLICA_BACKEND ?? '')
-    .trim()
-    .replace(/\/+$/, '');
   const ruta =
     tipo === TipoDocumentoEmitido.PAZ_Y_SALVO ? 'paz-y-salvo' : 'recibo';
-  return `${base === '' ? URL_PUBLICA_POR_DEFECTO : base}/verificar/${ruta}/${codigo}`;
+  return `${urlBasePublica()}/verificar/${ruta}/${codigo}`;
 }
 
 /**

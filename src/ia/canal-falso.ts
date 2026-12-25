@@ -107,8 +107,9 @@ function intencionDelInquilino(normal: string): IntencionInquilino {
  */
 function pasoDemoAsistente(solicitud: SolicitudCanal): object {
   const texto = solicitud.texto ?? '';
-  const esInquilino = (solicitud.instruccionSistema ?? '').includes(
-    'mi_estado_de_cuenta',
+  // Sin contratos no se le describe `mi_estado_de_cuenta`: el rol también está escrito.
+  const esInquilino = /mi_estado_de_cuenta|Hablas con un INQUILINO/.test(
+    solicitud.instruccionSistema ?? '',
   );
   const marcaResultados = /(?:^|\n)=== RESULTADOS_HERRAMIENTAS/.exec(texto);
   if (marcaResultados) {

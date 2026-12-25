@@ -27,6 +27,7 @@ import {
   ArrendadorGuard,
   JwtAuthGuard,
 } from '../auth/auth.module';
+import { EstadoCuentaDto } from '../common/dto-estado-cuenta';
 import { ParseIdPipe } from '../common/pipes/parse-id.pipe';
 import {
   CAMPOS_CORREGIR_CONTRATO,
@@ -118,6 +119,7 @@ export class ContratoController {
   @Get(':id/estado-cuenta')
   @ApiOperation({ summary: 'Obtener el estado de cuenta de un contrato' })
   @ApiOkResponse({
+    type: EstadoCuentaDto,
     description: 'Estado de pago derivado y períodos calculados.',
   })
   @ApiNotFoundResponse({
@@ -173,7 +175,7 @@ export class ContratoController {
     summary:
       'Corregir los datos del inquilino escritos en un contrato sin vincular',
     description:
-      'Corrige nombre, teléfono y/o cédula tal como los escribió el arrendador (nombre y teléfono sin espacios sobrantes y no vacíos; cédula normalizada de 5 a 20 caracteres). Nunca modifica el perfil global de la persona. Si cambia la cédula, el contrato se reasigna a la identidad de esa cédula (se crea si no existe, se reutiliza sin tocarla si existe; la respuesta es idéntica en los dos casos) y el código de acceso se regenera: el anterior deja de servir y el nuevo (formato RC-AB3D-9KPX) viaja en `codigo_acceso`. Cambiar solo nombre o teléfono no regenera el código. Mismas condiciones de edición y misma generación de PDF (nueva versión de CONTRATO_ORIGINAL si cambia el nombre o la cédula) que PATCH /contratos/:id.',
+      'Corrige nombre, teléfono y/o cédula tal como los escribió el arrendador (nombre y teléfono sin espacios sobrantes y no vacíos; cédula normalizada de 5 a 20 caracteres). Nunca modifica el perfil global de la persona. Si cambia la cédula, el contrato se reasigna a la identidad de esa cédula (se crea si no existe, se reutiliza sin tocarla si existe; la respuesta es idéntica en los dos casos) y el código de acceso se regenera: el anterior deja de servir y el nuevo (formato RC-AB3D-9KPX) viaja en `codigo_acceso`. Cambiar solo nombre o teléfono no regenera el código. Si el contrato se registró sin cédula, agregarla (y solo eso) se permite aunque ya esté vinculado o tenga pagos; vinculado, no cambia de cuenta ni de código. Mismas condiciones de edición y misma generación de PDF (nueva versión de CONTRATO_ORIGINAL si cambia el nombre o la cédula) que PATCH /contratos/:id.',
   })
   @ApiOkResponse({
     description:
@@ -258,7 +260,8 @@ export class ContratoController {
       'Solo si pasaron 12 meses desde el último incremento (o desde el inicio). Usa el IPC del año calendario anterior; en vivienda el porcentaje no puede superarlo. No cambia la fecha de fin. Genera el otrosí de incremento (documento nuevo; el contrato original no se toca). Cuerpo opcional `confirmar_supera_tope` (boolean): si el canon nuevo supera el tope legal de la vivienda, se rechaza con 409 CANON_SUPERA_TOPE_LEGAL salvo que se envíe `true`.',
   })
   @ApiCreatedResponse({
-    description: 'Contrato con el canon nuevo e incremento registrado.',
+    description:
+      'Contrato con el canon nuevo e incremento registrado. En un arriendo que ya existía trae `genera_otrosi: false`.',
   })
   @ApiBadRequestResponse({
     description:
@@ -286,7 +289,8 @@ export class ContratoController {
       'Solo dentro de los 90 días previos al vencimiento. Alarga la fecha de fin (por defecto, por el término inicial) sin cambiar el canon, registra la prórroga y genera el otrosí de prórroga (documento nuevo; el contrato original no se toca).',
   })
   @ApiCreatedResponse({
-    description: 'Contrato con la nueva fecha de fin y prórroga registrada.',
+    description:
+      'Contrato con la nueva fecha de fin y prórroga registrada. En un arriendo que ya existía trae `genera_otrosi: false`.',
   })
   @ApiBadRequestResponse({ description: 'Cuerpo inválido (VALIDACION).' })
   @ApiNotFoundResponse({
@@ -332,7 +336,7 @@ export class ContratoController {
   })
   @ApiCreatedResponse({
     description:
-      '{ generados: [{ tipo, version }], ya_existian: n }. Si un documento no puede generarse, 500 DOCUMENTO_NO_GENERADO con los ya generados en detalles.',
+      '{ generados: [{ tipo, version }], ya_existian: n } (y `genera_otrosi: false` en un arriendo que ya existía, donde no se genera nada). Si un documento no puede generarse, 500 DOCUMENTO_NO_GENERADO con los ya generados en detalles.',
   })
   @ApiNotFoundResponse({
     description: 'Contrato no encontrado o no pertenece al arrendador.',
@@ -368,6 +372,7 @@ export class ContratoController {
       id,
       { unidad: { inmueble: { arrendador_id: arrendadorId } } },
       RolSolicitante.ARRENDADOR,
+      arrendadorId,
       dto.motivo,
     );
   }
@@ -395,6 +400,7 @@ export class ContratoController {
       id,
       { unidad: { inmueble: { arrendador_id: arrendadorId } } },
       RolSolicitante.ARRENDADOR,
+      arrendadorId,
     );
   }
 
@@ -481,6 +487,7 @@ export class ContratoController {
       id,
       { unidad: { inmueble: { arrendador_id: arrendadorId } } },
       RolSolicitante.ARRENDADOR,
+      arrendadorId,
       dto.motivo,
       dto.fecha_efectiva,
     );
@@ -510,6 +517,7 @@ export class ContratoController {
       id,
       { unidad: { inmueble: { arrendador_id: arrendadorId } } },
       RolSolicitante.ARRENDADOR,
+      arrendadorId,
     );
   }
 
@@ -537,6 +545,7 @@ export class ContratoController {
       id,
       { unidad: { inmueble: { arrendador_id: arrendadorId } } },
       RolSolicitante.ARRENDADOR,
+      arrendadorId,
     );
   }
 }

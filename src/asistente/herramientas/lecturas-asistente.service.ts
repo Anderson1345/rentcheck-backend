@@ -86,16 +86,37 @@ export class LecturasAsistenteService {
         ...SELECT_PARA_CUENTA,
         id: true,
         creado_en: true,
+        saldo_anterior_centavos: true,
         unidad: SELECT_LUGAR,
         pagos: {
           select: {
             periodo: true,
             estado: true,
             monto_centavos: true,
+            medio: true,
+            concepto: true,
             fecha_reportada: true,
             creado_en: true,
           },
         },
+      },
+    });
+  }
+
+  /** Hasta cuándo va cada contrato vigente suyo. */
+  plazosDelInquilino(inquilinoId: string) {
+    return this.prisma.contrato.findMany({
+      where: {
+        inquilino_id: inquilinoId,
+        vinculado_en: { not: null },
+        estado: EstadoContrato.ACTIVO,
+      },
+      orderBy: [{ fecha_fin: 'asc' }, { id: 'asc' }],
+      select: {
+        id: true,
+        fecha_fin: true,
+        tipo_plantilla: true,
+        unidad: SELECT_LUGAR,
       },
     });
   }

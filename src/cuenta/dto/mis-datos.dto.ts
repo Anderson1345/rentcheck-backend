@@ -1,0 +1,477 @@
+import { ApiProperty } from '@nestjs/swagger';
+import {
+  ConceptoPago,
+  EstadoContrato,
+  EstadoPago,
+  EstadoParte,
+  EstadoSolicitudMantenimiento,
+  GrupoAviso,
+  MedioAceptacionPolitica,
+  MedioPago,
+  ModoServicio,
+  MotivoReclamoParte,
+  RespuestaInquilinoPago,
+  RolSolicitante,
+  TipoHecho,
+  TipoServicio,
+  UrgenciaMantenimiento,
+} from '@prisma/client';
+import { DatosFichaDto } from '../../inmueble/ficha/dto/ficha.dto';
+
+// Respuesta de GET /cuenta/mis-datos (BK1 F5). Los archivos se nombran, no se incluyen: se abren desde la app.
+// Dinero en centavos; los días van como AAAA-MM-DD y los momentos como fecha y hora.
+
+export class MiCuentaDto {
+  @ApiProperty()
+  nombre!: string;
+
+  @ApiProperty({ type: String, nullable: true })
+  correo!: string | null;
+
+  @ApiProperty({ type: Date, nullable: true })
+  correo_verificado_en!: Date | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  telefono!: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  cedula!: string | null;
+
+  @ApiProperty()
+  tiene_foto_de_cedula!: boolean;
+
+  /** Solo quien arrienda. */
+  @ApiProperty({ type: String, nullable: true })
+  llave_breb!: string | null;
+
+  @ApiProperty()
+  creada_en!: Date;
+}
+
+export class MiAceptacionDto {
+  @ApiProperty()
+  version!: string;
+
+  @ApiProperty({
+    enum: MedioAceptacionPolitica,
+    enumName: 'MedioAceptacionPolitica',
+  })
+  medio!: MedioAceptacionPolitica;
+
+  @ApiProperty()
+  aceptada_en!: Date;
+}
+
+export class MiServicioDto {
+  @ApiProperty({ enum: TipoServicio, enumName: 'TipoServicio' })
+  servicio!: TipoServicio;
+
+  @ApiProperty({ enum: ModoServicio, enumName: 'ModoServicio' })
+  modo!: ModoServicio;
+
+  @ApiProperty({ type: String, nullable: true })
+  numero_cuenta!: string | null;
+
+  @ApiProperty({ example: '2026-12' })
+  desde!: string;
+}
+
+export class MiFacturaServicioDto {
+  @ApiProperty({ enum: TipoServicio, enumName: 'TipoServicio' })
+  servicio!: TipoServicio;
+
+  @ApiProperty({ example: '2026-12' })
+  mes!: string;
+
+  @ApiProperty()
+  valor_centavos!: number;
+
+  @ApiProperty()
+  deuda_anterior_centavos!: number;
+
+  @ApiProperty({ type: String, nullable: true })
+  numero_cuenta!: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  numero_factura!: string | null;
+
+  @ApiProperty({ enum: RolSolicitante, enumName: 'RolSolicitante' })
+  subida_por!: RolSolicitante;
+
+  @ApiProperty({ type: String, nullable: true, example: '2026-12-10' })
+  pagada_en!: string | null;
+
+  @ApiProperty({
+    enum: RolSolicitante,
+    enumName: 'RolSolicitante',
+    nullable: true,
+  })
+  pago_anotado_por!: RolSolicitante | null;
+
+  @ApiProperty()
+  tiene_foto!: boolean;
+
+  @ApiProperty()
+  tiene_comprobante!: boolean;
+
+  @ApiProperty()
+  anulada!: boolean;
+
+  /** Lo que se escribió al anularla. */
+  @ApiProperty({ type: String, nullable: true })
+  mensaje!: string | null;
+}
+
+export class MiReclamoDto {
+  @ApiProperty({ enum: MotivoReclamoParte, enumName: 'MotivoReclamoParte' })
+  motivo!: MotivoReclamoParte;
+
+  @ApiProperty({ type: String, nullable: true })
+  texto!: string | null;
+
+  @ApiProperty()
+  tiene_foto!: boolean;
+
+  @ApiProperty({ type: String, nullable: true })
+  respuesta!: string | null;
+
+  @ApiProperty()
+  creado_en!: Date;
+}
+
+export class MiParteDeReciboDto {
+  @ApiProperty({ enum: TipoServicio, enumName: 'TipoServicio' })
+  servicio!: TipoServicio;
+
+  @ApiProperty({ example: '2026-12' })
+  mes!: string;
+
+  /** Cada cambio del reparto es una versión. */
+  @ApiProperty()
+  version!: number;
+
+  @ApiProperty()
+  valor_centavos!: number;
+
+  @ApiProperty()
+  entregado_centavos!: number;
+
+  @ApiProperty({ enum: EstadoParte, enumName: 'EstadoParte' })
+  estado!: EstadoParte;
+
+  @ApiProperty({ enum: MedioPago, enumName: 'MedioPago', nullable: true })
+  medio!: MedioPago | null;
+}
+
+export class MiUnidadDto {
+  @ApiProperty()
+  nombre!: string;
+
+  @ApiProperty()
+  tipo!: string;
+
+  @ApiProperty()
+  canon_base_centavos!: number;
+
+  @ApiProperty({ type: () => DatosFichaDto })
+  ficha!: DatosFichaDto;
+
+  /** El espacio de cada foto de la ficha. */
+  @ApiProperty({ type: [String] })
+  fotos_de_la_ficha!: string[];
+
+  /** Quién paga cada servicio, con sus cambios. */
+  @ApiProperty({ type: () => [MiServicioDto] })
+  servicios!: MiServicioDto[];
+}
+
+export class MiInmuebleDto {
+  @ApiProperty()
+  direccion!: string;
+
+  @ApiProperty({ type: String, nullable: true })
+  barrio!: string | null;
+
+  @ApiProperty()
+  ciudad!: string;
+
+  @ApiProperty({ type: Number, nullable: true })
+  estrato!: number | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  matricula_inmobiliaria!: string | null;
+
+  @ApiProperty({ type: Number, nullable: true })
+  avaluo_catastral_centavos!: number | null;
+
+  @ApiProperty({ type: Number, nullable: true })
+  avaluo_anio!: number | null;
+
+  @ApiProperty({ type: Number, nullable: true })
+  valor_comercial_centavos!: number | null;
+
+  @ApiProperty({ type: () => [MiUnidadDto] })
+  unidades!: MiUnidadDto[];
+
+  /** Tipos de los documentos guardados. */
+  @ApiProperty({ type: [String] })
+  documentos!: string[];
+
+  /** Las que son de varias unidades. Las de cada arriendo van en su contrato. */
+  @ApiProperty({ type: () => [MiFacturaServicioDto] })
+  facturas_compartidas!: MiFacturaServicioDto[];
+}
+
+export class PersonaDelContratoDto {
+  @ApiProperty()
+  nombre!: string;
+
+  @ApiProperty({ type: String, nullable: true })
+  cedula!: string | null;
+
+  @ApiProperty()
+  telefono!: string;
+}
+
+export class MiPagoDto {
+  @ApiProperty({ example: '2026-12-01' })
+  mes!: string;
+
+  @ApiProperty({ enum: ConceptoPago, enumName: 'ConceptoPago' })
+  concepto!: ConceptoPago;
+
+  @ApiProperty()
+  monto_centavos!: number;
+
+  @ApiProperty({ example: '2026-12-05' })
+  fecha!: string;
+
+  @ApiProperty({ enum: EstadoPago, enumName: 'EstadoPago' })
+  estado!: EstadoPago;
+
+  @ApiProperty({ enum: MedioPago, enumName: 'MedioPago', nullable: true })
+  medio!: MedioPago | null;
+
+  @ApiProperty({ enum: RolSolicitante, enumName: 'RolSolicitante' })
+  registrado_por!: RolSolicitante;
+
+  @ApiProperty({ type: String, nullable: true })
+  entregado_por!: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  recibido_por!: string | null;
+
+  /** Lo que escribió quien arrienda al no aprobarlo o al anularlo. */
+  @ApiProperty({ type: String, nullable: true })
+  mensaje!: string | null;
+
+  @ApiProperty({
+    enum: RespuestaInquilinoPago,
+    enumName: 'RespuestaInquilinoPago',
+    nullable: true,
+  })
+  respuesta!: RespuestaInquilinoPago | null;
+
+  @ApiProperty()
+  tiene_comprobante!: boolean;
+
+  /** Etiqueta del recibo, si ya se emitió. */
+  @ApiProperty({ type: String, nullable: true, example: 'R-000123' })
+  recibo!: string | null;
+}
+
+export class MiPazYSalvoDto {
+  @ApiProperty({ example: 'PS-000045' })
+  numero!: string;
+
+  @ApiProperty({ type: String, nullable: true, example: '2026-12-05' })
+  hasta!: string | null;
+
+  /** Lo que escribió quien arrienda. Solo en el completo. */
+  @ApiProperty({ type: String, nullable: true })
+  estado_del_lugar!: string | null;
+
+  @ApiProperty({ type: Boolean, nullable: true })
+  llaves_devueltas!: boolean | null;
+}
+
+export class MiVersionDto {
+  @ApiProperty({ enum: RolSolicitante, enumName: 'RolSolicitante' })
+  autor!: RolSolicitante;
+
+  @ApiProperty({ type: String, nullable: true })
+  texto!: string | null;
+
+  @ApiProperty()
+  tiene_foto!: boolean;
+
+  @ApiProperty()
+  creada_en!: Date;
+}
+
+export class MiArregloDto {
+  @ApiProperty()
+  unidad!: string;
+
+  @ApiProperty()
+  descripcion!: string;
+
+  @ApiProperty({
+    enum: UrgenciaMantenimiento,
+    enumName: 'UrgenciaMantenimiento',
+  })
+  urgencia!: UrgenciaMantenimiento;
+
+  @ApiProperty({
+    enum: EstadoSolicitudMantenimiento,
+    enumName: 'EstadoSolicitudMantenimiento',
+  })
+  estado!: EstadoSolicitudMantenimiento;
+
+  @ApiProperty()
+  tiene_adjunto!: boolean;
+
+  @ApiProperty()
+  pedido_en!: Date;
+}
+
+export class MiContratoDto {
+  @ApiProperty()
+  unidad!: string;
+
+  @ApiProperty()
+  direccion!: string;
+
+  @ApiProperty({ enum: EstadoContrato, enumName: 'EstadoContrato' })
+  estado!: EstadoContrato;
+
+  @ApiProperty()
+  arrendador!: string;
+
+  /** Como quedó escrita en el contrato, que puede no ser igual a la de la cuenta. */
+  @ApiProperty({ type: () => PersonaDelContratoDto })
+  inquilino!: PersonaDelContratoDto;
+
+  @ApiProperty()
+  canon_centavos!: number;
+
+  @ApiProperty({ type: Number, nullable: true })
+  deposito_centavos!: number | null;
+
+  @ApiProperty({ type: Number, nullable: true })
+  saldo_anterior_centavos!: number | null;
+
+  @ApiProperty()
+  dia_pago!: number;
+
+  @ApiProperty()
+  forma_pago!: string;
+
+  @ApiProperty({ example: '2026-01-15' })
+  fecha_inicio!: string;
+
+  @ApiProperty({ example: '2027-01-14' })
+  fecha_fin!: string;
+
+  @ApiProperty({ type: Date, nullable: true })
+  vinculado_en!: Date | null;
+
+  /** Solo quien arrienda: lo que escribió para que le paguen. */
+  @ApiProperty({ type: String, nullable: true })
+  datos_para_pagar!: string | null;
+
+  /** Solo quien arrienda. */
+  @ApiProperty({ type: String, nullable: true })
+  fiador_o_poliza!: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  motivo_de_terminacion!: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  motivo_de_no_renovar!: string | null;
+
+  /** Tipo y versión de cada PDF o página guardada. */
+  @ApiProperty({ type: [String], example: ['CONTRATO_ORIGINAL v1'] })
+  documentos!: string[];
+
+  /** Zona y momento de cada foto de entrega o devolución. */
+  @ApiProperty({ type: [String], example: ['Cocina (ENTREGA)'] })
+  fotos_del_lugar!: string[];
+
+  @ApiProperty({ type: () => [MiPagoDto] })
+  pagos!: MiPagoDto[];
+
+  @ApiProperty({ type: () => [MiPazYSalvoDto] })
+  paz_y_salvos!: MiPazYSalvoDto[];
+
+  @ApiProperty({ type: () => [MiVersionDto] })
+  versiones_de_desacuerdos!: MiVersionDto[];
+
+  @ApiProperty({ type: () => [MiFacturaServicioDto] })
+  facturas_de_servicios!: MiFacturaServicioDto[];
+
+  @ApiProperty({ type: () => [MiParteDeReciboDto] })
+  partes_de_recibos!: MiParteDeReciboDto[];
+
+  @ApiProperty({ type: () => [MiReclamoDto] })
+  reclamos_de_recibos!: MiReclamoDto[];
+}
+
+export class MiCambioDto {
+  @ApiProperty({ enum: TipoHecho, enumName: 'TipoHecho' })
+  tipo!: TipoHecho;
+
+  @ApiProperty()
+  ocurrido_en!: Date;
+}
+
+export class MiAvisoDto {
+  @ApiProperty()
+  mensaje!: string;
+
+  @ApiProperty()
+  creado_en!: Date;
+}
+
+export class MisDatosDto {
+  @ApiProperty()
+  generado_en!: Date;
+
+  @ApiProperty({ enum: RolSolicitante, enumName: 'RolSolicitante' })
+  rol!: RolSolicitante;
+
+  @ApiProperty({ type: () => MiCuentaDto })
+  cuenta!: MiCuentaDto;
+
+  @ApiProperty({ type: () => [MiAceptacionDto] })
+  politica_aceptada!: MiAceptacionDto[];
+
+  /** Solo quien arrienda; vacío para quien vive en arriendo. */
+  @ApiProperty({ type: () => [MiInmuebleDto] })
+  inmuebles!: MiInmuebleDto[];
+
+  @ApiProperty({ type: () => [MiContratoDto] })
+  contratos!: MiContratoDto[];
+
+  @ApiProperty({ type: () => [MiArregloDto] })
+  arreglos!: MiArregloDto[];
+
+  @ApiProperty({ type: () => [MiAvisoDto] })
+  avisos!: MiAvisoDto[];
+
+  /** En cuántos celulares recibe avisos. */
+  @ApiProperty()
+  celulares_con_avisos!: number;
+
+  /** Los grupos de avisos que apagó. */
+  @ApiProperty({ enum: GrupoAviso, enumName: 'GrupoAviso', isArray: true })
+  avisos_apagados!: GrupoAviso[];
+
+  /** Lo que hizo esta cuenta, según el registro de cambios. */
+  @ApiProperty({ type: () => [MiCambioDto] })
+  cambios_que_hiciste!: MiCambioDto[];
+
+  /** Cuántas veces usó la inteligencia artificial. Lo que escribió no se guarda. */
+  @ApiProperty()
+  usos_de_ia!: number;
+}

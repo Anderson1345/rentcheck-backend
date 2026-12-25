@@ -37,6 +37,21 @@ export function generarPdf(
   });
 }
 
+/** Como `generarPdf`, pero sale por flujo a medida que se escribe y puede tener varias páginas. */
+export function crearPdfPorFlujo(
+  info: { titulo: string; asunto: string },
+  dibujar: (doc: PDFKit.PDFDocument) => void,
+): PDFKit.PDFDocument {
+  const documento = new PDFDocument({
+    size: 'A4',
+    margin: MARGEN,
+    info: { Title: info.titulo, Author: 'RentCheck', Subject: info.asunto },
+  });
+  dibujar(documento);
+  documento.end();
+  return documento;
+}
+
 export function linea(doc: PDFKit.PDFDocument, y: number): void {
   doc
     .moveTo(MARGEN, y)

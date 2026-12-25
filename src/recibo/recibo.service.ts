@@ -14,6 +14,8 @@ import { AlmacenamientoService } from '../almacenamiento/almacenamiento.service'
 import { exigirContratoDelArrendador } from '../common/contrato-del-arrendador';
 import { contratoVinculadoDelInquilino } from '../common/contrato-vinculado-inquilino';
 import { firmarTolerante } from '../common/firma-tolerante';
+import { bloquearContrato } from '../contrato/reglas-contrato';
+import { registrarHecho, SISTEMA } from '../hecho/registrar-hecho';
 import { PrismaService } from '../prisma/prisma.service';
 import { ColaPorClave } from './cola-por-clave';
 import {
@@ -38,6 +40,11 @@ const SELECT_PAGO_PARA_RECIBO = {
   monto_centavos: true,
   fecha_reportada: true,
   periodo: true,
+  concepto: true,
+  medio: true,
+  registrado_por: true,
+  entregado_por: true,
+  recibido_por: true,
   arrendador: { select: { nombre: true } },
   contrato: {
     select: {
@@ -76,11 +83,39 @@ export class ReciboService {
     private readonly almacenamiento: AlmacenamientoService,
   ) {}
 
-  /** Punto único de escritura de la fila; separado para poder probar el fallo y la carrera. */
+  /**
+   * Punto único de escritura de la fila (y de su hecho, en la misma transacción y solo si la fila es nueva);
+   * separado para poder probar el fallo y la carrera.
+   */
   insertarFila(datos: Prisma.DocumentoEmitidoUncheckedCreateInput) {
-    return this.prisma.documentoEmitido.createMany({
-      data: [datos],
-      skipDuplicates: true,
+    return this.prisma.$transaction(async (tx) => {
+      // Mientras se armaba el PDF el pago pudo anularse: con el contrato bloqueado se comprueba otra vez.
+      if (datos.pago_id) {
+        await bloquearContrato(tx, datos.contrato_id);
+        const pago = await tx.pago.findUniqueOrThrow({
+          where: { id: datos.pago_id },
+          select: { estado: true },
+        });
+        if (pago.estado !== EstadoPago.APROBADO) {
+          throw errorPagoNoAprobado();
+        }
+      }
+      const creadas = await tx.documentoEmitido.createMany({
+        data: [datos],
+        skipDuplicates: true,
+      });
+      if (creadas.count === 1) {
+        await registrarHecho(tx, {
+          tipo: 'RECIBO_EMITIDO',
+          contrato_id: datos.contrato_id,
+          documento_emitido_id: datos.id,
+          pago_id: datos.pago_id ?? undefined,
+          quien: SISTEMA,
+          antes: null,
+          despues: { numero: datos.numero },
+        });
+      }
+      return creadas;
     });
   }
 
@@ -132,8 +167,13 @@ export class ReciboService {
             inmueble_direccion: pago.contrato.unidad.inmueble.direccion,
             unidad_nombre: pago.contrato.unidad.nombre,
             periodo: pago.periodo,
+            concepto: pago.concepto,
             monto_centavos: pago.monto_centavos,
             fecha_reportada: pago.fecha_reportada,
+            medio: pago.medio,
+            anotado_por: pago.registrado_por,
+            entregado_por: pago.entregado_por,
+            recibido_por: pago.recibido_por,
             url_verificacion: contexto.urlVerificacion,
           }),
       }),
@@ -234,6 +274,7 @@ export class ReciboService {
       select: {
         id: true,
         periodo: true,
+        concepto: true,
         monto_centavos: true,
         documento_emitido: {
           select: {
@@ -251,6 +292,7 @@ export class ReciboService {
       pagos.map(async (pago) => ({
         pago_id: pago.id,
         periodo: pago.periodo,
+        concepto: pago.concepto,
         monto_centavos: pago.monto_centavos,
         recibo: pago.documento_emitido
           ? await this.aRespuesta(pago.documento_emitido)
@@ -304,6 +346,7 @@ export class ReciboService {
           select: {
             fecha_reportada: true,
             periodo: true,
+            concepto: true,
             monto_centavos: true,
           },
         },
@@ -318,6 +361,7 @@ export class ReciboService {
       fecha_pago: documento.pago.fecha_reportada,
       monto_centavos: documento.pago.monto_centavos,
       periodo: documento.pago.periodo,
+      concepto: documento.pago.concepto,
       hash_sha256: documento.hash_sha256,
     };
   }

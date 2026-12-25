@@ -55,3 +55,11 @@ export function fechaDeTexto(fecha: string | Date): string {
     .split('-');
   return `${dia}/${mes}/${anio}`;
 }
+
+/** Día 1 del mes de hoy en Bogotá, corrido `meses` meses: `primerDiaDelMes(-1)` es el del mes pasado. */
+export function primerDiaDelMes(meses = 0): string {
+  const hoy = hoyDePrueba();
+  return fechaISO(
+    new Date(Date.UTC(hoy.getUTCFullYear(), hoy.getUTCMonth() + meses, 1)),
+  );
+}

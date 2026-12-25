@@ -157,6 +157,10 @@ export class HerramientasAsistenteService {
     );
   }
 
+  async plazosDelInquilino(inquilinoId: string) {
+    return await this.lecturas.plazosDelInquilino(inquilinoId);
+  }
+
   async ejecutar(
     nombre: string,
     parametros: unknown,

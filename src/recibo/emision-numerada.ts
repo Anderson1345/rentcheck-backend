@@ -1,6 +1,6 @@
 import { Logger } from '@nestjs/common';
 import { DocumentoEmitido, Prisma, TipoDocumentoEmitido } from '@prisma/client';
-import { createHash } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
 import { AlmacenamientoService } from '../almacenamiento/almacenamiento.service';
 import { PrismaService } from '../prisma/prisma.service';
 import {
@@ -30,7 +30,10 @@ export interface OpcionesEmisionNumerada {
   contratoId: string;
   tipo: TipoDocumentoEmitido;
   /** Lo que distingue a este documento: el pago (recibo) o la fecha de corte (paz y salvo). */
-  vinculo: { pago_id?: string; fecha_corte?: Date };
+  vinculo: Pick<
+    Prisma.DocumentoEmitidoUncheckedCreateInput,
+    'pago_id' | 'fecha_corte' | 'alcance' | 'contenido'
+  >;
   /**
    * Relee el documento si otra petición ya lo creó (se llama en cada intento, dentro de la cola del
    * arrendador). null si todavía no existe.
@@ -92,6 +95,7 @@ export async function emitirNumerado(
     let creadas: number;
     try {
       ({ count: creadas } = await op.insertarFila({
+        id: randomUUID(),
         arrendador_id: op.arrendadorId,
         contrato_id: op.contratoId,
         tipo: op.tipo,
@@ -100,8 +104,9 @@ export async function emitirNumerado(
         ruta,
         hash_sha256: hash,
         emitido_en: emitidoEn,
-        pago_id: op.vinculo.pago_id ?? null,
-        fecha_corte: op.vinculo.fecha_corte ?? null,
+        pago_id: null,
+        fecha_corte: null,
+        ...op.vinculo,
       }));
     } catch (error) {
       await eliminarArchivoHuerfano(op, ruta);

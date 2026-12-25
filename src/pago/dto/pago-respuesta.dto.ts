@@ -1,12 +1,23 @@
 import { ApiProperty } from '@nestjs/swagger';
 import {
+  ConceptoPago,
   EstadoContrato,
   EstadoPago,
+  MedioHecho,
+  MedioPago,
+  MotivoAnulacionPago,
   MotivoRechazoPago,
+  RespuestaInquilinoPago,
+  RolSolicitante,
   TipoPlantillaContrato,
   TipoUnidad,
   UsoPermitido,
 } from '@prisma/client';
+import { DesacuerdoDto } from '../desacuerdo/dto';
+import {
+  SITUACIONES_PAGO,
+  type SituacionPago,
+} from '../desacuerdo/situacion-pago';
 
 // Respuestas de los endpoints de pagos (B-57, parte de pagos). Las clases solo DESCRIBEN lo que ya
 // devuelve el servicio (src/pago/pago.service.ts, INCLUDE_PAGO y exponerUrlFirmada): no cambian
@@ -78,8 +89,9 @@ export class UnidadDePagoDto {
   @ApiProperty({ type: Number, nullable: true })
   ocupantes_maximos!: number | null;
 
-  @ApiProperty()
-  acepta_mascotas!: boolean;
+  /** null si no se ha dicho. */
+  @ApiProperty({ type: Boolean, nullable: true })
+  acepta_mascotas!: boolean | null;
 
   @ApiProperty({ enum: UsoPermitido, enumName: 'UsoPermitido' })
   uso_permitido!: UsoPermitido;
@@ -103,8 +115,9 @@ export class InquilinoDePagoDto {
   @ApiProperty()
   nombre!: string;
 
-  @ApiProperty()
-  cedula!: string;
+  /** null si el arriendo se registró sin cédula. */
+  @ApiProperty({ type: String, nullable: true })
+  cedula!: string | null;
 
   @ApiProperty()
   telefono!: string;
@@ -174,6 +187,10 @@ export class PagoCreadoDto {
   @ApiProperty({ type: String, format: 'date-time' })
   periodo!: Date;
 
+  /** SALDO_ANTERIOR: abona al saldo de antes, no a un mes (`periodo` no se muestra y `periodo_cuenta` es null). */
+  @ApiProperty({ enum: ConceptoPago, enumName: 'ConceptoPago' })
+  concepto!: ConceptoPago;
+
   @ApiProperty({ enum: EstadoPago, enumName: 'EstadoPago' })
   estado!: EstadoPago;
 
@@ -194,6 +211,67 @@ export class PagoCreadoDto {
 
   @ApiProperty({ type: String, nullable: true })
   mensaje_rechazo!: string | null;
+
+  /**
+   * Cuándo el arrendador lo aprobó o no lo aprobó. null si sigue pendiente, si otro reporte lo reemplazó o si
+   * se resolvió antes de que RentCheck guardara este dato (no se sabe cuándo).
+   */
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  resuelto_en!: Date | null;
+
+  /**
+   * Lo que se le dice a la persona. EN_DESACUERDO manda sobre los demás mientras el desacuerdo siga abierto, pero no
+   * cambia la cuenta: para sumar se mira `estado`.
+   */
+  @ApiProperty({ enum: SITUACIONES_PAGO, enumName: 'SituacionPago' })
+  situacion!: SituacionPago;
+
+  /** null si no se dijo (todos los pagos anteriores a esta función). */
+  @ApiProperty({ enum: MedioPago, enumName: 'MedioPago', nullable: true })
+  medio!: MedioPago | null;
+
+  /** INQUILINO: lo reportó. ARRENDADOR: lo anotó y nació aprobado. */
+  @ApiProperty({ enum: RolSolicitante, enumName: 'RolSolicitante' })
+  quien_anoto!: RolSolicitante;
+
+  @ApiProperty({ type: String, nullable: true })
+  entregado_por!: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  recibido_por!: string | null;
+
+  /** Qué respondió el inquilino a un pago que anotó el arrendador; null si no ha respondido. */
+  @ApiProperty({
+    enum: RespuestaInquilinoPago,
+    enumName: 'RespuestaInquilinoPago',
+    nullable: true,
+  })
+  respuesta_inquilino!: RespuestaInquilinoPago | null;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  respondido_en!: Date | null;
+
+  /** APP: desde su cuenta. ENLACE: se respondió desde un enlace privado, no desde la cuenta. */
+  @ApiProperty({ enum: MedioHecho, enumName: 'MedioHecho', nullable: true })
+  respondido_medio!: MedioHecho | null;
+
+  /** Solo los pagos ANULADO traen valor. */
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  anulado_en!: Date | null;
+
+  @ApiProperty({
+    enum: MotivoAnulacionPago,
+    enumName: 'MotivoAnulacionPago',
+    nullable: true,
+  })
+  motivo_anulacion!: MotivoAnulacionPago | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  mensaje_anulacion!: string | null;
+
+  /** El desacuerdo más reciente del pago, abierto o cerrado, con lo que contó cada parte; null si nunca hubo. */
+  @ApiProperty({ type: () => DesacuerdoDto, nullable: true })
+  desacuerdo!: DesacuerdoDto | null;
 
   @ApiProperty({ type: String, format: 'date-time' })
   creado_en!: Date;

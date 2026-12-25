@@ -30,6 +30,8 @@ function contrato(extra: Partial<ContratoParaPanel> = {}): ContratoParaPanel {
     fecha_fin: d('2027-08-31'),
     dia_pago: 5,
     canon_centavos: 1_000_000,
+    cuentas_desde: null,
+    ultimo_aumento_previo: null,
     terminacionAnticipadaSolicitada: false,
     terminacionAnticipadaSolicitadaPor: null,
     terminacionAnticipadaSolicitadaEn: null,
@@ -53,6 +55,8 @@ function pago(
     periodo: d(periodo),
     estado,
     monto_centavos: monto,
+    medio: null,
+    concepto: 'CANON',
     fecha_reportada: d(fechaReportada),
   };
 }
@@ -131,6 +135,12 @@ describe('construirPanel: sin datos', () => {
         variacion_porcentual: null,
       },
       por_inmueble: [],
+      ultimos_12_meses: Array.from({ length: 12 }, (_, i) => ({
+        mes: `${i < 2 ? 2025 : 2026}-${String(((i + 10) % 12) + 1).padStart(2, '0')}`,
+        actual_centavos: 0,
+        anterior_centavos: 0,
+        por_inmueble: [],
+      })),
       tendencia: [
         { mes: '2026-05', ingresos_centavos: 0 },
         { mes: '2026-06', ingresos_centavos: 0 },
@@ -251,6 +261,8 @@ describe('recaudo del mes', () => {
     // viejo y octubre (límite 5/10) el nuevo.
     const c = contrato({
       canon_centavos: 1_100_000,
+      cuentas_desde: null,
+      ultimo_aumento_previo: null,
       incrementos_ipc: [
         {
           fecha_aplicacion: d('2026-09-20'),

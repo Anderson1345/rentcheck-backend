@@ -1,6 +1,11 @@
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  InternalServerErrorException,
+} from '@nestjs/common';
 import {
   EstadoContrato,
+  OrigenContrato,
   Prisma,
   TipoPlantillaContrato,
   TipoUnidad,
@@ -23,6 +28,13 @@ import {
  * (`PATCH /contratos/:id`): un solo lugar para que `crear()` y la corrección
  * no puedan divergir.
  */
+
+/** Día calendario (medianoche UTC) de una fecha recibida. */
+export function soloDia(fecha: Date): Date {
+  return new Date(
+    Date.UTC(fecha.getUTCFullYear(), fecha.getUTCMonth(), fecha.getUTCDate()),
+  );
+}
 
 /** Un valor de depósito de 0 o nulo significa "sin depósito". */
 export function normalizarDeposito(
@@ -261,4 +273,93 @@ export function esColisionDeCodigoAcceso(error: unknown): boolean {
       target.includes('CodigoAcceso_codigo_key')) ||
     mensajeDelDriver.includes('CodigoAcceso_codigo_key')
   );
+}
+
+const INTENTOS_DE_CODIGO = 5;
+
+/**
+ * Corre una transacción que genera un código de acceso: la repite si el código colisiona y traduce el P2002 del
+ * índice de un solo contrato ACTIVO por unidad. Compartida por la corrección y el registro de un arriendo existente.
+ */
+export async function conReintentoDeCodigo<T>(
+  operacion: () => Promise<T>,
+): Promise<T> {
+  for (let intento = 1; ; intento += 1) {
+    try {
+      return await operacion();
+    } catch (error) {
+      if (esColisionDeCodigoAcceso(error)) {
+        if (intento < INTENTOS_DE_CODIGO) {
+          continue;
+        }
+        throw new InternalServerErrorException(
+          'No fue posible generar un código de acceso único.',
+        );
+      }
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        throw new ConflictException('Esta unidad ya tiene un contrato activo');
+      }
+      throw error;
+    }
+  }
+}
+
+/**
+ * Identidad global de una cédula ya normalizada: se crea si no existe y, si existe, se reutiliza SIN modificarla ni
+ * devolver nada de ella. `createMany` con skipDuplicates: un create con P2002 dejaría inservible la transacción.
+ */
+export async function identidadPorCedula(
+  tx: Prisma.TransactionClient,
+  datos: { nombre: string; cedula: string; telefono: string },
+): Promise<string> {
+  await tx.inquilino.createMany({
+    data: [{ ...datos, arrendador_id: null }],
+    skipDuplicates: true,
+  });
+  const { id } = await tx.inquilino.findUniqueOrThrow({
+    where: { cedula: datos.cedula },
+    select: { id: true },
+  });
+  return id;
+}
+
+/** Un arriendo que ya existe no puede empezar mañana. */
+export function validarInicioDeExistente(inicio: Date, hoy: Date): void {
+  if (inicio.getTime() > hoy.getTime()) {
+    throw new BadRequestException({
+      codigo: 'FECHA_INICIO_FUTURA',
+      mensaje: 'El arriendo ya existe: la fecha de inicio no puede ser futura.',
+    });
+  }
+}
+
+/** `cuentas_desde` es el día 1 de un mes: ni antes del mes de inicio ni después del mes siguiente al actual. */
+export function validarCuentasDesde(
+  cuentasDesde: Date,
+  inicio: Date,
+  hoy: Date,
+): void {
+  const primerDia = (fecha: Date, meses = 0) =>
+    Date.UTC(fecha.getUTCFullYear(), fecha.getUTCMonth() + meses, 1);
+  if (
+    cuentasDesde.getUTCDate() !== 1 ||
+    cuentasDesde.getTime() < primerDia(inicio) ||
+    cuentasDesde.getTime() > primerDia(hoy, 1)
+  ) {
+    throw new BadRequestException({
+      codigo: 'CUENTAS_DESDE_INVALIDA',
+      mensaje:
+        'Las cuentas empiezan el día 1 de un mes, entre el mes en que empezó el arriendo y el mes entrante.',
+    });
+  }
+}
+
+/** Lo que agregan las respuestas de un arriendo que ya existía: el cambio quedó, pero no hay otrosí. */
+export function avisoSinOtrosi(
+  origen: OrigenContrato,
+): { genera_otrosi: false } | Record<string, never> {
+  return origen === OrigenContrato.YA_EXISTIA ? { genera_otrosi: false } : {};
 }

@@ -1,0 +1,444 @@
+import { Injectable } from '@nestjs/common';
+import {
+  EstadoContrato,
+  Prisma,
+  RolSolicitante,
+  TipoDocumentoEmitido,
+} from '@prisma/client';
+import { datosDeFicha, SELECT_DATOS_FICHA } from '../inmueble/ficha/ficha.util';
+import type { Titular } from '../legal/aceptacion-politica';
+import type { GruposPazYSalvoDto } from '../recibo/completo/completo.dto';
+import { PrismaService } from '../prisma/prisma.service';
+import { textoDelMes } from '../servicio/al-dia.util';
+import { SELECT_SERVICIO } from '../servicio/servicio-unidad.service';
+import { etiquetaDocumento } from '../recibo/recibo.util';
+import {
+  MiContratoDto,
+  MiCuentaDto,
+  MiFacturaServicioDto,
+  MisDatosDto,
+} from './dto/mis-datos.dto';
+
+/** Un día de la base (`@db.Date`) como AAAA-MM-DD. */
+const dia = (fecha: Date) => fecha.toISOString().slice(0, 10);
+
+const SELECT_FACTURA = {
+  servicio: true,
+  mes: true,
+  valor_centavos: true,
+  deuda_anterior_centavos: true,
+  numero_cuenta: true,
+  numero_factura: true,
+  subida_por: true,
+  pagada_en: true,
+  pago_anotado_por: true,
+  foto_ruta: true,
+  comprobante_ruta: true,
+  anulada_en: true,
+  mensaje_anulacion: true,
+} as const satisfies Prisma.FacturaServicioSelect;
+
+const FACTURAS = {
+  select: SELECT_FACTURA,
+  orderBy: [{ mes: 'asc' }, { creado_en: 'asc' }],
+} satisfies Prisma.Contrato$facturas_servicioArgs;
+
+const SELECT_CONTRATO = {
+  facturas_servicio: FACTURAS,
+  partes_factura: {
+    select: {
+      valor_centavos: true,
+      entregado_centavos: true,
+      estado: true,
+      medio: true,
+      reparto: {
+        select: {
+          version: true,
+          factura: { select: { servicio: true, mes: true } },
+        },
+      },
+    },
+    orderBy: { reparto: { creado_en: 'asc' } },
+  },
+  reclamos_parte: {
+    select: {
+      motivo: true,
+      texto: true,
+      foto_ruta: true,
+      explicacion: true,
+      creado_en: true,
+    },
+    orderBy: { creado_en: 'asc' },
+  },
+  estado: true,
+  inquilino_nombre: true,
+  inquilino_cedula: true,
+  inquilino_telefono: true,
+  canon_centavos: true,
+  deposito_centavos: true,
+  saldo_anterior_centavos: true,
+  dia_pago: true,
+  forma_pago: true,
+  fecha_inicio: true,
+  fecha_fin: true,
+  vinculado_en: true,
+  datos_recaudo: true,
+  datos_fiador_o_poliza: true,
+  terminacionAnticipadaMotivo: true,
+  arrendador: { select: { nombre: true } },
+  unidad: {
+    select: { nombre: true, inmueble: { select: { direccion: true } } },
+  },
+  aviso_no_renovacion: { select: { motivo: true } },
+  documentos: {
+    select: { tipo: true, version: true },
+    orderBy: { version: 'asc' },
+  },
+  fotos_inventario: {
+    select: { zona: true, momento: true },
+    orderBy: { creado_en: 'asc' },
+  },
+  pagos: {
+    select: {
+      periodo: true,
+      concepto: true,
+      monto_centavos: true,
+      fecha_reportada: true,
+      estado: true,
+      medio: true,
+      registrado_por: true,
+      entregado_por: true,
+      recibido_por: true,
+      mensaje_rechazo: true,
+      mensaje_anulacion: true,
+      respuesta_inquilino: true,
+      comprobante_ruta: true,
+      documento_emitido: { select: { numero: true } },
+    },
+    orderBy: [{ periodo: 'asc' }, { creado_en: 'asc' }],
+  },
+  documentos_emitidos: {
+    where: { tipo: TipoDocumentoEmitido.PAZ_Y_SALVO },
+    select: { numero: true, fecha_corte: true, contenido: true },
+    orderBy: { numero: 'asc' },
+  },
+  desacuerdos: {
+    select: {
+      versiones: {
+        select: { autor: true, texto: true, foto_ruta: true, creado_en: true },
+        orderBy: { creado_en: 'asc' },
+      },
+    },
+    orderBy: { abierto_en: 'asc' },
+  },
+} satisfies Prisma.ContratoSelect;
+
+type ContratoLeido = Prisma.ContratoGetPayload<{
+  select: typeof SELECT_CONTRATO;
+}>;
+
+function miFactura({
+  mes,
+  pagada_en,
+  foto_ruta,
+  comprobante_ruta,
+  anulada_en,
+  mensaje_anulacion,
+  ...factura
+}: Prisma.FacturaServicioGetPayload<{
+  select: typeof SELECT_FACTURA;
+}>): MiFacturaServicioDto {
+  return {
+    ...factura,
+    mes: textoDelMes(mes),
+    pagada_en: pagada_en && dia(pagada_en),
+    tiene_foto: foto_ruta !== null,
+    tiene_comprobante: comprobante_ruta !== null,
+    anulada: anulada_en !== null,
+    mensaje: mensaje_anulacion,
+  };
+}
+
+const SELECT_ACEPTACIONES = {
+  select: { version: true, medio: true, aceptada_en: true },
+  orderBy: { aceptada_en: 'asc' },
+} as const;
+
+/**
+ * Todo lo que RentCheck tiene de una persona, para leer (BK1 F5, B-46). Los filtros son los del portal de cada rol: no
+ * trae nada de la otra parte que la persona no vea ya en la app, ni rutas, ni direcciones de archivos.
+ */
+@Injectable()
+export class MisDatosService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async de({ rol, id }: Titular): Promise<MisDatosDto> {
+    const esArrendador = rol === RolSolicitante.ARRENDADOR;
+    const dueno = esArrendador ? { arrendador_id: id } : { inquilino_id: id };
+
+    const cuenta = esArrendador
+      ? await this.cuentaArrendador(id)
+      : await this.cuentaInquilino(id);
+    const contratos = await this.prisma.contrato.findMany({
+      where: {
+        ...dueno,
+        ...(esArrendador
+          ? {}
+          : {
+              vinculado_en: { not: null },
+              estado: { not: EstadoContrato.CANCELADO },
+            }),
+      },
+      orderBy: { creado_en: 'asc' },
+      select: SELECT_CONTRATO,
+    });
+    const arreglos = await this.prisma.solicitudMantenimiento.findMany({
+      where: dueno,
+      orderBy: { creado_en: 'asc' },
+      select: {
+        descripcion: true,
+        urgencia: true,
+        estado: true,
+        adjunto_ruta: true,
+        creado_en: true,
+        unidad: { select: { nombre: true } },
+      },
+    });
+    const avisos = await this.prisma.alerta.findMany({
+      where: dueno,
+      orderBy: { creado_en: 'asc' },
+      select: { mensaje: true, creado_en: true },
+    });
+    const cambios = await this.prisma.hecho.findMany({
+      where: { actor_id: id },
+      orderBy: { secuencia: 'asc' },
+      select: { tipo: true, ocurrido_en: true },
+    });
+
+    const apagados = await this.prisma.preferenciaAviso.findMany({
+      where: { ...dueno, activo: false },
+      select: { grupo: true },
+    });
+
+    return {
+      generado_en: new Date(),
+      rol,
+      ...cuenta,
+      inmuebles: esArrendador ? await this.inmuebles(id) : [],
+      contratos: contratos.map((contrato) =>
+        this.contrato(contrato, esArrendador),
+      ),
+      arreglos: arreglos.map(
+        ({ unidad, adjunto_ruta, creado_en, ...arreglo }) => ({
+          ...arreglo,
+          unidad: unidad.nombre,
+          tiene_adjunto: adjunto_ruta !== null,
+          pedido_en: creado_en,
+        }),
+      ),
+      avisos,
+      celulares_con_avisos: await this.prisma.dispositivoPush.count({
+        where: { ...dueno, activo: true },
+      }),
+      avisos_apagados: apagados.map(({ grupo }) => grupo),
+      cambios_que_hiciste: cambios,
+      usos_de_ia: await this.prisma.usoIa.count({ where: { usuario_id: id } }),
+    };
+  }
+
+  private async cuentaArrendador(
+    id: string,
+  ): Promise<Pick<MisDatosDto, 'cuenta' | 'politica_aceptada'>> {
+    const { foto_cedula_nit_url, creado_en, aceptaciones, ...cuenta } =
+      await this.prisma.arrendador.findUniqueOrThrow({
+        where: { id },
+        select: {
+          nombre: true,
+          correo: true,
+          correo_verificado_en: true,
+          telefono: true,
+          cedula: true,
+          llave_breb: true,
+          foto_cedula_nit_url: true,
+          creado_en: true,
+          aceptaciones: SELECT_ACEPTACIONES,
+        },
+      });
+    return {
+      cuenta: {
+        ...cuenta,
+        tiene_foto_de_cedula: foto_cedula_nit_url !== null,
+        creada_en: creado_en,
+      },
+      politica_aceptada: aceptaciones,
+    };
+  }
+
+  private async cuentaInquilino(
+    id: string,
+  ): Promise<Pick<MisDatosDto, 'cuenta' | 'politica_aceptada'>> {
+    const { foto_cedula_url, creado_en, aceptaciones, ...datos } =
+      await this.prisma.inquilino.findUniqueOrThrow({
+        where: { id },
+        select: {
+          nombre: true,
+          correo: true,
+          correo_verificado_en: true,
+          telefono: true,
+          cedula: true,
+          foto_cedula_url: true,
+          creado_en: true,
+          aceptaciones: SELECT_ACEPTACIONES,
+        },
+      });
+    const cuenta: MiCuentaDto = {
+      ...datos,
+      llave_breb: null,
+      tiene_foto_de_cedula: foto_cedula_url !== null,
+      creada_en: creado_en,
+    };
+    return { cuenta, politica_aceptada: aceptaciones };
+  }
+
+  private async inmuebles(arrendadorId: string) {
+    const inmuebles = await this.prisma.inmueble.findMany({
+      where: { arrendador_id: arrendadorId },
+      orderBy: { creado_en: 'asc' },
+      select: {
+        direccion: true,
+        barrio: true,
+        ciudad: true,
+        estrato: true,
+        matricula_inmobiliaria: true,
+        avaluo_catastral_centavos: true,
+        avaluo_anio: true,
+        valor_comercial_centavos: true,
+        unidades: {
+          select: {
+            nombre: true,
+            tipo: true,
+            canon_base_centavos: true,
+            ...SELECT_DATOS_FICHA,
+            servicios: {
+              select: SELECT_SERVICIO,
+              orderBy: [{ vigente_desde: 'asc' }, { creado_en: 'asc' }],
+            },
+            fotos_ficha: {
+              where: { retirada_en: null },
+              orderBy: { orden: 'asc' },
+              select: { espacio: true },
+            },
+          },
+          orderBy: { creado_en: 'asc' },
+        },
+        documentos: { select: { tipo: true }, orderBy: { creado_en: 'asc' } },
+        facturas_servicio: { ...FACTURAS, where: { contrato_id: null } },
+      },
+    });
+    const numero = (valor: bigint | null) =>
+      valor === null ? null : Number(valor);
+    return inmuebles.map(({ facturas_servicio, ...inmueble }) => ({
+      ...inmueble,
+      avaluo_catastral_centavos: numero(inmueble.avaluo_catastral_centavos),
+      valor_comercial_centavos: numero(inmueble.valor_comercial_centavos),
+      unidades: inmueble.unidades.map((unidad) => ({
+        nombre: unidad.nombre,
+        tipo: unidad.tipo,
+        canon_base_centavos: unidad.canon_base_centavos,
+        ficha: datosDeFicha(unidad),
+        fotos_de_la_ficha: unidad.fotos_ficha.map(({ espacio }) => espacio),
+        servicios: unidad.servicios.map((s) => ({
+          servicio: s.servicio,
+          modo: s.modo,
+          numero_cuenta: s.numero_cuenta,
+          desde: textoDelMes(s.vigente_desde),
+        })),
+      })),
+      documentos: inmueble.documentos.map(({ tipo }) => tipo),
+      facturas_compartidas: facturas_servicio.map(miFactura),
+    }));
+  }
+
+  private contrato(c: ContratoLeido, esArrendador: boolean): MiContratoDto {
+    return {
+      unidad: c.unidad.nombre,
+      direccion: c.unidad.inmueble.direccion,
+      estado: c.estado,
+      arrendador: c.arrendador.nombre,
+      inquilino: {
+        nombre: c.inquilino_nombre,
+        cedula: c.inquilino_cedula,
+        telefono: c.inquilino_telefono,
+      },
+      canon_centavos: c.canon_centavos,
+      deposito_centavos: c.deposito_centavos,
+      saldo_anterior_centavos: c.saldo_anterior_centavos,
+      dia_pago: c.dia_pago,
+      forma_pago: c.forma_pago,
+      fecha_inicio: dia(c.fecha_inicio),
+      fecha_fin: dia(c.fecha_fin),
+      vinculado_en: c.vinculado_en,
+      datos_para_pagar: esArrendador ? c.datos_recaudo : null,
+      fiador_o_poliza: esArrendador ? c.datos_fiador_o_poliza : null,
+      motivo_de_terminacion: c.terminacionAnticipadaMotivo,
+      motivo_de_no_renovar: c.aviso_no_renovacion?.motivo ?? null,
+      documentos: c.documentos.map(
+        ({ tipo, version }) => `${tipo} v${version}`,
+      ),
+      fotos_del_lugar: c.fotos_inventario.map(
+        ({ zona, momento }) => `${zona} (${momento})`,
+      ),
+      pagos: c.pagos.map((pago) => ({
+        mes: dia(pago.periodo),
+        concepto: pago.concepto,
+        monto_centavos: pago.monto_centavos,
+        fecha: dia(pago.fecha_reportada),
+        estado: pago.estado,
+        medio: pago.medio,
+        registrado_por: pago.registrado_por,
+        entregado_por: pago.entregado_por,
+        recibido_por: pago.recibido_por,
+        mensaje: pago.mensaje_anulacion ?? pago.mensaje_rechazo,
+        respuesta: pago.respuesta_inquilino,
+        tiene_comprobante: pago.comprobante_ruta !== null,
+        recibo: pago.documento_emitido
+          ? etiquetaDocumento(
+              TipoDocumentoEmitido.RECIBO,
+              pago.documento_emitido.numero,
+            )
+          : null,
+      })),
+      paz_y_salvos: c.documentos_emitidos.map((d) => {
+        const dice = (d.contenido as unknown as GruposPazYSalvoDto | null)
+          ?.dice_arrendador;
+        return {
+          numero: etiquetaDocumento(TipoDocumentoEmitido.PAZ_Y_SALVO, d.numero),
+          hasta: d.fecha_corte && dia(d.fecha_corte),
+          estado_del_lugar: dice?.estado_del_lugar ?? null,
+          llaves_devueltas: dice?.llaves_devueltas ?? null,
+        };
+      }),
+      versiones_de_desacuerdos: c.desacuerdos.flatMap(({ versiones }) =>
+        versiones.map(({ foto_ruta, creado_en, ...version }) => ({
+          ...version,
+          tiene_foto: foto_ruta !== null,
+          creada_en: creado_en,
+        })),
+      ),
+      facturas_de_servicios: c.facturas_servicio.map(miFactura),
+      partes_de_recibos: c.partes_factura.map(({ reparto, ...parte }) => ({
+        ...parte,
+        servicio: reparto.factura.servicio,
+        mes: textoDelMes(reparto.factura.mes),
+        version: reparto.version,
+      })),
+      reclamos_de_recibos: c.reclamos_parte.map(
+        ({ foto_ruta, explicacion, ...reclamo }) => ({
+          ...reclamo,
+          tiene_foto: foto_ruta !== null,
+          respuesta: explicacion,
+        }),
+      ),
+    };
+  }
+}

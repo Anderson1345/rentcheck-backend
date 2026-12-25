@@ -18,6 +18,11 @@ import {
   UrgenciaMantenimiento,
 } from '@prisma/client';
 import { crearAlerta } from '../alerta/crear-alerta';
+import {
+  elArrendador,
+  elInquilino,
+  registrarHecho,
+} from '../hecho/registrar-hecho';
 import { basename, extname } from 'path';
 import { AlmacenamientoService } from '../almacenamiento/almacenamiento.service';
 import { contratoVinculadoDelInquilino } from '../common/contrato-vinculado-inquilino';
@@ -186,6 +191,14 @@ export class SolicitudMantenimientoService {
         solicitud_mantenimiento_id: creada.id,
         contrato_id: contexto.contratoId,
         mensaje: `Nueva solicitud de mantenimiento en la unidad ${contexto.unidad} (urgencia ${URGENCIA_EN_TEXTO[datos.urgencia]}).`,
+      });
+      await registrarHecho(tx, {
+        tipo: 'ARREGLO_PEDIDO',
+        contrato_id: contexto.contratoId,
+        solicitud_id: creada.id,
+        quien: elInquilino(creada.inquilino_id),
+        antes: null,
+        despues: { estado: creada.estado, urgencia: creada.urgencia },
       });
       if (reclamoId) {
         await this.idempotencia.asociarRecurso(tx, reclamoId, creada.id);
@@ -361,6 +374,42 @@ export class SolicitudMantenimientoService {
     return this.exponerUrlFirmada(conCopia);
   }
 
+  /**
+   * El contrato al que pertenece una solicitud (que no lo guarda): el del hecho con que se pidió; si es
+   * anterior al registro de hechos, el vigente cuando se creó o, si no hay, el más reciente de esa persona ahí.
+   */
+  private async contratoDeSolicitud(
+    tx: Prisma.TransactionClient,
+    solicitud: {
+      id: string;
+      unidad_id: string;
+      inquilino_id: string;
+      creado_en: Date;
+    },
+  ): Promise<string | null> {
+    const pedido = await tx.hecho.findFirst({
+      where: { solicitud_id: solicitud.id, tipo: 'ARREGLO_PEDIDO' },
+      select: { contrato_id: true },
+    });
+    if (pedido) {
+      return pedido.contrato_id;
+    }
+    const contratos = await tx.contrato.findMany({
+      where: {
+        unidad_id: solicitud.unidad_id,
+        inquilino_id: solicitud.inquilino_id,
+        estado: { not: EstadoContrato.CANCELADO },
+      },
+      orderBy: { fecha_inicio: 'desc' },
+      select: { id: true, fecha_inicio: true },
+    });
+    return (
+      contratos.find((c) => c.fecha_inicio <= solicitud.creado_en)?.id ??
+      contratos[0]?.id ??
+      null
+    );
+  }
+
   async actualizarEstado(
     id: string,
     arrendadorId: string,
@@ -372,6 +421,8 @@ export class SolicitudMantenimientoService {
         select: {
           id: true,
           inquilino_id: true,
+          unidad_id: true,
+          creado_en: true,
           unidad: { select: { nombre: true } },
         },
       });
@@ -380,6 +431,10 @@ export class SolicitudMantenimientoService {
           'Solicitud de mantenimiento no encontrada o no pertenece al arrendador autenticado.',
         );
       }
+      // Bloqueada: el estado anterior que se registra es el que de verdad tenía.
+      const [anterior] = await tx.$queryRaw<
+        { estado: EstadoSolicitudMantenimiento }[]
+      >`SELECT estado::text AS estado FROM "SolicitudMantenimiento" WHERE id = ${id}::uuid FOR UPDATE`;
 
       // Reglas de transición: RESUELTO no cambia de estado; EN_PROCESO solo
       // puede pasar a RESUELTO (no "cambiar" a EN_PROCESO otra vez).
@@ -397,7 +452,13 @@ export class SolicitudMantenimientoService {
           arrendador_id: arrendadorId,
           estado: { in: estadosOrigenValidos },
         },
-        data: { estado: dto.estado },
+        data: {
+          estado: dto.estado,
+          resuelta_en:
+            dto.estado === EstadoSolicitudMantenimiento.RESUELTO
+              ? new Date()
+              : null,
+        },
       });
 
       if (resultado.count === 0) {
@@ -407,6 +468,26 @@ export class SolicitudMantenimientoService {
             'La transición de estado no es válida para el estado actual de la solicitud.',
         });
       }
+
+      const hecho = {
+        tipo: 'ARREGLO_CAMBIO_ESTADO' as const,
+        solicitud_id: id,
+        quien: elArrendador(arrendadorId),
+        antes: { estado: anterior.estado },
+        despues: { estado: dto.estado },
+      };
+      const contratoId = await this.contratoDeSolicitud(tx, solicitudExistente);
+      await registrarHecho(
+        tx,
+        contratoId
+          ? { ...hecho, contrato_id: contratoId }
+          : {
+              ...hecho,
+              contrato_id: null,
+              arrendador_id: arrendadorId,
+              unidad_id: solicitudExistente.unidad_id,
+            },
+      );
 
       // Alerta al inquilino de la solicitud, solo porque la transición se aplicó (count 0 lanzó 409).
       await crearAlerta(tx, {

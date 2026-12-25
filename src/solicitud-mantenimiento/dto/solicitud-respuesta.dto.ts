@@ -53,6 +53,13 @@ export class SolicitudBaseDto {
   @ApiProperty({ type: String, format: 'date-time' })
   actualizado_en!: Date;
 
+  /**
+   * Cuándo quedó RESUELTO. null si no está resuelto o si se resolvió antes de que RentCheck guardara este dato
+   * (no se sabe cuándo).
+   */
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  resuelta_en!: Date | null;
+
   /** URL firmada del adjunto (caduca), o null si no hay archivo o falló la firma. Nunca la ruta interna. */
   @ApiProperty({ type: String, nullable: true })
   adjunto_url!: string | null;
@@ -91,8 +98,9 @@ export class InmuebleDeSolicitudDto {
   @ApiProperty({ type: Number, nullable: true })
   estrato!: number | null;
 
-  @ApiProperty()
-  matricula_inmobiliaria!: string;
+  /** null en un lugar creado al registrar un arriendo que ya existía. */
+  @ApiProperty({ type: String, nullable: true })
+  matricula_inmobiliaria!: string | null;
 
   @ApiProperty({ type: String, format: 'date-time' })
   creado_en!: Date;
@@ -127,8 +135,9 @@ export class UnidadDeSolicitudDto {
   @ApiProperty({ type: Number, nullable: true })
   ocupantes_maximos!: number | null;
 
-  @ApiProperty()
-  acepta_mascotas!: boolean;
+  /** null si no se ha dicho. */
+  @ApiProperty({ type: Boolean, nullable: true })
+  acepta_mascotas!: boolean | null;
 
   @ApiProperty({ enum: UsoPermitido, enumName: 'UsoPermitido' })
   uso_permitido!: UsoPermitido;

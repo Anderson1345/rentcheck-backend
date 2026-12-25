@@ -5,6 +5,7 @@ import { IntentosCodigoService } from '../contrato/intentos-codigo.service';
 import { CodigoCorreoService } from '../correo/codigo-correo.service';
 import { CorreoService } from '../correo/correo.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { quitarDispositivos } from '../push/dispositivos';
 import {
   CodigoCorreoInvalidoException,
   esCodigoCorreoInvalido,
@@ -20,8 +21,8 @@ export const MENSAJE_RECUPERACION =
  * Recuperación de contraseña por código (D-10, parte 2). Confirmar la
  * recuperación prueba la propiedad del correo: fija la contraseña nueva y
  * marca el correo como verificado (cierra B-56: quien ocupó el correo de otra
- * persona sin verificarlo ya no lo conserva). No toca el JWT ni las sesiones
- * abiertas (eso es B0.5).
+ * persona sin verificarlo ya no lo conserva). Los tokens emitidos antes dejan
+ * de servir (`sesiones_desde`, BK1 F5).
  */
 @Injectable()
 export class RecuperacionContrasenaService {
@@ -78,19 +79,29 @@ export class RecuperacionContrasenaService {
               dto.nueva_contrasena,
               COSTO_BCRYPT,
             );
-            const arrendador = await tx.arrendador.updateMany({
+            const ahora = new Date();
+            const cambio = { contrasena_hash, sesiones_desde: ahora };
+            const arrendadores = await tx.arrendador.updateManyAndReturn({
               where: { correo: dto.correo },
-              data: { contrasena_hash },
+              data: cambio,
+              select: { id: true },
             });
-            const inquilino = await tx.inquilino.updateMany({
+            const inquilinos = await tx.inquilino.updateManyAndReturn({
               where: { correo: dto.correo, contrasena_hash: { not: null } },
-              data: { contrasena_hash },
+              data: cambio,
+              select: { id: true },
             });
-            if (arrendador.count + inquilino.count === 0) {
+            if (arrendadores.length + inquilinos.length === 0) {
               return false;
             }
+            // Un celular cuya sesión se cerró tampoco recibe avisos (BK1 F7).
+            for (const { id } of arrendadores) {
+              await quitarDispositivos(tx, { rol: 'ARRENDADOR', id });
+            }
+            for (const { id } of inquilinos) {
+              await quitarDispositivos(tx, { rol: 'INQUILINO', id });
+            }
             // El código llegó al correo: queda probado que es de quien lo usa.
-            const ahora = new Date();
             await tx.arrendador.updateMany({
               where: { correo: dto.correo, correo_verificado_en: null },
               data: { correo_verificado_en: ahora },

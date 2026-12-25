@@ -17,6 +17,8 @@ import { recalcularEstadoPagoContrato } from '../common/recalcular-estado-pago';
 import { resumenTerminacion } from '../common/terminacion.util';
 import { alertarALaContraparte } from '../alerta/crear-alerta';
 import { fechaDeAlerta } from '../alerta/textos-alerta';
+import { diaDeHecho } from '../hecho/hecho.tipos';
+import { quienEs, registrarHecho } from '../hecho/registrar-hecho';
 import { PrismaService } from '../prisma/prisma.service';
 
 /** Cómo se localiza el contrato de quien actúa (pertenencia, nunca por rol). */
@@ -107,6 +109,7 @@ export class TerminacionAnticipadaService {
     contratoId: string,
     alcance: Alcance,
     rol: RolSolicitante,
+    actorId: string,
     motivo: string,
     fechaEfectiva: Date,
   ) {
@@ -172,6 +175,13 @@ export class TerminacionAnticipadaService {
         });
       }
 
+      await registrarHecho(tx, {
+        tipo: 'TERMINACION_SOLICITADA',
+        contrato_id: contratoId,
+        quien: quienEs(rol, actorId),
+        antes: null,
+        despues: { fecha_efectiva: diaDeHecho(efectiva) },
+      });
       const fechaEfectiva = fechaDeAlerta(efectiva);
       await alertarALaContraparte(
         tx,
@@ -187,7 +197,12 @@ export class TerminacionAnticipadaService {
     });
   }
 
-  async confirmar(contratoId: string, alcance: Alcance, rol: RolSolicitante) {
+  async confirmar(
+    contratoId: string,
+    alcance: Alcance,
+    rol: RolSolicitante,
+    actorId: string,
+  ) {
     const hoy = hoyEnBogota();
 
     return this.prisma.$transaction(async (tx) => {
@@ -247,8 +262,16 @@ export class TerminacionAnticipadaService {
         select: { terminacion_fecha_efectiva: true },
       });
       const efectiva = confirmado.terminacion_fecha_efectiva;
+      const quien = quienEs(rol, actorId);
+      await registrarHecho(tx, {
+        tipo: 'TERMINACION_CONFIRMADA',
+        contrato_id: contratoId,
+        quien,
+        antes: null,
+        despues: { fecha_efectiva: efectiva ? diaDeHecho(efectiva) : null },
+      });
       if (efectiva === null || efectiva.getTime() <= hoy.getTime()) {
-        await tx.contrato.updateMany({
+        const terminado = await tx.contrato.updateMany({
           where: {
             id: contratoId,
             estado: EstadoContrato.ACTIVO,
@@ -256,6 +279,15 @@ export class TerminacionAnticipadaService {
           },
           data: { estado: EstadoContrato.TERMINADO_ANTICIPADAMENTE },
         });
+        if (terminado.count === 1) {
+          await registrarHecho(tx, {
+            tipo: 'CONTRATO_TERMINADO',
+            contrato_id: contratoId,
+            quien,
+            antes: { estado: EstadoContrato.ACTIVO },
+            despues: { estado: EstadoContrato.TERMINADO_ANTICIPADAMENTE },
+          });
+        }
         await recalcularEstadoPagoContrato(tx, contratoId, hoy);
       }
 
@@ -275,11 +307,16 @@ export class TerminacionAnticipadaService {
     });
   }
 
-  async cancelar(contratoId: string, alcance: Alcance, rol: RolSolicitante) {
+  async cancelar(
+    contratoId: string,
+    alcance: Alcance,
+    rol: RolSolicitante,
+    actorId: string,
+  ) {
     return this.prisma.$transaction(async (tx) => {
       const existente = await tx.contrato.findFirst({
         where: { id: contratoId, ...alcance },
-        select: { id: true },
+        select: { id: true, terminacion_fecha_efectiva: true },
       });
       if (!existente) {
         throw new NotFoundException('Contrato no encontrado.');
@@ -324,6 +361,14 @@ export class TerminacionAnticipadaService {
         });
       }
 
+      const efectiva = existente.terminacion_fecha_efectiva;
+      await registrarHecho(tx, {
+        tipo: 'TERMINACION_CANCELADA',
+        contrato_id: contratoId,
+        quien: quienEs(rol, actorId),
+        antes: { fecha_efectiva: efectiva ? diaDeHecho(efectiva) : null },
+        despues: null,
+      });
       await alertarALaContraparte(
         tx,
         contratoId,

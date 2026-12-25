@@ -6,6 +6,7 @@ const AUTENTICO = {
   fecha_pago: new Date('2026-10-01T00:00:00Z'),
   monto_centavos: 150_000_000,
   periodo: new Date('2026-10-01T00:00:00Z'),
+  concepto: 'CANON' as const,
   hash_sha256: 'a'.repeat(64),
 };
 
@@ -36,6 +37,14 @@ describe('paginaVerificacion', () => {
     expect(html).toContain('Anulado');
     expect(html).not.toContain('Recibo auténtico');
     expect(html).toContain('R-000123');
+  });
+
+  it('auténtico o anulado, dice qué prueba el código y qué no', () => {
+    for (const anulado of [false, true]) {
+      expect(paginaVerificacion({ ...AUTENTICO, anulado })).toContain(
+        'Este código prueba que RentCheck emitió el recibo y que no se ha cambiado. No prueba que la plata haya cambiado de manos.',
+      );
+    }
   });
 
   it('no encontrado: sin ningún dato', () => {

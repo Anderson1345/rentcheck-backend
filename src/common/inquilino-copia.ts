@@ -7,7 +7,8 @@
 export interface CopiaInquilino {
   inquilino_id: string;
   inquilino_nombre: string;
-  inquilino_cedula: string;
+  /** null solo en un arriendo registrado sin cédula. */
+  inquilino_cedula: string | null;
   inquilino_telefono: string;
 }
 
@@ -28,7 +29,12 @@ type SinCopia<T> = Omit<
 export function conInquilinoDeLaCopia<T extends CopiaInquilino>(
   contrato: T,
 ): SinCopia<T> & {
-  inquilino: { id: string; nombre: string; cedula: string; telefono: string };
+  inquilino: {
+    id: string;
+    nombre: string;
+    cedula: string | null;
+    telefono: string;
+  };
 } {
   const { inquilino_nombre, inquilino_cedula, inquilino_telefono, ...resto } =
     contrato;

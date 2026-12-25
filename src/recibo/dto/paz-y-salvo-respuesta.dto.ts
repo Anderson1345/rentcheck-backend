@@ -1,4 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
+import { AlcancePazYSalvo } from '@prisma/client';
+import { GruposPazYSalvoDto } from '../completo/completo.dto';
 
 /** Paz y salvo de cánones de un contrato, con su huella y el enlace público de verificación. */
 export class PazYSalvoRespuestaDto {
@@ -60,4 +62,11 @@ export class PazYSalvoRespuestaDto {
 
   @ApiProperty({ description: 'True si el documento fue anulado.' })
   anulado!: boolean;
+
+  @ApiProperty({ enum: AlcancePazYSalvo, enumName: 'AlcancePazYSalvo' })
+  alcance!: AlcancePazYSalvo;
+
+  /** Solo en COMPLETO. */
+  @ApiProperty({ type: () => GruposPazYSalvoDto, nullable: true })
+  grupos!: GruposPazYSalvoDto | null;
 }

@@ -508,11 +508,7 @@ describe('Paz y salvo (e2e)', () => {
         }
         return real(datos);
       };
-      jest
-        .spyOn(pazYSalvo, 'insertarFila')
-        .mockImplementation(
-          doble as unknown as PazYSalvoService['insertarFila'],
-        );
+      jest.spyOn(pazYSalvo, 'insertarFila').mockImplementation(doble);
 
       const r = await emitir(a.token, nuestro.contratoId).expect(
         HttpStatus.CREATED,

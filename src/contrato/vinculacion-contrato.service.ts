@@ -8,9 +8,28 @@ import {
   SELECT_PARA_CUENTA,
 } from '../common/deuda-contrato.util';
 import { hoyEnBogota } from '../common/hoy-bogota.util';
+import { elInquilino, registrarHecho } from '../hecho/registrar-hecho';
 import { PrismaService } from '../prisma/prisma.service';
 import { errorCodigoNoValido } from './codigo-no-valido.exception';
 import { IntentosCodigoService } from './intentos-codigo.service';
+
+interface Identidad {
+  cedula: string | null;
+  correo: string | null;
+  contrasena_hash: string | null;
+}
+
+/**
+ * ¿El contrato de un código que se hizo a nombre de `deQuien` puede pasar a la cuenta que lo trae? Solo si esa persona
+ * no tiene cuenta. Con cédula de por medio, además, la cuenta no puede tener otra (BK1 F3 y F5).
+ */
+function puedePasarA(cuenta: Pick<Identidad, 'cedula'>, deQuien: Identidad) {
+  return (
+    deQuien.correo === null &&
+    deQuien.contrasena_hash === null &&
+    (deQuien.cedula === null || cuenta.cedula === null)
+  );
+}
 
 /**
  * Vinculación del contrato por el inquilino (B0.4-A2): `vinculado_en` es nulo
@@ -55,6 +74,13 @@ export class VinculacionContratoService {
       return false;
     }
 
+    await registrarHecho(tx, {
+      tipo: 'CONTRATO_VINCULADO',
+      contrato_id: contratoId,
+      quien: elInquilino(inquilinoId),
+      antes: null,
+      despues: null,
+    });
     await alertarAlArrendadorDelContrato(
       tx,
       contratoId,
@@ -84,14 +110,25 @@ export class VinculacionContratoService {
         select: {
           inquilino_id: true,
           expira_en: true,
+          inquilino: {
+            select: { cedula: true, correo: true, contrasena_hash: true },
+          },
           contrato: { select: { id: true, estado: true, vinculado_en: true } },
         },
       });
+      const esAjeno =
+        codigoAcceso !== null && codigoAcceso.inquilino_id !== inquilinoId;
+      const cuenta = esAjeno
+        ? await tx.inquilino.findUniqueOrThrow({
+            where: { id: inquilinoId },
+            select: { cedula: true },
+          })
+        : null;
       // Un código vencido es como uno inexistente, salvo que el contrato ya
       // esté vinculado por esta cuenta (el repetido sigue siendo idempotente).
       if (
         !codigoAcceso ||
-        codigoAcceso.inquilino_id !== inquilinoId ||
+        (cuenta !== null && !puedePasarA(cuenta, codigoAcceso.inquilino)) ||
         codigoAcceso.contrato.estado === EstadoContrato.CANCELADO ||
         (codigoAcceso.contrato.vinculado_en === null &&
           codigoAcceso.expira_en.getTime() <= Date.now())
@@ -99,6 +136,14 @@ export class VinculacionContratoService {
         throw errorCodigoNoValido();
       }
 
+      if (esAjeno) {
+        await this.pasarALaCuenta(
+          tx,
+          codigoAcceso.contrato.id,
+          codigoAcceso.inquilino_id,
+          inquilinoId,
+        );
+      }
       await this.vincularEnTransaccion(
         tx,
         codigoAcceso.contrato.id,
@@ -150,6 +195,34 @@ export class VinculacionContratoService {
         unidad: datosUnidad,
         inmueble,
       };
+    });
+  }
+
+  /**
+   * El contrato de una persona sin cuenta pasa a la cuenta de quien trae el código, que es la única prueba (BK1 F3 y
+   * F5). Pasa SOLO ese contrato, y a la cuenta no se le copia la cédula. La identidad anterior se conserva con los
+   * demás. Si otra cuenta llegó antes, es un código ya usado.
+   */
+  async pasarALaCuenta(
+    tx: Prisma.TransactionClient,
+    contratoId: string,
+    deQuien: string,
+    inquilinoId: string,
+  ): Promise<void> {
+    const { count } = await tx.contrato.updateMany({
+      where: {
+        id: contratoId,
+        inquilino_id: deQuien,
+        vinculado_en: null,
+      },
+      data: { inquilino_id: inquilinoId },
+    });
+    if (count === 0) {
+      throw errorCodigoNoValido();
+    }
+    await tx.codigoAcceso.updateMany({
+      where: { contrato_id: contratoId },
+      data: { inquilino_id: inquilinoId },
     });
   }
 

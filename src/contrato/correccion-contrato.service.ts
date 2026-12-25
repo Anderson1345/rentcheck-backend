@@ -1,10 +1,14 @@
 import {
   ConflictException,
   Injectable,
-  InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
-import { EstadoContrato, Prisma, TipoPlantillaContrato } from '@prisma/client';
+import {
+  EstadoContrato,
+  OrigenContrato,
+  Prisma,
+  TipoPlantillaContrato,
+} from '@prisma/client';
 import { hoyEnBogota } from '../common/hoy-bogota.util';
 import { recalcularEstadoPagoContrato } from '../common/recalcular-estado-pago';
 import {
@@ -12,6 +16,12 @@ import {
   generarCodigoAcceso,
 } from '../common/utils/codigo-acceso';
 import { normalizarCamposInquilino } from '../common/utils/normalizar-cedula';
+import { diaDeHecho, TerminosEnHecho } from '../hecho/hecho.tipos';
+import {
+  ClienteDeTransaccion,
+  elArrendador,
+  registrarHecho,
+} from '../hecho/registrar-hecho';
 import { PrismaService } from '../prisma/prisma.service';
 import { exigirConfirmacionSiSuperaTope } from '../tope-canon/exigir-confirmacion-tope';
 import { TopeCanonService } from '../tope-canon/tope-canon.service';
@@ -22,12 +32,16 @@ import { DocumentoContratoService } from './documento-contrato.service';
 import {
   bloquearContrato,
   bloquearUnidad,
-  esColisionDeCodigoAcceso,
+  conReintentoDeCodigo,
   estadoInicialSegunFecha,
+  identidadPorCedula,
   normalizarDeposito,
+  soloDia,
+  validarCuentasDesde,
   validarDepositoSegunPlantilla,
   validarFinFuturo,
   validarFinPosteriorAInicio,
+  validarInicioDeExistente,
   verificarTraslapeEnUnidad,
 } from './reglas-contrato';
 
@@ -47,6 +61,8 @@ const SELECT_PARA_CORREGIR = {
   condicionesParticularesTexto: true,
   fecha_inicio: true,
   fecha_fin: true,
+  origen: true,
+  cuentas_desde: true,
   inquilino_id: true,
   inquilino_nombre: true,
   inquilino_cedula: true,
@@ -65,13 +81,51 @@ const ESTADOS_EDITABLES: EstadoContrato[] = [
   EstadoContrato.ACTIVO,
 ];
 
-const INTENTOS_DE_CODIGO = 5;
-
-/** Día calendario (medianoche UTC) de una fecha recibida. */
-function soloDia(fecha: Date): Date {
-  return new Date(
-    Date.UTC(fecha.getUTCFullYear(), fecha.getUTCMonth(), fecha.getUTCDate()),
+/** ¿Lo único que cambia es agregar la cédula que faltaba? */
+function soloAgregaCedula(
+  actual: ContratoParaCorregir,
+  datos: { nombre?: string; cedula?: string; telefono?: string },
+): boolean {
+  return (
+    actual.inquilino_cedula === null &&
+    datos.cedula !== undefined &&
+    (datos.nombre ?? actual.inquilino_nombre) === actual.inquilino_nombre &&
+    (datos.telefono ?? actual.inquilino_telefono) === actual.inquilino_telefono
   );
+}
+
+/** De una corrección, los términos cuyo VALOR se registra; los textos libres solo se nombran en `campos`. */
+function terminosParaHecho(
+  valores: Partial<
+    Pick<
+      ContratoParaCorregir,
+      | 'estado'
+      | 'canon_centavos'
+      | 'dia_pago'
+      | 'deposito_centavos'
+      | 'fecha_inicio'
+      | 'fecha_fin'
+    >
+  >,
+  cambiados: string[],
+): TerminosEnHecho {
+  const cambio = (campo: keyof TerminosEnHecho) => cambiados.includes(campo);
+  return {
+    ...(cambio('estado') ? { estado: valores.estado } : {}),
+    ...(cambio('canon_centavos')
+      ? { canon_centavos: valores.canon_centavos }
+      : {}),
+    ...(cambio('dia_pago') ? { dia_pago: valores.dia_pago } : {}),
+    ...(cambio('deposito_centavos')
+      ? { deposito_centavos: valores.deposito_centavos }
+      : {}),
+    ...(cambio('fecha_inicio') && valores.fecha_inicio
+      ? { fecha_inicio: diaDeHecho(valores.fecha_inicio) }
+      : {}),
+    ...(cambio('fecha_fin') && valores.fecha_fin
+      ? { fecha_fin: diaDeHecho(valores.fecha_fin) }
+      : {}),
+  };
 }
 
 /**
@@ -109,7 +163,7 @@ export class CorreccionContratoService {
     const cambiaFechas =
       dto.fecha_inicio !== undefined || dto.fecha_fin !== undefined;
 
-    const { cambiaPdf } = await this.ejecutar(async () =>
+    const { cambiaPdf } = await conReintentoDeCodigo(async () =>
       this.prisma.$transaction(async (tx) => {
         const actual = await this.bloquearYVerificar(
           tx,
@@ -174,6 +228,12 @@ export class CorreccionContratoService {
           const inicio = soloDia(dto.fecha_inicio ?? actual.fecha_inicio);
           const fin = soloDia(dto.fecha_fin ?? actual.fecha_fin);
           validarFinPosteriorAInicio(inicio, fin);
+          if (actual.origen === OrigenContrato.YA_EXISTIA) {
+            validarInicioDeExistente(inicio, hoy);
+          }
+          if (actual.cuentas_desde) {
+            validarCuentasDesde(actual.cuentas_desde, inicio, hoy);
+          }
           // B-55: la fecha de fin resultante debe ser futura (solo si el PATCH
           // envía alguna fecha; los demás campos no la revalidan).
           validarFinFuturo(fin, hoy);
@@ -232,6 +292,18 @@ export class CorreccionContratoService {
           // nuevo, `pdf_contrato_ruta` queda en NULL (ver DocumentoContratoService).
           ...(cambiaPdf ? { pdf_contrato_ruta: null } : {}),
         });
+        const campos = Object.keys(data);
+        const corregido = await tx.contrato.findUniqueOrThrow({
+          where: { id },
+          select: SELECT_PARA_CORREGIR,
+        });
+        await registrarHecho(tx, {
+          tipo: 'CONTRATO_CORREGIDO',
+          contrato_id: id,
+          quien: elArrendador(arrendadorId),
+          antes: terminosParaHecho(actual, campos),
+          despues: { ...terminosParaHecho(corregido, campos), campos },
+        });
         if (cambiaCuenta) {
           // El estado de pago se deriva; nunca se asigna a mano (B-50).
           await recalcularEstadoPagoContrato(tx, id, hoy);
@@ -254,14 +326,19 @@ export class CorreccionContratoService {
     // Misma normalización y validación que `inquilino_nuevo` al crear.
     const datos = normalizarCamposInquilino(dto);
 
-    const { cambiaPdf, codigoRegenerado } = await this.ejecutar(() =>
+    const { cambiaPdf, codigoRegenerado } = await conReintentoDeCodigo(() =>
       this.prisma.$transaction(async (tx) => {
         const actual = await this.bloquearYVerificar(
           tx,
           id,
           arrendadorId,
           false,
+          (contrato) => soloAgregaCedula(contrato, datos),
         );
+        if (actual.vinculado_en !== null) {
+          await this.agregarCedulaVinculado(tx, id, arrendadorId, datos.cedula);
+          return { cambiaPdf: false, codigoRegenerado: false };
+        }
 
         const nombre = datos.nombre ?? actual.inquilino_nombre;
         const telefono = datos.telefono ?? actual.inquilino_telefono;
@@ -279,26 +356,19 @@ export class CorreccionContratoService {
           inquilino_cedula: cedula,
         };
 
-        if (cambiaCedula) {
-          // Identidad global por cédula normalizada (como `inquilino_nuevo`):
-          // se crea si no existe y, si existe, se reutiliza SIN modificar su
-          // perfil ni devolver nada de ella. `createMany` con skipDuplicates:
-          // un create con P2002 dejaría inservible la transacción.
-          await tx.inquilino.createMany({
-            data: [{ nombre, cedula, telefono, arrendador_id: null }],
-            skipDuplicates: true,
+        if (cambiaCedula && cedula !== null) {
+          const identidad = await identidadPorCedula(tx, {
+            nombre,
+            cedula,
+            telefono,
           });
-          const identidad = await tx.inquilino.findUniqueOrThrow({
-            where: { cedula },
-            select: { id: true },
-          });
-          data.inquilino_id = identidad.id;
+          data.inquilino_id = identidad;
 
           // Código nuevo: el anterior deja de servir de inmediato.
           const datosCodigo = {
             codigo: generarCodigoAcceso(),
             expira_en: fechaExpiracionCodigo(),
-            inquilino_id: identidad.id,
+            inquilino_id: identidad,
           };
           const existente = await tx.codigoAcceso.findUnique({
             where: { contrato_id: id },
@@ -326,6 +396,30 @@ export class CorreccionContratoService {
           ...data,
           ...(cambiaPdf ? { pdf_contrato_ruta: null } : {}),
         });
+        const quien = elArrendador(arrendadorId);
+        await registrarHecho(tx, {
+          tipo: 'CONTRATO_CORREGIDO',
+          contrato_id: id,
+          quien,
+          antes: {},
+          despues: {
+            // Solo qué dato cambió, nunca el dato.
+            campos: [
+              ...(cambiaNombre ? ['inquilino_nombre'] : []),
+              ...(cambiaTelefono ? ['inquilino_telefono'] : []),
+              ...(cambiaCedula ? ['inquilino_cedula'] : []),
+            ],
+          },
+        });
+        if (cambiaCedula) {
+          await registrarHecho(tx, {
+            tipo: 'CODIGO_ACCESO_REGENERADO',
+            contrato_id: id,
+            quien,
+            antes: null,
+            despues: null,
+          });
+        }
         return { cambiaPdf, codigoRegenerado: cambiaCedula };
       }),
     );
@@ -337,35 +431,29 @@ export class CorreccionContratoService {
   // Piezas compartidas
   // ------------------------------------------------------------------
 
-  /** Reintenta si el código de acceso nuevo colisiona; traduce el P2002 de la unidad ACTIVA. */
-  private async ejecutar<T>(operacion: () => Promise<T>): Promise<T> {
-    for (let intento = 1; intento <= INTENTOS_DE_CODIGO; intento += 1) {
-      try {
-        return await operacion();
-      } catch (error) {
-        if (esColisionDeCodigoAcceso(error)) {
-          if (intento < INTENTOS_DE_CODIGO) {
-            continue;
-          }
-          throw new InternalServerErrorException(
-            'No fue posible generar un código de acceso único.',
-          );
-        }
-        if (
-          error instanceof Prisma.PrismaClientKnownRequestError &&
-          error.code === 'P2002'
-        ) {
-          // Índice único de un solo contrato ACTIVO por unidad.
-          throw new ConflictException(
-            'Esta unidad ya tiene un contrato activo',
-          );
-        }
-        throw error;
-      }
+  /**
+   * La cédula de quien se registró sin ella, con el contrato ya en su cuenta: solo se escribe en la copia del
+   * contrato. La cuenta de la persona no se toca ni cambia de dueño.
+   */
+  private async agregarCedulaVinculado(
+    tx: ClienteDeTransaccion,
+    id: string,
+    arrendadorId: string,
+    cedula: string | undefined,
+  ): Promise<void> {
+    const { count } = await tx.contrato.updateMany({
+      where: { id, inquilino_cedula: null },
+      data: { inquilino_cedula: cedula },
+    });
+    if (count === 1) {
+      await registrarHecho(tx, {
+        tipo: 'CONTRATO_CORREGIDO',
+        contrato_id: id,
+        quien: elArrendador(arrendadorId),
+        antes: {},
+        despues: { campos: ['inquilino_cedula'] },
+      });
     }
-    throw new InternalServerErrorException(
-      'No fue posible corregir el contrato.',
-    );
   }
 
   /**
@@ -377,6 +465,8 @@ export class CorreccionContratoService {
     id: string,
     arrendadorId: string,
     bloquearLaUnidad: boolean,
+    /** Un cambio que se admite aunque el contrato ya no se pueda corregir. */
+    siempreSePuede: (contrato: ContratoParaCorregir) => boolean = () => false,
   ): Promise<ContratoParaCorregir> {
     const base = await tx.contrato.findFirst({
       where: { id, unidad: { inmueble: { arrendador_id: arrendadorId } } },
@@ -396,7 +486,9 @@ export class CorreccionContratoService {
       where: { id },
       select: SELECT_PARA_CORREGIR,
     });
-    this.verificarEditable(actual);
+    if (!siempreSePuede(actual)) {
+      this.verificarEditable(actual);
+    }
     return actual;
   }
 

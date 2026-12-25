@@ -1,5 +1,7 @@
 import { EstadoContrato, Prisma, TipoProrroga } from '@prisma/client';
 import { mesesDeTermino, sumarMesesUTC } from '../common/fechas-contrato.util';
+import { diaDeHecho } from '../hecho/hecho.tipos';
+import { QuienHizo, registrarHecho } from '../hecho/registrar-hecho';
 import { recalcularEstadoPagoContrato } from '../common/recalcular-estado-pago';
 
 /**
@@ -13,6 +15,27 @@ export function mesesDelTerminoInicial(
   primeraFechaFinAnterior: Date | null,
 ): number {
   return mesesDeTermino(fechaInicio, primeraFechaFinAnterior ?? fechaFinActual);
+}
+
+/**
+ * Meses que alarga una prórroga si no se piden otros (automática, manual y vista previa). `termino_meses` manda: en
+ * un arriendo que ya existía, restar inicio y fin daría los años que lleva, no lo pactado (BK1 F3).
+ */
+export function mesesParaProrrogar(contrato: {
+  termino_meses: number | null;
+  fecha_inicio: Date;
+  fecha_fin: Date;
+  /** La primera prórroga, si hubo. */
+  prorrogas: { fecha_fin_anterior: Date }[];
+}): number {
+  return (
+    contrato.termino_meses ??
+    mesesDelTerminoInicial(
+      contrato.fecha_inicio,
+      contrato.fecha_fin,
+      contrato.prorrogas[0]?.fecha_fin_anterior ?? null,
+    )
+  );
 }
 
 /**
@@ -43,6 +66,8 @@ export async function aplicarProrroga(
     fechaAplicacion: Date;
     /** Día para el recálculo de estado_pago (hoy en Bogotá). */
     hoy: Date;
+    /** Quién la aplicó: el arrendador (manual) o el sistema (automática). */
+    quien: QuienHizo;
   },
 ) {
   const fechaFinNueva = fechaFinTrasProrroga(
@@ -68,6 +93,19 @@ export async function aplicarProrroga(
       fecha_aplicacion: opciones.fechaAplicacion,
       fecha_fin_anterior: opciones.fechaFinActual,
       fecha_fin_nueva: fechaFinNueva,
+      meses: opciones.meses,
+      tipo: opciones.tipo,
+    },
+  });
+
+  await registrarHecho(tx, {
+    tipo: 'PRORROGA_APLICADA',
+    contrato_id: contratoId,
+    prorroga_id: prorroga.id,
+    quien: opciones.quien,
+    antes: { fecha_fin: diaDeHecho(opciones.fechaFinActual) },
+    despues: {
+      fecha_fin: diaDeHecho(fechaFinNueva),
       meses: opciones.meses,
       tipo: opciones.tipo,
     },

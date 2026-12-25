@@ -18,12 +18,14 @@ import { existsSync } from 'fs';
 import { basename, extname, join } from 'path';
 import { PassThrough } from 'stream';
 import { AlmacenamientoService } from '../almacenamiento/almacenamiento.service';
+import { extensionDeRuta } from '../common/extension-de-ruta.util';
 import {
   borrarFotoPropia,
   conFotoPrincipalFirmada,
   prefijoFotoUnidad,
   reemplazarFoto,
 } from '../common/foto-perfil';
+import { prefijoFotoFicha } from './ficha/ficha.util';
 import { bloquearUnidad } from '../contrato/reglas-contrato';
 import { PrismaService } from '../prisma/prisma.service';
 import {
@@ -291,7 +293,25 @@ export class InmuebleService {
       });
     }
 
-    const eliminado = await this.prisma.inmueble.delete({ where: { id } });
+    const facturas = await this.prisma.facturaServicio.count({
+      where: { inmueble_id: id },
+    });
+    if (facturas > 0) {
+      throw new ConflictException({
+        codigo: 'INMUEBLE_CON_FACTURAS',
+        mensaje:
+          'No se puede eliminar: este inmueble tiene facturas de servicios guardadas.',
+      });
+    }
+
+    const eliminado = await this.prisma.$transaction(async (tx) => {
+      // Sin facturas nunca se usó: estas reglas no respaldan nada.
+      await tx.participanteReparto.deleteMany({
+        where: { regla: { inmueble_id: id } },
+      });
+      await tx.reglaReparto.deleteMany({ where: { inmueble_id: id } });
+      return tx.inmueble.delete({ where: { id } });
+    });
     // La respuesta se arma antes de borrar el archivo (misma forma de siempre).
     const respuesta = await this.exponerUrlFirmadaInmueble(eliminado);
     // Con la base ya confirmada: solo la portada propia (las unidades ya no
@@ -461,8 +481,22 @@ export class InmuebleService {
       );
     }
 
-    const eliminada = await this.prisma.unidad.delete({
-      where: { id: unidadId },
+    const { eliminada, fotos } = await this.prisma.$transaction(async (tx) => {
+      const fotos = await tx.fotoUnidad.findMany({
+        where: { unidad_id: unidadId, retirada_en: null },
+        select: { ruta: true },
+      });
+      await tx.fotoUnidad.deleteMany({ where: { unidad_id: unidadId } });
+      // Sin contratos no hubo facturas de la unidad: esto solo dice quién iba a pagar.
+      await tx.servicioUnidad.deleteMany({ where: { unidad_id: unidadId } });
+      // Tampoco entró en ningún reparto: las partes guardadas no la nombran.
+      await tx.participanteReparto.deleteMany({
+        where: { unidad_id: unidadId },
+      });
+      return {
+        fotos,
+        eliminada: await tx.unidad.delete({ where: { id: unidadId } }),
+      };
     });
     const respuesta = await this.unidadConFotoFirmada(eliminada);
     await borrarFotoPropia(
@@ -472,6 +506,15 @@ export class InmuebleService {
       this.logger,
       `la foto de la unidad ${unidadId}`,
     );
+    for (const { ruta } of fotos) {
+      await borrarFotoPropia(
+        this.almacenamiento,
+        ruta,
+        prefijoFotoFicha(inmuebleId, unidadId),
+        this.logger,
+        `una foto de la ficha de la unidad ${unidadId}`,
+      );
+    }
     return respuesta;
   }
 
@@ -843,7 +886,7 @@ export class InmuebleService {
           agregar(
             documento.ruta,
             carpetaContrato,
-            `v${documento.version}-${documento.tipo}.pdf`,
+            `v${documento.version}-${documento.tipo}${extensionDeRuta(documento.ruta) ?? '.pdf'}`,
           );
         }
         // Contrato sin historial de documentos: se conserva la ruta heredada.

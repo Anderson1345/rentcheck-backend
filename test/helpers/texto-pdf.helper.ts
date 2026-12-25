@@ -3,7 +3,8 @@ import { inflateSync } from 'zlib';
 /** Contenido descomprimido de cada flujo del PDF (los que no se pueden descomprimir se omiten). */
 function flujosDelPdf(pdf: Buffer): string[] {
   const crudo = pdf.toString('latin1');
-  const flujos = /stream\r?\n([\s\S]*?)\r?\nendstream/g;
+  // Solo se quita el salto de línea: un `\r` antes de él puede ser el último byte comprimido (1 de cada 256).
+  const flujos = /stream\r?\n([\s\S]*?)\nendstream/g;
   const contenidos: string[] = [];
   let flujo: RegExpExecArray | null;
   while ((flujo = flujos.exec(crudo)) !== null) {

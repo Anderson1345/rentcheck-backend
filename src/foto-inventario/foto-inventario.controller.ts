@@ -19,12 +19,14 @@ import {
   ApiBadRequestResponse,
   ApiBearerAuth,
   ApiBody,
+  ApiConflictResponse,
   ApiConsumes,
   ApiCreatedResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
   ApiQuery,
+  ApiServiceUnavailableResponse,
   ApiTags,
   ApiUnsupportedMediaTypeResponse,
 } from '@nestjs/swagger';
@@ -40,6 +42,10 @@ import {
 } from '../common/limites-archivo.constants';
 import { ParseIdPipe } from '../common/pipes/parse-id.pipe';
 import { CrearFotoInventarioDto } from './dto/crear-foto-inventario.dto';
+import {
+  FotoInventarioDto,
+  FotosDesdeFichaDto,
+} from './dto/fotos-desde-ficha.dto';
 import { ListarFotosInventarioQueryDto } from './dto/listar-fotos-inventario-query.dto';
 import { FotoInventarioService } from './foto-inventario.service';
 
@@ -120,6 +126,34 @@ export class FotoInventarioController {
       arrendadorId,
       dto,
       foto,
+    );
+  }
+
+  @Post(':contratoId/fotos-inventario/desde-ficha')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({
+    summary: 'Usar fotos de la ficha de la unidad en la entrega',
+    description:
+      'Copia cada foto a la entrega de hoy: todas o ninguna. Una que ya está no se repite.',
+  })
+  @ApiCreatedResponse({ type: [FotoInventarioDto] })
+  @ApiNotFoundResponse({
+    description:
+      'El contrato no existe, o una foto no está en la ficha de su unidad.',
+  })
+  @ApiConflictResponse({ description: 'CONTRATO_NO_ACTIVO.' })
+  @ApiServiceUnavailableResponse({
+    description: 'FOTOS_SIN_COPIAR: no quedó ninguna; se puede repetir.',
+  })
+  crearDesdeFicha(
+    @Param('contratoId', ParseIdPipe) contratoId: string,
+    @Body() { ids }: FotosDesdeFichaDto,
+    @ArrendadorActual() arrendadorId: string,
+  ): Promise<FotoInventarioDto[]> {
+    return this.fotoInventarioService.crearDesdeFicha(
+      contratoId,
+      arrendadorId,
+      ids,
     );
   }
 

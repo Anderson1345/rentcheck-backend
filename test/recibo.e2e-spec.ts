@@ -341,9 +341,7 @@ describe('Recibos (e2e)', () => {
         }
         return real(datos);
       };
-      jest
-        .spyOn(recibos, 'insertarFila')
-        .mockImplementation(doble as unknown as typeof recibos.insertarFila);
+      jest.spyOn(recibos, 'insertarFila').mockImplementation(doble);
 
       const respuesta = await pedirRecibo(a.token, nuestro.id).expect(
         HttpStatus.OK,

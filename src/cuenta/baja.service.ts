@@ -1,0 +1,316 @@
+import {
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import {
+  EstadoContrato,
+  EstadoPago,
+  Prisma,
+  RolSolicitante,
+  TipoAlerta,
+} from '@prisma/client';
+import * as bcrypt from 'bcrypt';
+import { alertarAlArrendadorDelContrato } from '../alerta/crear-alerta';
+import { AlmacenamientoService } from '../almacenamiento/almacenamiento.service';
+import { borrarFotoPropia } from '../common/foto-perfil';
+import { DocumentoContratoService } from '../contrato/documento-contrato.service';
+import { IntentosCodigoService } from '../contrato/intentos-codigo.service';
+import {
+  elArrendador,
+  elInquilino,
+  registrarHecho,
+} from '../hecho/registrar-hecho';
+import type { Titular } from '../legal/aceptacion-politica';
+import { PrismaService } from '../prisma/prisma.service';
+import { duenoDe, quitarDispositivos } from '../push/dispositivos';
+import { ReciboService } from '../recibo/recibo.service';
+import { ContratoVigenteDto } from './dto/cuenta.dto';
+
+/** Lo que queda en lugar del nombre: la fila se conserva porque los contratos y pagos cuelgan de ella. */
+export const NOMBRE_CUENTA_CERRADA = 'Cuenta cerrada';
+
+const VIGENTES = [EstadoContrato.ACTIVO, EstadoContrato.PROGRAMADO];
+
+class ContrasenaIncorrecta extends ForbiddenException {
+  constructor() {
+    super({
+      codigo: 'CONTRASENA_INCORRECTA',
+      mensaje: 'La contraseña no es correcta.',
+    });
+  }
+}
+
+const faltanDocumentos = () =>
+  new ServiceUnavailableException({
+    codigo: 'DOCUMENTOS_SIN_GENERAR',
+    mensaje:
+      'No pudimos terminar los recibos y documentos que faltan. Tu cuenta sigue abierta; intenta de nuevo en un rato.',
+  });
+
+/**
+ * Baja de la cuenta (BK1 F5, B-46): se borra lo que es solo de la persona y se conserva lo que también es de la otra
+ * parte. No se borra ninguna fila de contratos, pagos ni documentos.
+ */
+@Injectable()
+export class BajaService {
+  private readonly logger = new Logger(BajaService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly almacenamiento: AlmacenamientoService,
+    private readonly intentos: IntentosCodigoService,
+    private readonly documentos: DocumentoContratoService,
+    private readonly recibos: ReciboService,
+  ) {}
+
+  /** Cinco contraseñas equivocadas seguidas bloquean 15 minutos: un token robado no sirve para adivinarla. */
+  cerrar(
+    titular: Titular,
+    contrasena: string,
+  ): Promise<{ cuenta_cerrada: true }> {
+    return this.intentos.ejecutar(
+      `baja:${titular.id}`,
+      async () => {
+        await (titular.rol === RolSolicitante.ARRENDADOR
+          ? this.cerrarArrendador(titular.id, contrasena)
+          : this.cerrarInquilino(titular.id, contrasena));
+        return { cuenta_cerrada: true as const };
+      },
+      (error) => error instanceof ContrasenaIncorrecta,
+    );
+  }
+
+  private async exigirContrasena(contrasena: string, hash: string | null) {
+    if (!hash || !(await bcrypt.compare(contrasena, hash))) {
+      throw new ContrasenaIncorrecta();
+    }
+  }
+
+  private async cerrarArrendador(id: string, contrasena: string) {
+    const cuenta = await this.prisma.arrendador.findUniqueOrThrow({
+      where: { id },
+      select: {
+        correo: true,
+        contrasena_hash: true,
+        foto_cedula_nit_url: true,
+      },
+    });
+    await this.exigirContrasena(contrasena, cuenta.contrasena_hash);
+    await this.exigirSinVigentes(this.prisma, id);
+    // Los PDF llevan su nombre: lo que falte se hace ahora, con el nombre todavía puesto.
+    await this.emitirLoQueFalta(id);
+
+    const fotos = await this.prisma.$transaction(async (tx) => {
+      // Un contrato nuevo de esta cuenta espera este bloqueo (su clave foránea lo pide).
+      await tx.$queryRaw`SELECT id FROM "Arrendador" WHERE id = ${id}::uuid FOR UPDATE`;
+      await this.exigirSinVigentes(tx, id);
+      if ((await this.pagosSinRecibo(tx, id)).length > 0) {
+        throw faltanDocumentos();
+      }
+      const ahora = new Date();
+      const { count } = await tx.arrendador.updateMany({
+        where: {
+          id,
+          baja_en: null,
+          contrasena_hash: cuenta.contrasena_hash,
+        },
+        data: {
+          nombre: NOMBRE_CUENTA_CERRADA,
+          // La columna es única y obligatoria. No es una dirección válida: nadie puede registrarla ni recuperarla.
+          correo: `cerrada-${id}`,
+          telefono: '',
+          cedula: null,
+          llave_breb: null,
+          contrasena_hash: '',
+          foto_cedula_nit_url: null,
+          correo_verificado_en: null,
+          sesiones_desde: ahora,
+          baja_en: ahora,
+        },
+      });
+      if (count === 0) {
+        throw new ContrasenaIncorrecta();
+      }
+      await tx.codigoCorreo.deleteMany({ where: { correo: cuenta.correo } });
+      await this.olvidarAvisos(tx, { rol: RolSolicitante.ARRENDADOR, id });
+      await registrarHecho(tx, {
+        tipo: 'CUENTA_CERRADA',
+        contrato_id: null,
+        arrendador_id: id,
+        unidad_id: null,
+        quien: elArrendador(id),
+        antes: null,
+        despues: null,
+      });
+      // Las fotos de la ficha ya no le sirven a nadie; las de cada entrega son otra copia y se quedan.
+      return tx.fotoUnidad.updateManyAndReturn({
+        where: {
+          retirada_en: null,
+          unidad: { inmueble: { arrendador_id: id } },
+        },
+        data: { retirada_en: ahora },
+        select: { ruta: true },
+      });
+    });
+
+    await borrarFotoPropia(
+      this.almacenamiento,
+      cuenta.foto_cedula_nit_url,
+      `arrendadores/${id}/`,
+      this.logger,
+      'la foto de la cédula de una cuenta cerrada',
+    );
+    for (const { ruta } of fotos) {
+      await borrarFotoPropia(
+        this.almacenamiento,
+        ruta,
+        'inmuebles/',
+        this.logger,
+        'una foto de la ficha de una cuenta cerrada',
+      );
+    }
+  }
+
+  private async exigirSinVigentes(
+    db: Pick<Prisma.TransactionClient, 'contrato'>,
+    arrendadorId: string,
+  ) {
+    const vigentes = await db.contrato.findMany({
+      where: { arrendador_id: arrendadorId, estado: { in: VIGENTES } },
+      orderBy: { creado_en: 'asc' },
+      select: { id: true, estado: true, unidad: { select: { nombre: true } } },
+    });
+    if (vigentes.length === 0) {
+      return;
+    }
+    const contratos: ContratoVigenteDto[] = vigentes.map(
+      ({ id, estado, unidad }) => ({ id, estado, unidad: unidad.nombre }),
+    );
+    throw new ConflictException({
+      codigo: 'TIENE_CONTRATOS_VIGENTES',
+      mensaje:
+        'Todavía tienes arriendos en curso o por empezar. Termínalos antes de cerrar la cuenta.',
+      detalles: { contratos },
+    });
+  }
+
+  private pagosSinRecibo(
+    db: Pick<Prisma.TransactionClient, 'pago'>,
+    arrendadorId: string,
+  ) {
+    return db.pago.findMany({
+      where: {
+        arrendador_id: arrendadorId,
+        estado: EstadoPago.APROBADO,
+        documento_emitido: null,
+      },
+      orderBy: [{ periodo: 'asc' }, { creado_en: 'asc' }],
+      select: { id: true },
+    });
+  }
+
+  /** De a uno, en orden. Si alguno falla, la baja no sigue; lo ya emitido se conserva. */
+  private async emitirLoQueFalta(arrendadorId: string) {
+    try {
+      const contratos = await this.prisma.contrato.findMany({
+        where: { arrendador_id: arrendadorId },
+        select: { id: true },
+      });
+      for (const { id } of contratos) {
+        const { fallo } = await this.documentos.generarFaltantes(id);
+        if (fallo) throw faltanDocumentos();
+      }
+      for (const { id } of await this.pagosSinRecibo(
+        this.prisma,
+        arrendadorId,
+      )) {
+        await this.recibos.emitirParaPago(id);
+      }
+    } catch {
+      this.logger.error(
+        `La baja de la cuenta ${arrendadorId} no siguió: faltan documentos por generar.`,
+      );
+      throw faltanDocumentos();
+    }
+  }
+
+  /** Sus celulares y lo que quería recibir en ellos (BK1 F7). */
+  private async olvidarAvisos(tx: Prisma.TransactionClient, titular: Titular) {
+    await quitarDispositivos(tx, titular);
+    await tx.preferenciaAviso.deleteMany({ where: duenoDe(titular) });
+  }
+
+  private async cerrarInquilino(id: string, contrasena: string) {
+    const cuenta = await this.prisma.inquilino.findUniqueOrThrow({
+      where: { id },
+      select: { correo: true, contrasena_hash: true, foto_cedula_url: true },
+    });
+    await this.exigirContrasena(contrasena, cuenta.contrasena_hash);
+
+    await this.prisma.$transaction(async (tx) => {
+      const ahora = new Date();
+      const { count } = await tx.inquilino.updateMany({
+        where: {
+          id,
+          baja_en: null,
+          contrasena_hash: cuenta.contrasena_hash,
+        },
+        data: {
+          nombre: NOMBRE_CUENTA_CERRADA,
+          correo: null,
+          telefono: null,
+          cedula: null,
+          contrasena_hash: null,
+          foto_cedula_url: null,
+          correo_verificado_en: null,
+          sesiones_desde: ahora,
+          baja_en: ahora,
+        },
+      });
+      if (count === 0) {
+        throw new ContrasenaIncorrecta();
+      }
+      if (cuenta.correo) {
+        await tx.codigoCorreo.deleteMany({ where: { correo: cuenta.correo } });
+      }
+      await this.olvidarAvisos(tx, { rol: RolSolicitante.INQUILINO, id });
+      // `vinculado_en` no cambia: el arrendador no puede volver a editar un contrato que ya se usó.
+      const contratos = await tx.contrato.findMany({
+        where: {
+          inquilino_id: id,
+          vinculado_en: { not: null },
+          estado: { not: EstadoContrato.CANCELADO },
+        },
+        select: { id: true, estado: true },
+      });
+      for (const contrato of contratos) {
+        await registrarHecho(tx, {
+          tipo: 'CUENTA_CERRADA',
+          contrato_id: contrato.id,
+          quien: elInquilino(id),
+          antes: null,
+          despues: null,
+        });
+        if (VIGENTES.some((estado) => estado === contrato.estado)) {
+          await alertarAlArrendadorDelContrato(
+            tx,
+            contrato.id,
+            TipoAlerta.INQUILINO_CERRO_CUENTA,
+            'La persona que vive en la unidad {unidad} cerró su cuenta de RentCheck. El contrato sigue igual; desde ahora los avisos no le llegan por la app.',
+          );
+        }
+      }
+    });
+
+    await borrarFotoPropia(
+      this.almacenamiento,
+      cuenta.foto_cedula_url,
+      `inquilinos/${id}/`,
+      this.logger,
+      'la foto de la cédula de una cuenta cerrada',
+    );
+  }
+}

@@ -1,14 +1,41 @@
-import { PrismaClient } from '@prisma/client';
+import { Prisma, PrismaClient } from '@prisma/client';
+
+/**
+ * Borra el registro de hechos y las aceptaciones de la política. La base lo rechaza salvo con esta variable, LOCAL a la transacción: solo la usan
+ * las pruebas y `scripts/sembrar-datos-prueba.js`, nunca `src/` (hay una prueba que lo comprueba).
+ */
+export async function limpiarHechos(
+  tx: Prisma.TransactionClient,
+): Promise<void> {
+  await tx.$queryRaw`SELECT set_config('rentcheck.permitir_limpiar_hechos', 'si', true)`;
+  await tx.hecho.deleteMany();
+  await tx.aceptacionPolitica.deleteMany();
+}
 
 export async function limpiarBd(prisma: PrismaClient): Promise<void> {
   await prisma.$transaction(async (tx) => {
+    await limpiarHechos(tx);
     await tx.claveIdempotencia.deleteMany();
     await tx.intentoCodigo.deleteMany();
     await tx.codigoCorreo.deleteMany();
+    await tx.envioPush.deleteMany();
+    await tx.dispositivoPush.deleteMany();
+    await tx.preferenciaAviso.deleteMany();
     await tx.alerta.deleteMany();
     await tx.codigoAcceso.deleteMany();
     await tx.fotoInventario.deleteMany();
+    await tx.fotoUnidad.deleteMany();
     await tx.documentoEmitido.deleteMany();
+    await tx.versionDesacuerdo.deleteMany();
+    await tx.desacuerdo.deleteMany();
+    await tx.enlacePrivado.deleteMany();
+    await tx.reclamoParte.deleteMany();
+    await tx.parteFactura.deleteMany();
+    await tx.repartoFactura.deleteMany();
+    await tx.participanteReparto.deleteMany();
+    await tx.reglaReparto.deleteMany();
+    await tx.facturaServicio.deleteMany();
+    await tx.servicioUnidad.deleteMany();
     await tx.pago.deleteMany();
     await tx.avisoNoRenovacion.deleteMany();
     await tx.documentoContrato.deleteMany();

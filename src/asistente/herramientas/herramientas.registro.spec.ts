@@ -98,6 +98,31 @@ describe('mapeadores de herramientas', () => {
     });
     expect(salida(estado)).not.toContain(SECRETO);
   });
+  it('BK1 F3: el saldo de antes va aparte de la mora y su abono no dice ningún mes', () => {
+    expect(
+      mapearEstadoCuenta({
+        estadoPago: 'AL_DIA',
+        periodos: [],
+        saldo_anterior: { inicial: 900, pagado: 200, pendiente: 700 },
+      }),
+    ).toMatchObject({
+      saldo_en_mora_centavos: 0,
+      saldo_de_antes_por_pagar_centavos: 700,
+    });
+    expect(
+      mapearEstadoCuenta({ estadoPago: 'AL_DIA', periodos: [] }),
+    ).not.toHaveProperty('saldo_de_antes_por_pagar_centavos');
+    const abono = {
+      pago_id: 'p1',
+      periodo: '2026-01-01',
+      monto_centavos: 100,
+      concepto: 'SALDO_ANTERIOR',
+      recibo: null,
+    };
+    for (const [fila] of [mapearPagos([abono]), mapearRecibos([abono])]) {
+      expect(fila).toMatchObject({ periodo: null, concepto: 'SALDO_DE_ANTES' });
+    }
+  });
   it('resume saldos y lista los períodos según mora, revisión y proximidad', () => {
     const pagados = Array.from({ length: 18 }, (_, i) => ({
       periodo: new Date(Date.UTC(2024, i, 1)),

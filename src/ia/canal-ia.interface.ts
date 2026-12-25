@@ -1,4 +1,5 @@
 import type { ProveedorIa } from './ia.config';
+import type { LimiteProveedor } from './ritmo-proveedor';
 
 /** Lo que el servicio le pide a un canal (un proveedor concreto). */
 export interface SolicitudCanal {
@@ -16,6 +17,8 @@ export interface RespuestaCanal {
   texto: string;
   tokensEntrada?: number;
   tokensSalida?: number;
+  /** Lo que queda del límite del proveedor, si lo informa. */
+  limite?: LimiteProveedor;
 }
 
 export type TipoFalloIa =

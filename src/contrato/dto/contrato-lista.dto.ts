@@ -1,7 +1,9 @@
 import { ApiProperty } from '@nestjs/swagger';
 import {
+  AcuerdoContrato,
   EstadoContrato,
   EstadoPagoContrato,
+  OrigenContrato,
   RolSolicitante,
   TipoPlantillaContrato,
   TipoUnidad,
@@ -150,6 +152,33 @@ export class ContratoListaDto {
 
   @ApiProperty({ type: String, format: 'date-time', nullable: true })
   vinculado_en!: string | null;
+
+  /** YA_EXISTIA: el arriendo es anterior a RentCheck y no tiene contrato ni otrosíes de la app. */
+  @ApiProperty({ enum: OrigenContrato, enumName: 'OrigenContrato' })
+  origen!: OrigenContrato;
+
+  /** Los siguientes solo traen valor en un arriendo YA_EXISTIA. */
+  @ApiProperty({
+    enum: AcuerdoContrato,
+    enumName: 'AcuerdoContrato',
+    nullable: true,
+  })
+  acuerdo!: AcuerdoContrato | null;
+
+  /** Primer mes que lleva RentCheck. */
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  cuentas_desde!: string | null;
+
+  /** Lo que se debía antes. Lo abonado y lo pendiente van en `saldo_anterior` del detalle y de la cuenta. */
+  @ApiProperty({ type: Number, nullable: true })
+  saldo_anterior_centavos!: number | null;
+
+  /** De cuántos meses es cada prórroga; null: el término inicial. */
+  @ApiProperty({ type: Number, nullable: true })
+  termino_meses!: number | null;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  ultimo_aumento_previo!: string | null;
 
   /** true si el inquilino ya vinculó el contrato a su cuenta. */
   @ApiProperty()

@@ -7,14 +7,23 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 
 export type EndpointIdempotente =
-  'POST /pagos' | 'POST /solicitudes-mantenimiento';
+  | 'POST /pagos'
+  | 'POST /solicitudes-mantenimiento'
+  | 'POST /contratos/:id/pagos'
+  | 'POST /contratos/existente'
+  | 'POST /contratos/:id/facturas-servicio'
+  | 'POST /inmuebles/:id/facturas-servicio';
 
-export interface ParametrosClave {
-  inquilinoId: string;
+/** Dueño de la clave: el inquilino o el arrendador, exactamente uno. */
+type DuenoDeClave =
+  | { inquilinoId: string; arrendadorId?: never }
+  | { arrendadorId: string; inquilinoId?: never };
+
+export type ParametrosClave = DuenoDeClave & {
   endpoint: EndpointIdempotente;
   clave: string;
   huella: string;
-}
+};
 
 const MILISEGUNDOS_RECLAMO_ABANDONADO = 2 * 60 * 1000;
 
@@ -30,14 +39,24 @@ export class IdempotenciaService {
   async buscarRecursoExistente(
     parametros: ParametrosClave,
   ): Promise<string | null> {
+    const { endpoint, clave } = parametros;
     const existente = await this.prisma.claveIdempotencia.findUnique({
-      where: {
-        inquilino_id_endpoint_clave: {
-          inquilino_id: parametros.inquilinoId,
-          endpoint: parametros.endpoint,
-          clave: parametros.clave,
-        },
-      },
+      where:
+        parametros.arrendadorId !== undefined
+          ? {
+              arrendador_id_endpoint_clave: {
+                arrendador_id: parametros.arrendadorId,
+                endpoint,
+                clave,
+              },
+            }
+          : {
+              inquilino_id_endpoint_clave: {
+                inquilino_id: parametros.inquilinoId,
+                endpoint,
+                clave,
+              },
+            },
     });
 
     if (!existente) {
@@ -115,6 +134,7 @@ export class IdempotenciaService {
       const creado = await this.prisma.claveIdempotencia.create({
         data: {
           inquilino_id: parametros.inquilinoId,
+          arrendador_id: parametros.arrendadorId,
           endpoint: parametros.endpoint,
           clave: parametros.clave,
           huella: parametros.huella,

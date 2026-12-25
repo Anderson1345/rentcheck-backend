@@ -1,3 +1,4 @@
+import type { ConceptoPago } from '@prisma/client';
 import { Prisma, RolSolicitante, TipoAlerta } from '@prisma/client';
 
 /** Lo único que necesita el helper: el cliente de Prisma o el `tx` de una transacción. */
@@ -37,6 +38,17 @@ export async function crearAlerta(db: ClienteAlerta, datos: DatosAlerta) {
   return await db.alerta.create({ data: datos });
 }
 
+/** Un abono al saldo de antes no es de ningún mes: su alerta no lleva `periodo`. */
+export function vinculosDelPago(pago: {
+  id: string;
+  periodo: Date;
+  concepto: ConceptoPago;
+}): { pago_id: string; periodo?: Date } {
+  return pago.concepto === 'CANON'
+    ? { pago_id: pago.id, periodo: pago.periodo }
+    : { pago_id: pago.id };
+}
+
 /**
  * Alerta al arrendador de un contrato (la que crean terminación, aviso de no renovación y
  * vinculación). Busca al arrendador y el nombre de la unidad con el mismo cliente y reemplaza
@@ -47,12 +59,14 @@ export async function alertarAlArrendadorDelContrato(
   contratoId: string,
   tipo: TipoAlerta,
   mensaje: string,
+  vinculos: { pago_id?: string; periodo?: Date } = {},
 ) {
   const contrato = await db.contrato.findUniqueOrThrow({
     where: { id: contratoId },
     select: { arrendador_id: true, unidad: { select: { nombre: true } } },
   });
   return crearAlerta(db, {
+    ...vinculos,
     arrendador_id: contrato.arrendador_id,
     tipo,
     contrato_id: contratoId,

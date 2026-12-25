@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   ConflictException,
   Injectable,
   Logger,
@@ -8,14 +7,26 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { firmarTolerante } from '../common/firma-tolerante';
 import {
+  ConceptoPago,
+  Desacuerdo,
   EstadoPago,
   MotivoRechazoPago,
   Prisma,
+  RolSolicitante,
   TipoAlerta,
+  VersionDesacuerdo,
 } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
-import { alertarAlInquilinoDelContrato } from '../alerta/crear-alerta';
-import { textoPagoAprobado, textoPagoRechazado } from '../alerta/textos-alerta';
+import {
+  alertarAlArrendadorDelContrato,
+  alertarAlInquilinoDelContrato,
+  vinculosDelPago,
+} from '../alerta/crear-alerta';
+import {
+  textoPagoAprobado,
+  textoPagoRechazado,
+  textoPagoReportado,
+} from '../alerta/textos-alerta';
 import { basename, extname } from 'path';
 import { AlmacenamientoService } from '../almacenamiento/almacenamiento.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -48,20 +59,44 @@ import {
 } from '../idempotencia/idempotencia.service';
 import { CrearPagoDto } from './dto/crear-pago.dto';
 import { ReciboService } from '../recibo/recibo.service';
+import { pagoEnHecho } from '../hecho/hecho.tipos';
+import {
+  elArrendador,
+  elInquilino,
+  registrarHecho,
+} from '../hecho/registrar-hecho';
 import { PeriodoCuentaPago, periodoCuentaDelPago } from './periodo-cuenta.util';
+import { exigirAbonoPosible } from './abono-saldo';
 import {
-  exigirContratoAdmitePagos,
-  resolverPeriodoDePago,
-} from './resolver-periodo-pago';
+  abrirDesacuerdo,
+  exponerDesacuerdo,
+  INCLUDE_DESACUERDO,
+} from './desacuerdo/desacuerdo';
+import { DesacuerdoDto } from './desacuerdo/dto';
+import { SituacionPago, situacionDelPago } from './desacuerdo/situacion-pago';
+import { periodoParaPago } from './resolver-periodo-pago';
 import {
+  exigirMotivoCorresponde,
   RechazarPagoDto,
   validarReglasMotivoRechazo,
 } from './dto/rechazar-pago.dto';
+
+/** Lo que necesita la respuesta de un pago además de sus columnas simples. */
+interface PagoPorResponder {
+  id: string;
+  contrato_id: string;
+  periodo: Date;
+  comprobante_ruta: string | null;
+  estado: EstadoPago;
+  registrado_por: RolSolicitante;
+  desacuerdos: (Desacuerdo & { versiones: VersionDesacuerdo[] })[];
+}
 
 @Injectable()
 export class PagoService {
   private readonly logger = new Logger(PagoService.name);
   private readonly INCLUDE_PAGO = {
+    ...INCLUDE_DESACUERDO,
     contrato: {
       select: {
         id: true,
@@ -106,7 +141,7 @@ export class PagoService {
   async crear(
     dto: CrearPagoDto,
     inquilinoId: string,
-    comprobante: Express.Multer.File,
+    comprobante: Express.Multer.File | undefined,
     claveIdempotencia?: string,
   ) {
     let parametrosClave: ParametrosClave | undefined;
@@ -120,7 +155,11 @@ export class PagoService {
           monto_centavos: dto.monto_centavos,
           fecha_reportada: dto.fecha_reportada,
           periodo: dto.periodo,
-          comprobante: comprobante.buffer,
+          comprobante: comprobante?.buffer ?? null,
+          medio: dto.medio,
+          entregado_por: dto.entregado_por,
+          recibido_por: dto.recibido_por,
+          concepto: dto.concepto,
         }),
       };
       const recursoId =
@@ -146,17 +185,21 @@ export class PagoService {
     }
 
     // Dos reportes con el mismo nombre pueden subir su archivo en el mismo instante.
-    const rutaDestino = `pagos/${contrato.id}/${randomUUID()}-${this.nombreDeComprobante(comprobante.originalname, comprobante.mimetype)}`;
+    const rutaDestino = comprobante
+      ? `pagos/${contrato.id}/${randomUUID()}-${this.nombreDeComprobante(comprobante.originalname, comprobante.mimetype)}`
+      : null;
     let archivoSubido = false;
     let nuevoPago: Awaited<ReturnType<PagoService['crearRegistroPago']>>;
 
     try {
-      await this.almacenamiento.subirArchivo(
-        comprobante.buffer,
-        rutaDestino,
-        comprobante.mimetype,
-      );
-      archivoSubido = true;
+      if (comprobante && rutaDestino) {
+        await this.almacenamiento.subirArchivo(
+          comprobante.buffer,
+          rutaDestino,
+          comprobante.mimetype,
+        );
+        archivoSubido = true;
+      }
 
       nuevoPago = await this.crearRegistroPago({
         dto,
@@ -170,7 +213,7 @@ export class PagoService {
       if (reclamoId) {
         await this.idempotencia.liberarReclamo(reclamoId);
       }
-      if (archivoSubido) {
+      if (archivoSubido && rutaDestino) {
         await this.eliminarArchivoHuérfano(rutaDestino);
       }
       throw error;
@@ -213,26 +256,18 @@ export class PagoService {
       );
     }
 
-    exigirContratoAdmitePagos(contrato);
-    if (dto.fecha_reportada.getTime() < contrato.fecha_inicio.getTime()) {
-      throw new BadRequestException({
-        codigo: 'FECHA_REPORTADA_ANTERIOR_A_INICIO',
-        mensaje:
-          'La fecha reportada no puede ser anterior a la fecha de inicio del contrato.',
-      });
-    }
-
-    const periodos = periodosDelContrato(contrato);
-    const { periodo } = resolverPeriodoDePago(
-      periodos,
-      dto.periodo,
-      contrato.estado,
+    const periodo = periodoParaPago(
+      contrato,
+      periodosDelContrato(contrato),
+      {
+        fecha: dto.fecha_reportada,
+        periodo: dto.periodo,
+        concepto: dto.concepto,
+        monto_centavos: dto.monto_centavos,
+      },
+      RolSolicitante.INQUILINO,
+      periodoElegido,
     );
-    // Si se eligió por defecto antes de subir, no se reasigna el comprobante a otro mes.
-    if (periodoElegido && periodoElegido.getTime() !== periodo.getTime()) {
-      resolverPeriodoDePago(periodos, periodoElegido, contrato.estado);
-      return { contrato, periodo: periodoElegido };
-    }
     return { contrato, periodo };
   }
 
@@ -241,7 +276,7 @@ export class PagoService {
     contratoId: string;
     inquilinoId: string;
     periodoElegido: Date;
-    rutaDestino: string;
+    rutaDestino: string | null;
     reclamoId?: string;
   }) {
     return this.prisma.$transaction(
@@ -254,31 +289,39 @@ export class PagoService {
           datos.periodoElegido,
         );
 
+        const concepto = datos.dto.concepto ?? ConceptoPago.CANON;
         const datosNuevoPago: Prisma.PagoUncheckedCreateInput = {
           arrendador_id: contrato.unidad.inmueble.arrendador_id,
           contrato_id: contrato.id,
           monto_centavos: datos.dto.monto_centavos,
           fecha_reportada: datos.dto.fecha_reportada,
           periodo,
+          concepto,
           comprobante_ruta: datos.rutaDestino,
           estado: EstadoPago.PENDIENTE,
+          medio: datos.dto.medio,
+          entregado_por: datos.dto.entregado_por,
+          recibido_por: datos.dto.recibido_por,
         };
 
-        const pendientes = contrato.pagos.filter(
-          (pago) =>
-            pago.estado === EstadoPago.PENDIENTE &&
-            pago.periodo.getTime() === periodo.getTime(),
-        ).length;
-        if (pendientes > 0) {
+        const pendientes = await tx.pago.findMany({
+          where: {
+            contrato_id: contrato.id,
+            periodo,
+            concepto,
+            estado: EstadoPago.PENDIENTE,
+          },
+          select: { id: true },
+        });
+        if (pendientes.length > 0) {
           const reemplazados = await tx.pago.updateMany({
             where: {
-              contrato_id: contrato.id,
-              periodo,
+              id: { in: pendientes.map((p) => p.id) },
               estado: EstadoPago.PENDIENTE,
             },
             data: { estado: EstadoPago.REEMPLAZADO },
           });
-          if (reemplazados.count !== pendientes) {
+          if (reemplazados.count !== pendientes.length) {
             throw new ConflictException({
               codigo: 'PAGO_YA_PROCESADO',
               mensaje:
@@ -287,7 +330,37 @@ export class PagoService {
           }
         }
 
-        const creado = await tx.pago.create({ data: datosNuevoPago });
+        const quien = elInquilino(datos.inquilinoId);
+        for (const { id } of pendientes) {
+          await registrarHecho(tx, {
+            tipo: 'PAGO_REEMPLAZADO',
+            contrato_id: contrato.id,
+            pago_id: id,
+            quien,
+            antes: { estado: EstadoPago.PENDIENTE },
+            despues: { estado: EstadoPago.REEMPLAZADO },
+          });
+        }
+
+        const creado = await tx.pago.create({
+          data: datosNuevoPago,
+          include: INCLUDE_DESACUERDO,
+        });
+        await registrarHecho(tx, {
+          tipo: 'PAGO_REPORTADO',
+          contrato_id: contrato.id,
+          pago_id: creado.id,
+          quien,
+          antes: null,
+          despues: pagoEnHecho(creado),
+        });
+        await alertarAlArrendadorDelContrato(
+          tx,
+          contrato.id,
+          TipoAlerta.PAGO_REPORTADO,
+          textoPagoReportado(creado),
+          vinculosDelPago(creado),
+        );
 
         if (datos.reclamoId) {
           await this.idempotencia.asociarRecurso(
@@ -311,6 +384,7 @@ export class PagoService {
   private async reproducirPago(pagoId: string) {
     const pago = await this.prisma.pago.findUniqueOrThrow({
       where: { id: pagoId },
+      include: INCLUDE_DESACUERDO,
     });
     const [conPeriodo] = await this.conPeriodoCuenta([pago]);
     return {
@@ -377,6 +451,16 @@ export class PagoService {
     return respuesta;
   }
 
+  /** El pago como lo ve el inquilino en `GET /pagos/mios`. Quien llama ya comprobó que es suyo. */
+  async encontrarDelInquilino(id: string, inquilinoId: string) {
+    const pago = await this.prisma.pago.findFirstOrThrow({
+      where: { id, contrato: { inquilino_id: inquilinoId } },
+      include: this.INCLUDE_PAGO,
+    });
+    const [respuesta] = await this.responder([pago]);
+    return respuesta;
+  }
+
   async aprobar(id: string, arrendadorId: string) {
     const transicion = await this.ejecutarTransicionPago(
       id,
@@ -416,7 +500,14 @@ export class PagoService {
       async (tx) => {
         const pagoExistente = await tx.pago.findFirst({
           where: { id, arrendador_id: arrendadorId },
-          select: { contrato_id: true, periodo: true },
+          select: {
+            id: true,
+            contrato_id: true,
+            periodo: true,
+            medio: true,
+            concepto: true,
+            monto_centavos: true,
+          },
         });
 
         if (!pagoExistente) {
@@ -425,7 +516,12 @@ export class PagoService {
           );
         }
 
+        exigirMotivoCorresponde(rechazo?.motivo ?? null, pagoExistente.medio);
+
         await bloquearContrato(tx, pagoExistente.contrato_id);
+        if (!rechazo) {
+          await exigirAbonoPosible(tx, pagoExistente);
+        }
         const resultado = await tx.pago.updateMany({
           where: {
             id,
@@ -434,6 +530,7 @@ export class PagoService {
           },
           data: {
             estado: nuevoEstado,
+            resuelto_en: new Date(),
             // Solo el rechazo escribe el motivo; aprobar nunca toca estos campos.
             ...(rechazo
               ? {
@@ -464,15 +561,41 @@ export class PagoService {
         await alertarAlInquilinoDelContrato(tx, pagoExistente.contrato_id, {
           tipo: rechazo ? TipoAlerta.PAGO_RECHAZADO : TipoAlerta.PAGO_APROBADO,
           mensaje: rechazo
-            ? textoPagoRechazado(
-                pagoExistente.periodo,
-                rechazo.motivo,
-                rechazo.mensaje,
-              )
-            : textoPagoAprobado(pagoExistente.periodo),
-          pago_id: id,
-          periodo: pagoExistente.periodo,
+            ? textoPagoRechazado(pagoExistente, rechazo.motivo, rechazo.mensaje)
+            : textoPagoAprobado(pagoExistente),
+          ...vinculosDelPago(pagoExistente),
         });
+
+        const resuelto = await tx.pago.findUniqueOrThrow({ where: { id } });
+        const quien = elArrendador(arrendadorId);
+        await registrarHecho(tx, {
+          contrato_id: resuelto.contrato_id,
+          pago_id: id,
+          quien,
+          antes: { estado: EstadoPago.PENDIENTE },
+          ...(rechazo
+            ? {
+                tipo: 'PAGO_NO_APROBADO',
+                despues: { ...pagoEnHecho(resuelto), motivo: rechazo.motivo },
+              }
+            : { tipo: 'PAGO_APROBADO', despues: pagoEnHecho(resuelto) }),
+        });
+
+        // El inquilino dijo que lo entregó y el arrendador dice que no lo recibió: quedan las dos versiones y el
+        // mes sigue sin pagar hasta que alguien ceda.
+        if (rechazo?.motivo === MotivoRechazoPago.EFECTIVO_NO_RECIBIDO) {
+          await abrirDesacuerdo(tx, {
+            contrato_id: resuelto.contrato_id,
+            pago_id: id,
+            tipo: 'NO_LO_RECIBI',
+            abierto_por: RolSolicitante.ARRENDADOR,
+            quien,
+            versiones: [
+              { autor: RolSolicitante.INQUILINO },
+              { autor: RolSolicitante.ARRENDADOR, texto: rechazo.mensaje },
+            ],
+          });
+        }
 
         const pago = await tx.pago.findUniqueOrThrow({
           where: { id },
@@ -484,23 +607,19 @@ export class PagoService {
     );
   }
 
-  private async exponerUrlFirmada<
-    T extends {
-      id: string;
-      contrato_id: string;
-      periodo: Date;
-      comprobante_ruta: string | null;
-    },
-  >(
+  private async exponerUrlFirmada<T extends PagoPorResponder>(
     pago: T,
   ): Promise<
-    Omit<T, 'comprobante_ruta'> & {
+    Omit<T, 'comprobante_ruta' | 'registrado_por' | 'desacuerdos'> & {
       comprobante_url: string | null;
       comprobante_tipo: 'IMAGEN' | 'PDF' | null;
       referencia: string;
+      situacion: SituacionPago;
+      quien_anoto: RolSolicitante;
+      desacuerdo: DesacuerdoDto | null;
     }
   > {
-    const { comprobante_ruta, ...sinRuta } = pago;
+    const { comprobante_ruta, registrado_por, desacuerdos, ...sinRuta } = pago;
     // La unidad del contrato trae `foto_principal_url`: siempre firmada, nunca la ruta.
     const contrato = (sinRuta as { contrato?: object }).contrato;
     const resto = contrato
@@ -513,8 +632,19 @@ export class PagoService {
           ),
         }
       : sinRuta;
+    const desacuerdo = await exponerDesacuerdo(
+      desacuerdos[0],
+      this.almacenamiento,
+      this.logger,
+    );
     return {
       ...resto,
+      situacion: situacionDelPago(
+        pago.estado,
+        desacuerdo !== null && desacuerdo.resuelto_en === null,
+      ),
+      quien_anoto: registrado_por,
+      desacuerdo,
       // P1-B1: la referencia del período que cubre el pago, la misma que ve el inquilino en su cuenta.
       referencia: referenciaPago(
         this.config.getOrThrow<string>('JWT_SECRET'),
@@ -565,13 +695,7 @@ export class PagoService {
 
   /** Forma final de una lista de pagos con INCLUDE_PAGO. */
   private async responder<
-    T extends {
-      id: string;
-      contrato_id: string;
-      periodo: Date;
-      comprobante_ruta: string | null;
-      contrato: CopiaInquilino;
-    },
+    T extends PagoPorResponder & { contrato: CopiaInquilino },
   >(pagos: T[]) {
     const conPeriodo = await this.conPeriodoCuenta(pagos);
     return Promise.all(
@@ -582,13 +706,7 @@ export class PagoService {
   }
 
   private responderTransicion<
-    T extends {
-      id: string;
-      contrato_id: string;
-      periodo: Date;
-      comprobante_ruta: string | null;
-      contrato: CopiaInquilino;
-    },
+    T extends PagoPorResponder & { contrato: CopiaInquilino },
   >(transicion: { pago: T; periodos: PeriodoEstadoCuenta[] }) {
     return this.exponerUrlFirmada(
       this.conInquilinoDeLaCopia({
