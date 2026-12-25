@@ -16,7 +16,7 @@ import {
 import { AlmacenamientoService } from '../almacenamiento/almacenamiento.service';
 import { contratoVinculadoDelInquilino } from '../common/contrato-vinculado-inquilino';
 import {
-  ContratoParaCuenta,
+  type ContratoConExtras,
   periodosDeContrato,
   recaudoVisible,
   resumirDeuda,
@@ -42,6 +42,12 @@ import { AvisoNoRenovacionService } from '../contrato/aviso-no-renovacion.servic
 import { DocumentoContratoService } from '../contrato/documento-contrato.service';
 import { TerminacionAnticipadaService } from '../contrato/terminacion-anticipada.service';
 import { VinculacionContratoService } from '../contrato/vinculacion-contrato.service';
+import { SELECT_EXTRAS_DE_CUENTA } from '../common/estado-cuenta.util';
+import {
+  loAparteDeLaCuenta,
+  SELECT_OTROS_COBROS,
+} from '../common/otros-cobros.util';
+import { aPagarDelMes } from '../common/valor-del-mes.util';
 import { PrismaService } from '../prisma/prisma.service';
 import type { ContratoDeListaInquilinoDto } from './dto/contrato-lista-inquilino.dto';
 import {
@@ -57,6 +63,8 @@ const SELECT_CONTRATO_PORTAL = {
   estado: true,
   canon_centavos: true,
   ...SELECT_RESUMEN_SALDO_ANTERIOR,
+  ...SELECT_EXTRAS_DE_CUENTA,
+  ...SELECT_OTROS_COBROS,
   cuentas_desde: true,
   dia_pago: true,
   forma_pago: true,
@@ -108,6 +116,7 @@ const SELECT_DETALLE_CONTRATO = {
 } as const satisfies Prisma.ContratoSelect;
 
 const SELECT_CONTRATO_LISTA = {
+  ...SELECT_EXTRAS_DE_CUENTA,
   id: true,
   estado: true,
   canon_centavos: true,
@@ -399,15 +408,16 @@ export class InquilinoPanelService {
       contratoId,
       SELECT_CONTRATO_PORTAL,
     );
+    const periodos = this.periodosDe(contrato, hoyEnBogota());
     return {
       ...conDesacuerdos(
-        construirRespuestaEstadoCuenta(
-          this.periodosDe(contrato, hoyEnBogota()),
-          (periodo) => this.referencia(contrato.id, periodo),
+        construirRespuestaEstadoCuenta(periodos, (periodo) =>
+          this.referencia(contrato.id, periodo),
         ),
         await mesesEnDesacuerdo(this.prisma, contrato.id),
       ),
       saldo_anterior: resumenSaldoAnterior(contrato),
+      ...loAparteDeLaCuenta(contrato, periodos),
     };
   }
 
@@ -612,7 +622,7 @@ export class InquilinoPanelService {
     return {
       periodo: periodo.periodo,
       fecha_limite: periodo.fecha_limite,
-      monto_centavos: periodo.canon_vigente_centavos,
+      monto_centavos: aPagarDelMes(periodo),
       estado: periodo.estado,
       referencia: this.referencia(contratoId, periodo.periodo),
     };
@@ -662,4 +672,4 @@ export class InquilinoPanelService {
 }
 
 /** Lo que `calcularEstadoCuenta` necesita de un contrato del portal. */
-type ContratoConCuenta = ContratoParaCuenta;
+type ContratoConCuenta = ContratoConExtras;

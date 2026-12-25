@@ -1,15 +1,23 @@
 import { EstadoContrato } from '@prisma/client';
 import {
-  calcularEstadoCuenta,
+  calcularCuenta,
   DatosIncrementoParaEstadoCuenta,
   DatosPagoParaEstadoCuenta,
+  extrasDe,
+  type ExtrasDeCuenta,
   PeriodoEstadoCuenta,
+  SELECT_EXTRAS_DE_CUENTA,
 } from './estado-cuenta.util';
 import { sumarDiasUTC } from './fechas-contrato.util';
+import { sumar } from './sumar';
 import { fechaFinParaEstadoCuenta } from './terminacion.util';
+import { faltaDelMes } from './valor-del-mes.util';
 
-/** Lo que `calcularEstadoCuenta` necesita de un contrato del portal del inquilino. */
-export interface ContratoParaCuenta {
+/** Con todo lo que cambia la cuenta: así se lee siempre de la base. */
+export type ContratoConExtras = ContratoParaCuenta & ExtrasDeCuenta;
+
+/** Lo que la cuenta necesita de cualquier contrato. Los de la base usan `ContratoConExtras`. */
+export interface ContratoParaCuenta extends Partial<ExtrasDeCuenta> {
   estado: EstadoContrato;
   fecha_inicio: Date;
   fecha_fin: Date;
@@ -28,6 +36,7 @@ export interface ContratoParaCuenta {
  * `calcularEstadoCuenta`.
  */
 export const SELECT_PARA_CUENTA = {
+  ...SELECT_EXTRAS_DE_CUENTA,
   estado: true,
   fecha_inicio: true,
   fecha_fin: true,
@@ -60,10 +69,10 @@ export const SELECT_PARA_CUENTA = {
  * después de su fecha efectiva (`fechaFinParaEstadoCuenta`).
  */
 export function periodosDeContrato(
-  contrato: ContratoParaCuenta,
+  contrato: ContratoConExtras,
   hoy: Date,
 ): PeriodoEstadoCuenta[] {
-  return calcularEstadoCuenta(
+  return calcularCuenta(
     {
       fecha_inicio: contrato.fecha_inicio,
       fecha_fin: fechaFinParaEstadoCuenta({
@@ -79,6 +88,7 @@ export function periodosDeContrato(
     },
     contrato.incrementos_ipc,
     contrato.pagos,
+    contrato,
     hoy,
   );
 }
@@ -110,7 +120,10 @@ export function proximoPeriodoPorPagar(
     ),
   );
   for (let i = 0; i < MAXIMO_PERIODOS_ADELANTADOS; i += 1) {
-    const periodos = periodosDeContrato(contrato, corte);
+    const periodos = periodosDeContrato(
+      { ...contrato, ...extrasDe(contrato) },
+      corte,
+    );
     const proximo = periodos.find(
       (p) => p.fecha_limite.getTime() >= hoy.getTime() && p.estado !== 'PAGADO',
     );
@@ -146,12 +159,7 @@ export function resumirDeuda(periodos: PeriodoEstadoCuenta[]): ResumenDeuda {
   return {
     vencidos,
     cantidad: vencidos.length,
-    total_pendiente_centavos: vencidos.reduce(
-      (suma, p) =>
-        suma +
-        Math.max(0, p.canon_vigente_centavos - p.monto_aprobado_centavos),
-      0,
-    ),
+    total_pendiente_centavos: sumar(vencidos.map(faltaDelMes)),
   };
 }
 

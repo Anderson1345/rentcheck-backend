@@ -7,6 +7,11 @@ import {
 } from '@prisma/client';
 import type { PeriodoEstadoCuenta } from '../common/estado-cuenta.util';
 import {
+  type ConOtrosCobros,
+  exigirCobroCorresponde,
+  exigirQueQuepaEnElCobro,
+} from '../common/otros-cobros.util';
+import {
   exigirQueQuepaEnElSaldo,
   mesDelSaldoAnterior,
   saldoAnteriorDe,
@@ -125,7 +130,8 @@ export function resolverPeriodoDePago(
  * inicio y el período se puede pagar. Es la misma para el reporte del inquilino y para lo que anota el arrendador.
  * Con `elegido` (el período resuelto antes de bloquear el contrato) el pago nunca se corre a otro mes: si ese ya
  * no se puede pagar, falla.
- * Un abono al saldo de antes no elige mes: no pasa de lo que falta y se admite aunque el contrato ya haya terminado.
+ * Un abono al saldo de antes o a un cobro aparte no elige mes: no pasa de lo que falta y se admite aunque el contrato
+ * ya haya terminado.
  */
 export function periodoParaPago(
   contrato: {
@@ -138,12 +144,13 @@ export function periodoParaPago(
       estado: EstadoPago;
       monto_centavos: number;
     }[];
-  },
+  } & ConOtrosCobros,
   periodos: PeriodoEstadoCuenta[],
   pago: {
     fecha: Date;
     periodo?: Date;
     concepto?: ConceptoPago;
+    cobro_arreglo_id?: string;
     monto_centavos: number;
   },
   quien: RolSolicitante,
@@ -157,8 +164,18 @@ export function periodoParaPago(
         'La fecha reportada no puede ser anterior a la fecha de inicio del contrato.',
     });
   }
-  if (pago.concepto === ConceptoPago.SALDO_ANTERIOR) {
-    exigirQueQuepaEnElSaldo(saldoAnteriorDe(contrato), pago.monto_centavos);
+  exigirCobroCorresponde(pago);
+  if (pago.concepto && pago.concepto !== ConceptoPago.CANON) {
+    if (pago.concepto === ConceptoPago.SALDO_ANTERIOR) {
+      exigirQueQuepaEnElSaldo(saldoAnteriorDe(contrato), pago.monto_centavos);
+    } else {
+      exigirQueQuepaEnElCobro(
+        contrato,
+        pago.cobro_arreglo_id,
+        pago.monto_centavos,
+      );
+    }
+    // Un mes fuera de la cuenta: ni aquí ni en una app vieja se confunde con el arriendo de uno.
     return mesDelSaldoAnterior(contrato.cuentas_desde ?? contrato.fecha_inicio);
   }
   const { periodo } = resolverPeriodoDePago(

@@ -1,5 +1,6 @@
 import {
   ConceptoPago,
+  EstadoCobroArreglo,
   EstadoContrato,
   EstadoPago,
   EstadoSolicitudMantenimiento,
@@ -17,6 +18,7 @@ import {
   OrigenContrato,
   PropositoEnlace,
   ResolucionDesacuerdo,
+  SentidoCobroArreglo,
   RespuestaInquilinoPago,
   TipoDesacuerdo,
   TipoHecho,
@@ -103,6 +105,11 @@ interface CambioDeEstadoContrato {
 interface SaldoDeAntesEnHecho {
   saldo_anterior_centavos: number | null;
   cuentas_desde?: Dia;
+}
+
+interface CobroEnHecho {
+  sentido: SentidoCobroArreglo;
+  valor_centavos: number;
 }
 
 /**
@@ -194,6 +201,18 @@ export interface DatosDeHecho {
   ARREGLO_REABIERTO: {
     antes: { estado: EstadoSolicitudMantenimiento };
     despues: { estado: EstadoSolicitudMantenimiento; con_foto: boolean };
+  };
+  COBRO_ARREGLO_PROPUESTO: { antes: null; despues: CobroEnHecho };
+  COBRO_ARREGLO_RESPONDIDO: {
+    antes: { estado: EstadoCobroArreglo };
+    despues: CobroEnHecho & { estado: EstadoCobroArreglo };
+  };
+  COBRO_ARREGLO_RETIRADO: { antes: null; despues: CobroEnHecho };
+  /** El valor es lo que falta por descontar. */
+  DESCUENTO_QUITAR_PEDIDO: { antes: null; despues: { valor_centavos: number } };
+  DESCUENTO_QUITAR_RESPONDIDO: {
+    antes: null;
+    despues: { quitado: boolean; valor_centavos: number };
   };
   FOTO_INVENTARIO_AGREGADA: {
     antes: null;
@@ -372,6 +391,11 @@ export const VISIBLE_PARA_INQUILINO: Record<TipoHecho, boolean> = {
   ARREGLO_SEGUIMIENTO: true,
   ARREGLO_QUEDO_BIEN: true,
   ARREGLO_REABIERTO: true,
+  COBRO_ARREGLO_PROPUESTO: true,
+  COBRO_ARREGLO_RESPONDIDO: true,
+  COBRO_ARREGLO_RETIRADO: true,
+  DESCUENTO_QUITAR_PEDIDO: true,
+  DESCUENTO_QUITAR_RESPONDIDO: true,
   FOTO_INVENTARIO_AGREGADA: true,
   RECIBO_EMITIDO: true,
   PAZ_Y_SALVO_EMITIDO: true,

@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, PickType } from '@nestjs/swagger';
 import {
   ConceptoPago,
   EstadoContrato,
@@ -19,6 +19,7 @@ import {
   UrgenciaMantenimiento,
 } from '@prisma/client';
 import { DatosFichaDto } from '../../inmueble/ficha/dto/ficha.dto';
+import { CobroArregloDto } from '../../solicitud-mantenimiento/dto/cobro-arreglo.dto';
 import { AnulacionPazYSalvoDto } from '../../recibo/dto/anulacion-paz-y-salvo.dto';
 
 // Respuesta de GET /cuenta/mis-datos (BK1 F5). Los archivos se nombran, no se incluyen: se abren desde la app.
@@ -336,6 +337,14 @@ export class MiSeguimientoDto {
   creado_en!: Date;
 }
 
+export class MiCobroDeArregloDto extends PickType(CobroArregloDto, [
+  'propuesto_por',
+  'valor_centavos',
+  'motivo',
+  'estado',
+  'creado_en',
+] as const) {}
+
 export class MiArregloDto {
   @ApiProperty()
   unidad!: string;
@@ -362,6 +371,10 @@ export class MiArregloDto {
 
   @ApiProperty({ type: () => [MiSeguimientoDto] })
   seguimientos!: MiSeguimientoDto[];
+
+  /** Lo que se propuso sobre quién lo paga. */
+  @ApiProperty({ type: () => [MiCobroDeArregloDto] })
+  cobros!: MiCobroDeArregloDto[];
 
   @ApiProperty()
   descripcion!: string;

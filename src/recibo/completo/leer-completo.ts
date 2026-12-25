@@ -1,9 +1,11 @@
 import { type Prisma } from '@prisma/client';
+import { descuentosPorVenir } from '../../common/descuento-canon.util';
 import { sumarMesesUTC } from '../../common/fechas-contrato.util';
 import {
   periodosDelContrato,
   SELECT_PARA_ESTADO_CUENTA,
 } from '../../common/recalcular-estado-pago';
+import { sumar } from '../../common/sumar';
 import { filaEnMes, SERVICIOS } from '../../servicio/al-dia.util';
 import { mesesDelContrato } from '../../servicio/mes-del-contrato';
 import { estadoDeParte } from '../../servicio/reparto/parte.util';
@@ -30,6 +32,9 @@ export async function leerCompleto(
     where: { id: contratoId },
     select: {
       ...SELECT_PARA_ESTADO_CUENTA,
+      _count: {
+        select: { cobros_arreglo: { where: { estado: 'PROPUESTO' } } },
+      },
       unidad: { select: { servicios: true } },
       facturas_servicio: {
         where: { anulada_en: null },
@@ -120,6 +125,14 @@ export async function leerCompleto(
         .filter((p) => p.estado === 'PAGADO')
         .map((p) => p.periodo),
       servicios,
+      arreglos: {
+        sin_responder: contrato._count.cobros_arreglo,
+        por_descontar_centavos: sumar(
+          descuentosPorVenir(periodos, contrato.descuentos_canon).map(
+            (d) => d.valor_centavos,
+          ),
+        ),
+      },
     }),
   };
 }

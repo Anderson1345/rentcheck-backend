@@ -5,6 +5,8 @@ import type {
   RolSolicitante,
   TipoServicio,
 } from '@prisma/client';
+import type { PeriodoEstadoCuenta } from '../common/estado-cuenta.util';
+import { aPagarDelMes } from '../common/valor-del-mes.util';
 
 export const ESTADOS_AL_DIA = [
   'PAGADO',
@@ -104,7 +106,10 @@ export interface ArriendoAlDia {
  * en el estado de cuenta siga sumando hasta que se anule.
  */
 export function arriendoAlDia(
-  periodo: { canon_vigente_centavos: number; fecha_limite: Date } | null,
+  periodo: Pick<
+    PeriodoEstadoCuenta,
+    'canon_vigente_centavos' | 'descuento_centavos' | 'fecha_limite'
+  > | null,
   pagos: PagoDelArriendo[],
 ): ArriendoAlDia {
   if (!periodo) {
@@ -125,7 +130,8 @@ export function arriendoAlDia(
       p.estado === 'PENDIENTE' || (p.estado === 'APROBADO' && p.en_desacuerdo),
   );
   const pagado = firmes.reduce((suma, p) => suma + p.monto_centavos, 0);
-  const completo = pagado >= periodo.canon_vigente_centavos;
+  const valor_centavos = aPagarDelMes(periodo);
+  const completo = pagado >= valor_centavos;
   const mostrados = completo || dudosos.length === 0 ? firmes : dudosos;
   return {
     estado: completo
@@ -133,7 +139,7 @@ export function arriendoAlDia(
       : dudosos.length > 0
         ? 'POR_CONFIRMAR'
         : 'FALTA',
-    valor_centavos: periodo.canon_vigente_centavos,
+    valor_centavos,
     pagado_centavos: pagado,
     vence: periodo.fecha_limite,
     dicho_por: mostrados.at(-1)?.registrado_por ?? null,

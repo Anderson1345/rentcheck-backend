@@ -7,6 +7,7 @@ import {
   SELECT_PARA_ESTADO_CUENTA,
 } from '../../common/recalcular-estado-pago';
 import { referenciaPago } from '../../common/referencia-pago.util';
+import { faltaDelMes } from '../../common/valor-del-mes.util';
 import { IaService } from '../../ia/ia.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
@@ -93,9 +94,8 @@ export class LectorComprobanteService {
       reportado,
       esperado: {
         periodo: diaIso(periodo.periodo),
-        // Saldo pendiente: el canon del período menos lo ya aprobado (el canon completo sin parciales).
-        monto_centavos:
-          periodo.canon_vigente_centavos - periodo.monto_aprobado_centavos,
+        // Lo que falta del mes: el canon menos su descuento y menos lo ya aprobado.
+        monto_centavos: faltaDelMes(periodo),
         referencia: referenciaPago(
           this.config.getOrThrow<string>('JWT_SECRET'),
           contrato.id,

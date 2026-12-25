@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { DescuentoDeMesDto, OtroCobroDto } from './dto-otros-cobros';
 import { SaldoAnteriorDto } from './dto-saldo-anterior';
 import type { EstadoPeriodo } from './estado-cuenta.util';
 
@@ -23,6 +24,14 @@ export class PeriodoEstadoCuentaDto {
   @ApiProperty()
   montoAprobadoCentavos!: number;
 
+  /** Lo que se acordó descontar por un arreglo; 0 si nada. No es un pago ni suma en ingresos. */
+  @ApiProperty()
+  descuentoCentavos!: number;
+
+  /** Canon menos descuento: con esto recibido, el mes queda PAGADO. */
+  @ApiProperty()
+  aPagarCentavos!: number;
+
   /** Hay un pago de este mes en desacuerdo. No cambia lo que suma. */
   @ApiProperty()
   desacuerdo_abierto!: boolean;
@@ -42,4 +51,16 @@ export class EstadoCuentaDto {
   /** null si el contrato no tiene saldo de antes. */
   @ApiProperty({ type: () => SaldoAnteriorDto, nullable: true })
   saldo_anterior!: SaldoAnteriorDto | null;
+
+  /** Partes de arreglos que quien vive ahí aceptó pagar. Las que no ha aceptado no se deben y no salen. */
+  @ApiProperty({ type: () => OtroCobroDto, isArray: true })
+  otros_cobros!: OtroCobroDto[];
+
+  /** Descuentos acordados de meses que todavía no están en `periodos`. */
+  @ApiProperty({ type: () => DescuentoDeMesDto, isArray: true })
+  descuentos_por_venir!: DescuentoDeMesDto[];
+
+  /** Solo con el contrato ya terminado: lo que no se alcanzó a descontar. RentCheck no lo paga ni lo compensa. */
+  @ApiProperty()
+  saldo_a_favor_centavos!: number;
 }

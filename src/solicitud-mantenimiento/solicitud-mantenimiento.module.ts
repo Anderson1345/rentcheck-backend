@@ -9,6 +9,11 @@ import {
   ArreglosDelContratoController,
 } from './arreglo.controller';
 import { ArregloService } from './arreglo.service';
+import {
+  CobroArregloArrendadorController,
+  CobroArregloInquilinoController,
+} from './cobro-arreglo.controller';
+import { CobroArregloService } from './cobro-arreglo.service';
 import { InquilinoSolicitudesController } from './inquilino-solicitudes.controller';
 import { SolicitudMantenimientoArrendadorController } from './solicitud-mantenimiento-arrendador.controller';
 import { SolicitudMantenimientoController } from './solicitud-mantenimiento.controller';
@@ -23,7 +28,14 @@ import { SolicitudMantenimientoService } from './solicitud-mantenimiento.service
     ArreglosDelContratoController,
     ArregloArrendadorController,
     ArregloInquilinoController,
+    CobroArregloArrendadorController,
+    CobroArregloInquilinoController,
   ],
-  providers: [ArregloService, SolicitudMantenimientoService, PrismaService],
+  providers: [
+    ArregloService,
+    CobroArregloService,
+    SolicitudMantenimientoService,
+    PrismaService,
+  ],
 })
 export class SolicitudMantenimientoModule {}

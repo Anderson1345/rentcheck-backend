@@ -47,11 +47,16 @@ export interface PagoQueSeNombra {
   concepto: ConceptoPago;
 }
 
+const SIN_MES: Record<Exclude<ConceptoPago, 'CANON'>, string> = {
+  SALDO_ANTERIOR: 'el abono al saldo de antes',
+  ARREGLO: 'el pago de un arreglo',
+};
+
 /** `el pago de abril de 2031`, o `el abono al saldo de antes` si no paga un mes. */
 export function elPago({ periodo, concepto }: PagoQueSeNombra): string {
-  return concepto === 'SALDO_ANTERIOR'
-    ? 'el abono al saldo de antes'
-    : `el pago de ${mesDePeriodo(periodo)}`;
+  return concepto === 'CANON'
+    ? `el pago de ${mesDePeriodo(periodo)}`
+    : SIN_MES[concepto];
 }
 
 export function tuPago(pago: PagoQueSeNombra): string {

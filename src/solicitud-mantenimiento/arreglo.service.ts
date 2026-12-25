@@ -3,7 +3,6 @@ import {
   ConflictException,
   Injectable,
   Logger,
-  NotFoundException,
 } from '@nestjs/common';
 import {
   EstadoContrato,
@@ -49,14 +48,10 @@ import {
   bloquearArreglo,
   lugarDelHecho,
 } from './bloquear-arreglo';
-import { arreglosDelInquilino } from './vista-arreglo';
+import { exigirCostoAlcanza } from './costo-y-cobro';
+import { exigirArregloDe, type QuienMira } from './vista-arreglo';
 
 export const MAXIMO_SEGUIMIENTOS = 20;
-
-export interface QuienMira {
-  rol: RolSolicitante;
-  id: string;
-}
 
 const ultimosDatos = [
   'titulo',
@@ -162,7 +157,7 @@ export class ArregloService {
   /** Lo que no llega queda como estaba. */
   async cambiar(id: string, arrendadorId: string, dto: CambiarArregloDto) {
     const quien = { rol: RolSolicitante.ARRENDADOR, id: arrendadorId };
-    await this.exigirDe(id, quien);
+    await exigirArregloDe(this.prisma, id, quien);
     await this.prisma.$transaction(async (tx) => {
       const { arreglo, contratoId } = await bloquearArreglo(tx, id);
       const visita = this.visitaQueQueda(arreglo, dto);
@@ -171,6 +166,7 @@ export class ArregloService {
         visita.visita_franja !== arreglo.visita_franja;
       const datos = ultimosDatos.filter((campo) => dto[campo] !== undefined);
       if (!cambiaVisita && datos.length === 0) return;
+      await exigirCostoAlcanza(tx, id, dto.costo_centavos);
       if (
         cambiaVisita &&
         arreglo.estado === EstadoSolicitudMantenimiento.RESUELTO
@@ -228,7 +224,7 @@ export class ArregloService {
     clave?: string,
   ) {
     exigirContenido(dto, archivo);
-    await this.exigirDe(id, quien);
+    await exigirArregloDe(this.prisma, id, quien);
     const { repetido } = await this.idempotencia.unaVez(
       clave
         ? {
@@ -299,7 +295,7 @@ export class ArregloService {
         mensaje: 'Cuenta qué sigue dañado o adjunta una foto.',
       });
     }
-    await this.exigirDe(id, quien);
+    await exigirArregloDe(this.prisma, id, quien);
     await this.conArchivo(id, foto, (ruta) =>
       this.prisma.$transaction(async (tx) => {
         const { arreglo, contratoId, visto } = await bloquearArreglo(tx, id);
@@ -378,21 +374,6 @@ export class ArregloService {
     return rol === RolSolicitante.ARRENDADOR
       ? this.solicitudes.encontrarUno(id, duenoId)
       : this.solicitudes.encontrarUnaDelInquilino(id, duenoId);
-  }
-
-  private async exigirDe(id: string, { rol, id: duenoId }: QuienMira) {
-    const arreglo = await this.prisma.solicitudMantenimiento.findFirst({
-      where: {
-        id,
-        ...(rol === RolSolicitante.ARRENDADOR
-          ? { arrendador_id: duenoId }
-          : arreglosDelInquilino(duenoId)),
-      },
-      select: { id: true },
-    });
-    if (!arreglo) {
-      throw new NotFoundException('Arreglo no encontrado.');
-    }
   }
 
   private conArchivo<T>(

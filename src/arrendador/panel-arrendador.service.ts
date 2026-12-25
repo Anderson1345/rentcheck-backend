@@ -2,9 +2,10 @@ import { Injectable } from '@nestjs/common';
 import { EstadoPago, EstadoSolicitudMantenimiento } from '@prisma/client';
 import { hoyEnBogota } from '../common/hoy-bogota.util';
 import { anioIpcParaIncremento } from '../common/incremento-disponible.util';
+import { SELECT_EXTRAS_DE_CUENTA } from '../common/estado-cuenta.util';
 import {
   construirPanel,
-  ContratoParaPanel,
+  type ContratoDelPanel,
   compararMeses,
   type ComparacionDeMeses,
   PanelArrendador,
@@ -68,6 +69,7 @@ export class PanelArrendadorService {
           dia_pago: true,
           canon_centavos: true,
           cuentas_desde: true,
+          ...SELECT_EXTRAS_DE_CUENTA,
           ultimo_aumento_previo: true,
           terminacionAnticipadaSolicitada: true,
           terminacionAnticipadaSolicitadaPor: true,
@@ -145,7 +147,7 @@ export class PanelArrendadorService {
     ]);
 
     const direccionDe = new Map(inmuebles.map((i) => [i.id, i.direccion]));
-    const paraElPanel: ContratoParaPanel[] = contratos.map((c) => ({
+    const paraElPanel: ContratoDelPanel[] = contratos.map((c) => ({
       id: c.id,
       unidad_id: c.unidad_id,
       unidad: c.unidad.nombre,
@@ -169,6 +171,7 @@ export class PanelArrendadorService {
       terminacion_confirmada_por: c.terminacion_confirmada_por,
       incrementos_ipc: c.incrementos_ipc,
       pagos: c.pagos,
+      descuentos_canon: c.descuentos_canon,
     }));
 
     const panel = construirPanel(

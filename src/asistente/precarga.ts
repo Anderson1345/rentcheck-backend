@@ -10,7 +10,9 @@ import {
   proximoPeriodoPorPagar,
   resumirDeuda,
 } from '../common/deuda-contrato.util';
+import { extrasDe } from '../common/estado-cuenta.util';
 import { saldoAnteriorDe } from '../common/saldo-anterior.util';
+import { faltaDelMes } from '../common/valor-del-mes.util';
 import { compararContratosDelInquilino } from '../common/orden-contratos-inquilino';
 import {
   crearAccion,
@@ -249,12 +251,10 @@ export function armarPrecargaInquilino(
     const deuda =
       c.estado === EstadoContrato.PROGRAMADO
         ? { cantidad: 0, total_pendiente_centavos: 0 }
-        : resumirDeuda(periodosDeContrato(c, hoy));
+        : resumirDeuda(periodosDeContrato({ ...c, ...extrasDe(c) }, hoy));
     const proximo = proximoPeriodoPorPagar(c, hoy);
-    // Lo que falta: con un abono aprobado es menos que el canon.
-    const montoProximo = proximo
-      ? proximo.canon_vigente_centavos - proximo.monto_aprobado_centavos
-      : 0;
+    // Lo que falta: con un abono aprobado o un descuento es menos que el canon.
+    const montoProximo = proximo ? faltaDelMes(proximo) : 0;
     cuentas.push({
       contratoId: c.id,
       unidad: c.unidad.nombre,

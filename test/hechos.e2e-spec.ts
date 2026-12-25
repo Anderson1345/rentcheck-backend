@@ -749,6 +749,51 @@ describe('Registro de hechos (e2e, BK1 F1)', () => {
     ]);
   });
 
+  it('BK2 G3: quién paga un arreglo', async () => {
+    const { contrato, inquilino, id: contratoId } = await vinculado();
+    const arreglo = id(await pedirArreglo(inquilino, contrato.unidad.id));
+    const mio = `/solicitudes-mantenimiento/${arreglo}/cobros`;
+    const suyo = `/inquilino/solicitudes/${arreglo}/cobros`;
+    const ultimoCobro = (r: { body: unknown }) =>
+      (r.body as { cobros: { id: string }[] }).cobros.at(-1)?.id ?? '';
+    await patch(`/solicitudes-mantenimiento/${arreglo}`, token, {
+      costo_centavos: 100_000,
+    }).expect(HttpStatus.OK);
+    const propuesto = await post(mio, token, {
+      valor_centavos: 50_000,
+      motivo: MOTIVO_LIBRE,
+    }).expect(HttpStatus.CREATED);
+    await post(`${mio}/${ultimoCobro(propuesto)}/retirar`, token, {}).expect(
+      200,
+    );
+    const pedido = await request(servidor())
+      .post(suyo)
+      .set(como(inquilino))
+      .field('valor_centavos', '3000000')
+      .field('motivo', MOTIVO_LIBRE)
+      .attach('factura', archivoDePrueba('pdf'), {
+        filename: 'f.pdf',
+        contentType: 'application/pdf',
+      })
+      .expect(HttpStatus.CREATED);
+    const cobro = ultimoCobro(pedido);
+    await post(`${mio}/${cobro}/respuesta`, token, {
+      respuesta: 'ACEPTO',
+    }).expect(HttpStatus.OK);
+    await post(`${mio}/${cobro}/quitar-descuento`, token, {}).expect(200);
+    await post(`${suyo}/${cobro}/quitar-descuento/respuesta`, inquilino, {
+      respuesta: 'ACEPTO',
+    }).expect(HttpStatus.OK);
+    expect((await tiposDe(contratoId)).slice(4)).toEqual([
+      'COBRO_ARREGLO_PROPUESTO',
+      'COBRO_ARREGLO_RETIRADO',
+      'COBRO_ARREGLO_PROPUESTO',
+      'COBRO_ARREGLO_RESPONDIDO',
+      'DESCUENTO_QUITAR_PEDIDO',
+      'DESCUENTO_QUITAR_RESPONDIDO',
+    ]);
+  });
+
   it('BK1 F5: cerrar la cuenta', async () => {
     const { inquilino, id: contratoId } = await vinculado();
     await post('/cuenta/baja', inquilino, {
@@ -1036,6 +1081,8 @@ describe('Registro de hechos (e2e, BK1 F1)', () => {
       'alcance',
       'visita_en',
       'visita_franja',
+      'sentido',
+      'quitado',
       'peso',
       ...CAMPOS_FICHA,
     ]);

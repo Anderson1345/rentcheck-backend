@@ -162,8 +162,18 @@ export const DATOS_POR_TABLA: Record<Prisma.ModelName, DatoGuardado | null> = {
     cuanto: `${VALOR_LEGAL} El nombre y el teléfono de quien lo arregló se borran al cerrar la cuenta de quien arrienda.`,
   },
   SeguimientoArreglo: {
-    que: 'Las notas, fotos y facturas que cada parte agrega a un arreglo. La factura que sube quien arrienda no la ve quien vive ahí.',
+    que: 'Las notas, fotos y facturas que cada parte agrega a un arreglo. La factura que sube quien arrienda no la ve quien vive ahí, salvo que le proponga pagar una parte.',
     para: 'Contar cómo va cada arreglo.',
+    cuanto: VALOR_LEGAL,
+  },
+  CobroArreglo: {
+    que: 'Las propuestas sobre quién paga un arreglo: valor, motivo y qué respondió la otra parte.',
+    para: 'Que nadie quede debiendo por un arreglo algo que no aceptó.',
+    cuanto: VALOR_LEGAL,
+  },
+  DescuentoCanon: {
+    que: 'Lo que se acordó descontar del arriendo de cada mes por un arreglo.',
+    para: 'Llevar la cuenta de cada mes.',
     cuanto: VALOR_LEGAL,
   },
   EnlacePrivado: {

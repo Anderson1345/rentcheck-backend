@@ -49,12 +49,17 @@ export function medioEnTexto(medio: MedioPago): string {
   return MEDIO_EN_TEXTO[medio];
 }
 
-/** Qué paga un recibo, en el PDF y en la página pública: el mes, o el saldo de antes de llevar las cuentas. */
+const SIN_MES: Record<Exclude<ConceptoPago, 'CANON'>, string> = {
+  SALDO_ANTERIOR: 'Saldo de antes',
+  ARREGLO: 'Parte de un arreglo',
+};
+
+/** Qué paga un recibo, en el PDF y en la página pública: el mes, o lo que no es de ningún mes. */
 export function loQueCubre(pago: {
   periodo: Date;
   concepto: ConceptoPago;
 }): string {
-  return pago.concepto === 'SALDO_ANTERIOR'
-    ? 'Saldo de antes'
-    : mesYAnio(pago.periodo);
+  return pago.concepto === 'CANON'
+    ? mesYAnio(pago.periodo)
+    : SIN_MES[pago.concepto];
 }

@@ -23,6 +23,11 @@ import { saldoAnteriorDe } from '../common/saldo-anterior.util';
 import { bloquearContrato } from '../contrato/reglas-contrato';
 import { diaDeHecho } from '../hecho/hecho.tipos';
 import { elArrendador, registrarHecho } from '../hecho/registrar-hecho';
+import {
+  otrosCobrosDe,
+  SELECT_OTROS_COBROS,
+} from '../common/otros-cobros.util';
+import { sumar } from '../common/sumar';
 import { PrismaService } from '../prisma/prisma.service';
 import { ColaPorClave } from './cola-por-clave';
 import type {
@@ -57,6 +62,7 @@ const MENSAJE_NO_PROCEDE = {
   DESACUERDO_ABIERTO:
     'Hay un desacuerdo abierto: ciérrenlo antes de emitir el paz y salvo.',
   SALDO_ANTERIOR_PENDIENTE: 'Todavía queda saldo de antes por pagar.',
+  OTROS_COBROS_PENDIENTES: 'Falta pagar la parte de un arreglo que se aceptó.',
   PARTES_SIN_DAR:
     'Falta dar o confirmar la parte de algún recibo de servicios.',
 } as const;
@@ -144,10 +150,14 @@ export class PazYSalvoService {
       where: { id: contratoId },
       select: {
         ...SELECT_PARA_CUENTA,
+        ...SELECT_OTROS_COBROS,
         saldo_anterior_centavos: true,
         _count: { select: { desacuerdos: { where: { resuelto_en: null } } } },
       },
     });
+    const cobrosPendientes = otrosCobrosDe(contrato)
+      .map((c) => c.pendiente)
+      .filter((pendiente) => pendiente > 0);
     // El de cánones no mira los servicios: sigue igual.
     const servicios = completo
       ? await leerCompleto(cliente, contratoId, hoy)
@@ -163,6 +173,10 @@ export class PazYSalvoService {
         desacuerdoAbierto:
           contrato._count.desacuerdos + (servicios?.reclamosAbiertos ?? 0) > 0,
         saldoAnterior: saldoAnteriorDe(contrato),
+        otrosCobros: {
+          cantidad: cobrosPendientes.length,
+          total_centavos: sumar(cobrosPendientes),
+        },
         partesSinDar: servicios?.partes,
       }),
       grupos: servicios && { ...servicios.grupos, dice_arrendador: null },

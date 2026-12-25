@@ -232,6 +232,16 @@ export class MisDatosService {
           select: { autor: true, tipo: true, texto: true, creado_en: true },
           orderBy: { creado_en: 'asc' },
         },
+        cobros: {
+          select: {
+            propuesto_por: true,
+            valor_centavos: true,
+            motivo: true,
+            estado: true,
+            creado_en: true,
+          },
+          orderBy: { creado_en: 'asc' },
+        },
         unidad: { select: { nombre: true } },
       },
     });

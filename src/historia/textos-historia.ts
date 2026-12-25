@@ -7,10 +7,17 @@ const dia = (texto: string) => fechaLarga(new Date(`${texto}T00:00:00Z`));
 const mes = (texto: string) =>
   mesYAnio(new Date(`${texto.slice(0, 7)}-01T00:00:00Z`));
 
-const unPago = (p: PagoEnHecho) =>
-  p.concepto === 'SALDO_ANTERIOR'
-    ? `un abono de ${montoEnPesos(p.monto_centavos)} al saldo de antes`
-    : `un pago de ${montoEnPesos(p.monto_centavos)} de ${mes(p.periodo)}`;
+const unPago = (p: PagoEnHecho) => {
+  const valor = montoEnPesos(p.monto_centavos);
+  switch (p.concepto ?? 'CANON') {
+    case 'CANON':
+      return `un pago de ${valor} de ${mes(p.periodo)}`;
+    case 'SALDO_ANTERIOR':
+      return `un abono de ${valor} al saldo de antes`;
+    case 'ARREGLO':
+      return `un pago de ${valor} por un arreglo`;
+  }
+};
 const elPago = (p: PagoEnHecho) => unPago(p).replace(/^un /, 'el ');
 
 const servicioDe = (f: { servicio: TipoServicio; mes: string }) =>
@@ -101,6 +108,29 @@ export const TEXTO_DE_HECHO: {
   ARREGLO_QUEDO_BIEN: () => 'Quien vive ahí dijo que un arreglo quedó bien.',
   ARREGLO_REABIERTO: () =>
     'Quien vive ahí dijo que sigue dañado. El arreglo volvió a estar en proceso.',
+  COBRO_ARREGLO_PROPUESTO: ({ despues: { sentido, valor_centavos } }) =>
+    sentido === 'LO_PAGA_EL_INQUILINO'
+      ? `Se propuso que quien vive ahí pague ${montoEnPesos(valor_centavos)} de un arreglo. Falta su respuesta.`
+      : `Se pidió descontar del arriendo ${montoEnPesos(valor_centavos)} de un arreglo. Falta la respuesta.`,
+  COBRO_ARREGLO_RESPONDIDO: ({
+    despues: { estado, sentido, valor_centavos },
+  }) => {
+    const valor = montoEnPesos(valor_centavos);
+    if (estado === 'NO_ACEPTADO') {
+      return `No hubo acuerdo sobre ${valor} de un arreglo. No se cobra ni se descuenta.`;
+    }
+    return sentido === 'LO_PAGA_EL_INQUILINO'
+      ? `Quien vive ahí aceptó pagar ${valor} de un arreglo.`
+      : `Se aceptó descontar del arriendo ${valor} de un arreglo.`;
+  },
+  COBRO_ARREGLO_RETIRADO: ({ despues }) =>
+    `Se retiró la propuesta de ${montoEnPesos(despues.valor_centavos)} por un arreglo.`,
+  DESCUENTO_QUITAR_PEDIDO: ({ despues }) =>
+    `Se pidió quitar ${montoEnPesos(despues.valor_centavos)} que faltan por descontar. Falta la respuesta.`,
+  DESCUENTO_QUITAR_RESPONDIDO: ({ despues }) =>
+    despues.quitado
+      ? `Los dos aceptaron quitar ${montoEnPesos(despues.valor_centavos)} que faltaban por descontar.`
+      : 'No se aceptó quitar lo que falta por descontar. Sigue igual.',
   ARREGLO_CAMBIO_ESTADO: ({ despues }) =>
     `Un arreglo pasó a ${ESTADO_ARREGLO[despues.estado]}.`,
   CONTRATO_CREADO: ({ despues }) =>

@@ -8,8 +8,10 @@ import {
   UrgenciaMantenimiento,
 } from '@prisma/client';
 import {
-  calcularEstadoCuenta,
+  calcularCuenta,
   DatosIncrementoParaEstadoCuenta,
+  extrasDe,
+  type ExtrasDeCuenta,
   PeriodoEstadoCuenta,
 } from './estado-cuenta.util';
 import { sumarDiasUTC } from './fechas-contrato.util';
@@ -20,13 +22,14 @@ import {
   fechaFinParaEstadoCuenta,
   resumenTerminacion,
 } from './terminacion.util';
+import { aPagarDelMes, faltaDelMes } from './valor-del-mes.util';
 
 // Panel del arrendador (B-58). TODA la regla vive aquí, en una función pura: el servicio solo lee por
 // lote y la llama, y `hoy` llega inyectado (siempre `hoyEnBogota()`), nunca se lee el reloj.
 //
 // Definiciones (decisiones D1 a D8 del diagnóstico de B0.6-A2):
 // - Un período pertenece al mes de su FECHA LÍMITE (así lo hace `calcularEstadoCuenta`).
-// - Recaudo del mes: por período, esperado = canon del período; aprobado = min(aprobado, canon);
+// - Recaudo del mes: por período, esperado = canon del período menos su descuento (BK2 G3); aprobado = min(aprobado, canon);
 //   en revisión = (solo con el período EN_REVISION) min(pagos PENDIENTE, canon − aprobado); sin
 //   reportar = lo que falta. Las tres últimas suman siempre el esperado.
 // - Ingresos y tendencia: caja real, pagos APROBADOS por `fecha_reportada`, sin tope por canon.
@@ -60,7 +63,11 @@ export interface PagoParaPanel {
   fecha_reportada: Date;
 }
 
-export interface ContratoParaPanel extends DatosTerminacion {
+/** Con todo lo que cambia la cuenta: así lo arma siempre el servicio. */
+export type ContratoDelPanel = ContratoParaPanel & ExtrasDeCuenta;
+
+export interface ContratoParaPanel
+  extends DatosTerminacion, Partial<ExtrasDeCuenta> {
   id: string;
   unidad_id: string;
   /** Nombre de la unidad. */
@@ -139,7 +146,7 @@ export interface PeriodoMorosoPanel {
   /** "AAAA-MM-DD": primer día del mes. */
   periodo: string;
   estado: 'VENCIDO' | 'PARCIAL';
-  /** Canon del período − aprobado. */
+  /** Lo que falta del mes. */
   saldo_centavos: number;
 }
 
@@ -286,7 +293,7 @@ function generaPeriodos(contrato: ContratoParaPanel): boolean {
 }
 
 /**
- * Los mismos períodos que `periodosDelContrato` (única fuente de la regla): `calcularEstadoCuenta`
+ * Los mismos períodos que `periodosDelContrato` (única fuente de la regla): `calcularCuenta`
  * con la fecha de fin efectiva de la terminación. Los pagos RECHAZADO y REEMPLAZADO no cuentan.
  */
 function periodosDe(
@@ -296,7 +303,7 @@ function periodosDe(
   if (!generaPeriodos(contrato)) {
     return [];
   }
-  return calcularEstadoCuenta(
+  return calcularCuenta(
     {
       fecha_inicio: contrato.fecha_inicio,
       fecha_fin: fechaFinParaEstadoCuenta(contrato),
@@ -306,6 +313,7 @@ function periodosDe(
     },
     contrato.incrementos_ipc,
     contrato.pagos,
+    extrasDe(contrato),
     hoy,
   );
 }
@@ -518,7 +526,7 @@ export function construirPanel(
     for (const periodo of periodos) {
       if (claveMes(periodo.periodo) === mes) {
         tienePeriodoEnElMes = true;
-        const canon = periodo.canon_vigente_centavos;
+        const canon = aPagarDelMes(periodo);
         const aprobado = Math.min(periodo.monto_aprobado_centavos, canon);
         const pendiente =
           periodo.estado === 'EN_REVISION'
@@ -544,10 +552,7 @@ export function construirPanel(
 
       if (periodo.estado === 'VENCIDO' || periodo.estado === 'PARCIAL') {
         tieneMora = true;
-        const saldo = Math.max(
-          0,
-          periodo.canon_vigente_centavos - periodo.monto_aprobado_centavos,
-        );
+        const saldo = faltaDelMes(periodo);
         mora.periodos += 1;
         mora.total_centavos += saldo;
         enMora.push({

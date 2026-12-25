@@ -1,14 +1,16 @@
 import { Prisma } from '@prisma/client';
 import {
-  calcularEstadoCuenta,
+  calcularCuenta,
   derivarEstadoPagoContrato,
   EstadoPagoContratoDerivado,
   PeriodoEstadoCuenta,
+  SELECT_EXTRAS_DE_CUENTA,
 } from './estado-cuenta.util';
 import { hoyEnBogota } from './hoy-bogota.util';
 import { fechaFinParaEstadoCuenta } from './terminacion.util';
 
 export const SELECT_PARA_ESTADO_CUENTA = {
+  ...SELECT_EXTRAS_DE_CUENTA,
   estado: true,
   terminacionAnticipadaConfirmadaEn: true,
   terminacion_fecha_efectiva: true,
@@ -42,14 +44,14 @@ type ContratoParaEstadoCuenta = Prisma.ContratoGetPayload<{
 }>;
 
 /**
- * Períodos de un contrato con `calcularEstadoCuenta` y la fecha_fin efectiva de la terminación
+ * Períodos de un contrato con `calcularCuenta` y la fecha_fin efectiva de la terminación
  * (`fechaFinParaEstadoCuenta`): todo llamador del cálculo debe pasar por aquí o replicar eso.
  */
 export function periodosDelContrato(
   contrato: ContratoParaEstadoCuenta,
   hoy: Date = hoyEnBogota(),
 ): PeriodoEstadoCuenta[] {
-  return calcularEstadoCuenta(
+  return calcularCuenta(
     {
       fecha_inicio: contrato.fecha_inicio,
       fecha_fin: fechaFinParaEstadoCuenta(contrato),
@@ -59,6 +61,7 @@ export function periodosDelContrato(
     },
     contrato.incrementos_ipc,
     contrato.pagos,
+    contrato,
     hoy,
   );
 }

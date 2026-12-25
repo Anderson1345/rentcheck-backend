@@ -281,6 +281,8 @@ model Contrato {
   documentos_emitidos   DocumentoEmitido[]
   anulaciones_paz_y_salvo AnulacionPazYSalvo[]
   arreglos              SolicitudMantenimiento[]
+  cobros_arreglo        CobroArreglo[]
+  descuentos_canon      DescuentoCanon[]
   hechos                Hecho[]
   desacuerdos           Desacuerdo[]
   enlaces               EnlacePrivado[]
@@ -316,6 +318,8 @@ enum AcuerdoContrato {
 enum ConceptoPago {
   CANON
   SALDO_ANTERIOR
+  /// Abona a un cobro aparte por un arreglo (BK2 G3). Tampoco es de ningún mes.
+  ARREGLO
 }
 
 
@@ -496,6 +500,9 @@ model Pago {
   registrado_por  RolSolicitante @default(INQUILINO)
   /// SALDO_ANTERIOR no es de ningún mes: su `periodo` es el mes anterior a `Contrato.cuentas_desde` (BK1 F3).
   concepto        ConceptoPago   @default(CANON)
+  /// Solo con concepto ARREGLO: a qué cobro abona.
+  cobro_arreglo_id String?       @db.Uuid
+  cobro_arreglo   CobroArreglo?  @relation(fields: [cobro_arreglo_id], references: [id], onDelete: Restrict)
   /// Quién entregó y quién recibió la plata, si se escribió: a veces es un familiar (hasta 80 caracteres).
   entregado_por   String?
   recibido_por    String?
@@ -515,6 +522,8 @@ model Pago {
   hechos          Hecho[]
   desacuerdos     Desacuerdo[]
   enlaces         EnlacePrivado[]
+
+  @@index([cobro_arreglo_id])
 }
 
 enum TipoDesacuerdo {
@@ -737,6 +746,7 @@ model SolicitudMantenimiento {
   respondida_en       DateTime?          @db.Timestamptz(3)
   veces_reabierta     Int                @default(0)
   seguimientos        SeguimientoArreglo[]
+  cobros              CobroArreglo[]
 
   @@index([contrato_id])
 }
@@ -769,6 +779,65 @@ model SeguimientoArreglo {
   creado_en    DateTime               @default(now()) @db.Timestamptz(3)
 
   @@index([solicitud_id, creado_en])
+}
+
+enum SentidoCobroArreglo {
+  /// Quien arrienda propone que quien vive ahí pague una parte.
+  LO_PAGA_EL_INQUILINO
+  /// Quien vive ahí lo pagó y pide que se lo descuenten del arriendo.
+  SE_LE_DESCUENTA
+}
+
+enum EstadoCobroArreglo {
+  PROPUESTO
+  ACEPTADO
+  NO_ACEPTADO
+  RETIRADO
+}
+
+/// Solo vale si la otra parte lo acepta desde su cuenta. Nunca más de uno propuesto o aceptado por arreglo y sentido
+/// (índice único parcial en la migración).
+model CobroArreglo {
+  id                String                 @id @default(uuid()) @db.Uuid
+  solicitud_id      String                 @db.Uuid
+  solicitud         SolicitudMantenimiento @relation(fields: [solicitud_id], references: [id], onDelete: Restrict)
+  contrato_id       String                 @db.Uuid
+  contrato          Contrato               @relation(fields: [contrato_id], references: [id], onDelete: Restrict)
+  sentido           SentidoCobroArreglo
+  valor_centavos    Int
+  /// Texto corto de quien lo propuso.
+  motivo            String?
+  estado            EstadoCobroArreglo     @default(PROPUESTO)
+  propuesto_por     RolSolicitante
+  creado_en         DateTime               @default(now()) @db.Timestamptz(3)
+  /// Cuándo se aceptó, no se aceptó o se retiró.
+  cerrado_en        DateTime?              @db.Timestamptz(3)
+  /// Quién pidió quitar lo que falta por descontar. Nulo si nadie, o si la otra parte ya respondió.
+  quitar_pedido_por RolSolicitante?
+  quitar_pedido_en  DateTime?              @db.Timestamptz(3)
+  pagos             Pago[]
+  descuentos        DescuentoCanon[]
+
+  @@index([solicitud_id, creado_en])
+  @@index([contrato_id])
+}
+
+/// Lo que se le descuenta al arriendo de un mes por un cobro aceptado. No es un pago: no suma en ingresos.
+model DescuentoCanon {
+  id             String       @id @default(uuid()) @db.Uuid
+  contrato_id    String       @db.Uuid
+  contrato       Contrato     @relation(fields: [contrato_id], references: [id], onDelete: Restrict)
+  cobro_id       String       @db.Uuid
+  cobro          CobroArreglo @relation(fields: [cobro_id], references: [id], onDelete: Restrict)
+  /// Primer día del mes, como `Pago.periodo`.
+  periodo        DateTime     @db.Date
+  valor_centavos Int
+  creado_en      DateTime     @default(now()) @db.Timestamptz(3)
+  /// Se quitó porque los dos quisieron. La fila se queda.
+  quitado_en     DateTime?    @db.Timestamptz(3)
+
+  @@unique([cobro_id, periodo])
+  @@index([contrato_id, periodo])
 }
 
 
@@ -812,6 +881,11 @@ enum TipoAlerta {
   ARREGLO_VISITA
   ARREGLO_SEGUIMIENTO
   ARREGLO_REABIERTO
+  COBRO_ARREGLO_PROPUESTO
+  COBRO_ARREGLO_RESPONDIDO
+  COBRO_ARREGLO_RETIRADO
+  DESCUENTO_QUITAR_PEDIDO
+  DESCUENTO_QUITAR_RESPONDIDO
 }
 
 /// Destinatario: exactamente uno de arrendador_id e inquilino_id (CHECK alerta_un_solo_destinatario, escrito a mano
@@ -1024,6 +1098,11 @@ enum TipoHecho {
   ARREGLO_SEGUIMIENTO
   ARREGLO_QUEDO_BIEN
   ARREGLO_REABIERTO
+  COBRO_ARREGLO_PROPUESTO
+  COBRO_ARREGLO_RESPONDIDO
+  COBRO_ARREGLO_RETIRADO
+  DESCUENTO_QUITAR_PEDIDO
+  DESCUENTO_QUITAR_RESPONDIDO
 }
 
 enum ActorHecho {

@@ -32,7 +32,14 @@ import { PrismaService } from '../prisma/prisma.service';
 import { ReciboService } from '../recibo/recibo.service';
 import { AnotarPagoDto } from './dto/anotar-pago.dto';
 import { PagoService } from './pago.service';
+import { SELECT_OTROS_COBROS } from '../common/otros-cobros.util';
 import { periodoParaPago } from './resolver-periodo-pago';
+
+const YA_HAY: Record<ConceptoPago, string> = {
+  CANON: 'Ya hay un pago reportado de ese mes',
+  SALDO_ANTERIOR: 'Ya hay un abono al saldo de antes',
+  ARREGLO: 'Ya hay un pago reportado de ese cobro',
+};
 
 /**
  * Pagos que anota el arrendador (BK1 F2, B-97): cualquier medio, tenga o no el inquilino la app. Nacen aprobados, con
@@ -68,6 +75,7 @@ export class PagoAnotadoService {
             entregado_por: dto.entregado_por,
             recibido_por: dto.recibido_por,
             concepto: dto.concepto,
+            cobro_arreglo_id: dto.cobro_arreglo_id,
           }),
         }
       : undefined;
@@ -132,7 +140,7 @@ export class PagoAnotadoService {
   ): Promise<Date> {
     const contrato = await cliente.contrato.findFirst({
       where: { id: contratoId, arrendador_id: arrendadorId },
-      select: SELECT_PARA_ESTADO_CUENTA,
+      select: { ...SELECT_PARA_ESTADO_CUENTA, ...SELECT_OTROS_COBROS },
     });
     if (!contrato) {
       throw new NotFoundException('Contrato no encontrado.');
@@ -144,6 +152,7 @@ export class PagoAnotadoService {
         fecha: dto.fecha,
         periodo: dto.periodo,
         concepto: dto.concepto,
+        cobro_arreglo_id: dto.cobro_arreglo_id,
         monto_centavos: dto.monto_centavos,
       },
       RolSolicitante.ARRENDADOR,
@@ -151,26 +160,26 @@ export class PagoAnotadoService {
     );
 
     const concepto = dto.concepto ?? ConceptoPago.CANON;
-    const delMes = { contrato_id: contratoId, periodo, concepto };
+    const deLoMismo = {
+      contrato_id: contratoId,
+      concepto,
+      cobro_arreglo_id: dto.cobro_arreglo_id ?? null,
+    };
     const porRevisar = await cliente.pago.findFirst({
-      where: { ...delMes, estado: EstadoPago.PENDIENTE },
+      where: { ...deLoMismo, periodo, estado: EstadoPago.PENDIENTE },
       select: { id: true },
     });
     if (porRevisar) {
       throw new ConflictException({
         codigo: 'PAGO_POR_REVISAR',
-        mensaje:
-          concepto === ConceptoPago.CANON
-            ? 'Ya hay un pago reportado de ese mes sin revisar. Resuélvelo primero.'
-            : 'Ya hay un abono al saldo de antes sin revisar. Resuélvelo primero.',
+        mensaje: `${YA_HAY[concepto]} sin revisar. Resuélvelo primero.`,
         detalles: { pago_id: porRevisar.id },
       });
     }
     if (!dto.confirmar_duplicado) {
       const repetido = await cliente.pago.findFirst({
         where: {
-          contrato_id: contratoId,
-          concepto,
+          ...deLoMismo,
           estado: EstadoPago.APROBADO,
           monto_centavos: dto.monto_centavos,
           // Sin decir el mes, un segundo toque caería en el mes siguiente: el mismo valor y el mismo día también avisa.
@@ -218,6 +227,7 @@ export class PagoAnotadoService {
             fecha_reportada: dto.fecha,
             periodo,
             concepto: dto.concepto,
+            cobro_arreglo_id: dto.cobro_arreglo_id,
             estado: EstadoPago.APROBADO,
             resuelto_en: new Date(),
             medio: dto.medio,

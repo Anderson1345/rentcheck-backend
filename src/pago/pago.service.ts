@@ -65,7 +65,8 @@ import {
   elInquilino,
   registrarHecho,
 } from '../hecho/registrar-hecho';
-import { PeriodoCuentaPago, periodoCuentaDelPago } from './periodo-cuenta.util';
+import { loDeSuMes } from './periodo-cuenta.util';
+import { SELECT_OTROS_COBROS } from '../common/otros-cobros.util';
 import { exigirAbonoPosible } from './abono-saldo';
 import {
   abrirDesacuerdo,
@@ -160,6 +161,7 @@ export class PagoService {
           entregado_por: dto.entregado_por,
           recibido_por: dto.recibido_por,
           concepto: dto.concepto,
+          cobro_arreglo_id: dto.cobro_arreglo_id,
         }),
       };
       const recursoId =
@@ -223,10 +225,7 @@ export class PagoService {
     return {
       pago: await this.exponerUrlFirmada({
         ...nuevoPago.pago,
-        periodo_cuenta: periodoCuentaDelPago(
-          nuevoPago.periodos,
-          nuevoPago.pago.periodo,
-        ),
+        ...loDeSuMes(nuevoPago.periodos, nuevoPago.pago.periodo),
       }),
       reproducido: false,
     };
@@ -246,6 +245,7 @@ export class PagoService {
       },
       select: {
         ...SELECT_PARA_ESTADO_CUENTA,
+        ...SELECT_OTROS_COBROS,
         id: true,
         unidad: { select: { inmueble: { select: { arrendador_id: true } } } },
       },
@@ -263,6 +263,7 @@ export class PagoService {
         fecha: dto.fecha_reportada,
         periodo: dto.periodo,
         concepto: dto.concepto,
+        cobro_arreglo_id: dto.cobro_arreglo_id,
         monto_centavos: dto.monto_centavos,
       },
       RolSolicitante.INQUILINO,
@@ -289,14 +290,17 @@ export class PagoService {
           datos.periodoElegido,
         );
 
-        const concepto = datos.dto.concepto ?? ConceptoPago.CANON;
+        const loQuePaga = {
+          periodo,
+          concepto: datos.dto.concepto ?? ConceptoPago.CANON,
+          cobro_arreglo_id: datos.dto.cobro_arreglo_id ?? null,
+        };
         const datosNuevoPago: Prisma.PagoUncheckedCreateInput = {
           arrendador_id: contrato.unidad.inmueble.arrendador_id,
           contrato_id: contrato.id,
           monto_centavos: datos.dto.monto_centavos,
           fecha_reportada: datos.dto.fecha_reportada,
-          periodo,
-          concepto,
+          ...loQuePaga,
           comprobante_ruta: datos.rutaDestino,
           estado: EstadoPago.PENDIENTE,
           medio: datos.dto.medio,
@@ -307,8 +311,7 @@ export class PagoService {
         const pendientes = await tx.pago.findMany({
           where: {
             contrato_id: contrato.id,
-            periodo,
-            concepto,
+            ...loQuePaga,
             estado: EstadoPago.PENDIENTE,
           },
           select: { id: true },
@@ -506,6 +509,7 @@ export class PagoService {
             periodo: true,
             medio: true,
             concepto: true,
+            cobro_arreglo_id: true,
             monto_centavos: true,
           },
         });
@@ -678,7 +682,7 @@ export class PagoService {
    */
   private async conPeriodoCuenta<
     T extends { contrato_id: string; periodo: Date },
-  >(pagos: T[]): Promise<(T & { periodo_cuenta: PeriodoCuentaPago | null })[]> {
+  >(pagos: T[]): Promise<(T & ReturnType<typeof loDeSuMes>)[]> {
     const periodos = await periodosPorContrato(
       this.prisma,
       [...new Set(pagos.map((p) => p.contrato_id))],
@@ -686,10 +690,7 @@ export class PagoService {
     );
     return pagos.map((pago) => ({
       ...pago,
-      periodo_cuenta: periodoCuentaDelPago(
-        periodos.get(pago.contrato_id) ?? [],
-        pago.periodo,
-      ),
+      ...loDeSuMes(periodos.get(pago.contrato_id) ?? [], pago.periodo),
     }));
   }
 
@@ -711,10 +712,7 @@ export class PagoService {
     return this.exponerUrlFirmada(
       this.conInquilinoDeLaCopia({
         ...transicion.pago,
-        periodo_cuenta: periodoCuentaDelPago(
-          transicion.periodos,
-          transicion.pago.periodo,
-        ),
+        ...loDeSuMes(transicion.periodos, transicion.pago.periodo),
       }),
     );
   }

@@ -1,4 +1,11 @@
-import type { ConceptoPago, EstadoPago, MedioPago } from '@prisma/client';
+import type {
+  ConceptoPago,
+  EstadoPago,
+  MedioPago,
+  Prisma,
+} from '@prisma/client';
+import { sumar } from './sumar';
+import { aPagarDelMes } from './valor-del-mes.util';
 
 export type EstadoPeriodo =
   'PAGADO' | 'EN_REVISION' | 'PENDIENTE' | 'VENCIDO' | 'PARCIAL';
@@ -38,12 +45,42 @@ export interface DatosPagoParaEstadoCuenta {
   concepto: ConceptoPago;
 }
 
+/** Lo que se acordó descontar del canon de un mes (BK2 G3). */
+export interface DescuentoParaCuenta {
+  periodo: Date; // primer día del mes
+  valor_centavos: number;
+}
+
+/**
+ * Lo que cambia la cuenta y no todos los contratos tienen. Es un parámetro obligatorio de `calcularCuenta` para que
+ * ningún llamador lo olvide.
+ */
+export interface ExtrasDeCuenta {
+  /** Solo los vigentes: uno que se quitó no se lee. */
+  descuentos_canon: DescuentoParaCuenta[];
+}
+
+/** Se agrega a todo `select` de un contrato cuya cuenta se vaya a calcular. */
+export const SELECT_EXTRAS_DE_CUENTA = {
+  descuentos_canon: {
+    where: { quitado_en: null },
+    select: { periodo: true, valor_centavos: true },
+  },
+} as const satisfies Prisma.ContratoSelect;
+
+/** Completa los que falten: solo para funciones puras que reciben datos hechos a mano. */
+export const extrasDe = (datos: Partial<ExtrasDeCuenta>): ExtrasDeCuenta => ({
+  descuentos_canon: datos.descuentos_canon ?? [],
+});
+
 export interface PeriodoEstadoCuenta {
   periodo: Date; // primer día del mes que cubre
   fecha_limite: Date; // fecha límite de pago de ese período
   canon_vigente_centavos: number;
   monto_aprobado_centavos: number; // suma de pagos APROBADOS de ese período
   estado: EstadoPeriodo;
+  /** Solo si el mes tiene descuento. Lo que falta se calcula con `faltaDelMes`, nunca contra el canon a secas. */
+  descuento_centavos?: number;
 }
 
 export type EstadoPagoContratoDerivado = 'AL_DIA' | 'PENDIENTE' | 'EN_MORA';
@@ -56,6 +93,8 @@ export interface RespuestaEstadoCuenta {
     canonVigenteCentavos: number;
     estado: EstadoPeriodo;
     montoAprobadoCentavos: number;
+    descuentoCentavos: number;
+    aPagarCentavos: number;
     /** Referencia de pago del período (P1-B1); solo cuando se pide (estado de cuenta del inquilino). */
     referencia?: string;
   }>;
@@ -153,10 +192,21 @@ function canonVigenteEn(
   return masReciente.canon_nuevo_centavos;
 }
 
+/** La cuenta de un contrato que no tiene nada más (BK2 R11). Con los datos de la base se usa `calcularCuenta`. */
 export function calcularEstadoCuenta(
   contrato: DatosContratoParaEstadoCuenta,
   incrementos: DatosIncrementoParaEstadoCuenta[],
   pagos: DatosPagoParaEstadoCuenta[],
+  hoy: Date,
+): PeriodoEstadoCuenta[] {
+  return calcularCuenta(contrato, incrementos, pagos, extrasDe({}), hoy);
+}
+
+export function calcularCuenta(
+  contrato: DatosContratoParaEstadoCuenta,
+  incrementos: DatosIncrementoParaEstadoCuenta[],
+  pagos: DatosPagoParaEstadoCuenta[],
+  extras: ExtrasDeCuenta,
   hoy: Date,
 ): PeriodoEstadoCuenta[] {
   const periodos: PeriodoEstadoCuenta[] = [];
@@ -223,8 +273,14 @@ export function calcularEstadoCuenta(
       (pago) => pago.estado === 'PENDIENTE' && pago.medio !== 'EFECTIVO',
     );
 
+    const descuento = sumar(
+      extras.descuentos_canon
+        .filter((d) => mismoMesCalendarioUTC(d.periodo, clavePeriodo))
+        .map((d) => d.valor_centavos),
+    );
+
     let estado: EstadoPeriodo;
-    if (montoAprobado >= canonVigente) {
+    if (montoAprobado >= canonVigente - descuento) {
       estado = 'PAGADO';
     } else if (hayPagoEnRevision) {
       estado = 'EN_REVISION';
@@ -242,6 +298,7 @@ export function calcularEstadoCuenta(
       canon_vigente_centavos: canonVigente,
       monto_aprobado_centavos: montoAprobado,
       estado,
+      ...(descuento > 0 ? { descuento_centavos: descuento } : {}),
     });
 
     inicioPeriodo = sumarUnDiaUTC(fechaLimiteCalculada);
@@ -298,6 +355,8 @@ export function construirRespuestaEstadoCuenta(
       canonVigenteCentavos: periodo.canon_vigente_centavos,
       estado: periodo.estado,
       montoAprobadoCentavos: periodo.monto_aprobado_centavos,
+      descuentoCentavos: periodo.descuento_centavos ?? 0,
+      aPagarCentavos: aPagarDelMes(periodo),
       ...(referenciaDe ? { referencia: referenciaDe(periodo.periodo) } : {}),
     })),
   };

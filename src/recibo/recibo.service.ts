@@ -23,6 +23,8 @@ import {
   PagoConReciboDto,
   ReciboRespuestaDto,
 } from './dto/recibo-respuesta.dto';
+import { SELECT_EXTRAS_DE_CUENTA } from '../common/estado-cuenta.util';
+import { sumar } from '../common/sumar';
 import { emitirNumerado } from './emision-numerada';
 import { construirPdfRecibo } from './recibo-pdf';
 import {
@@ -49,6 +51,7 @@ const SELECT_PAGO_PARA_RECIBO = {
   arrendador: { select: { nombre: true } },
   contrato: {
     select: {
+      ...SELECT_EXTRAS_DE_CUENTA,
       inquilino_nombre: true,
       unidad: {
         select: {
@@ -76,6 +79,14 @@ const delPago = (
   anotado_por: pago.registrado_por,
   entregado_por: pago.entregado_por,
   recibido_por: pago.recibido_por,
+  descuento_centavos:
+    pago.concepto === 'CANON'
+      ? sumar(
+          pago.contrato.descuentos_canon
+            .filter((d) => d.periodo.getTime() === pago.periodo.getTime())
+            .map((d) => d.valor_centavos),
+        )
+      : 0,
 });
 
 function errorPagoNoAprobado() {

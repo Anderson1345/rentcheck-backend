@@ -9,7 +9,10 @@ import {
   TipoProrroga,
 } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { calcularEstadoCuenta } from '../common/estado-cuenta.util';
+import {
+  calcularCuenta,
+  SELECT_EXTRAS_DE_CUENTA,
+} from '../common/estado-cuenta.util';
 import { sumarDiasUTC, sumarMesesUTC } from '../common/fechas-contrato.util';
 import { hoyEnBogota, inicioDelDiaBogota } from '../common/hoy-bogota.util';
 import { recalcularEstadoPagoContrato } from '../common/recalcular-estado-pago';
@@ -775,6 +778,7 @@ export class AlertaSchedulerService {
         },
         incrementos_ipc: { select: SELECT_INCREMENTOS_PARA_ESTADO_CUENTA },
         pagos: { select: SELECT_PAGOS_PARA_ESTADO_CUENTA },
+        ...SELECT_EXTRAS_DE_CUENTA,
       },
     });
 
@@ -786,7 +790,7 @@ export class AlertaSchedulerService {
       if (contrato.vinculado_en === null) {
         continue;
       }
-      const periodos = calcularEstadoCuenta(
+      const periodos = calcularCuenta(
         {
           fecha_inicio: contrato.fecha_inicio,
           fecha_fin: fechaFinParaEstadoCuenta(contrato),
@@ -796,6 +800,7 @@ export class AlertaSchedulerService {
         },
         contrato.incrementos_ipc,
         contrato.pagos,
+        contrato,
         hoy,
       );
 

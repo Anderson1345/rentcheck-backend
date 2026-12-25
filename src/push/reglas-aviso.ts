@@ -130,6 +130,26 @@ export const AVISOS: Record<TipoAlerta, ReglaDeAviso> = {
     'Un arreglo sigue dañado',
     'Quien vive ahí dice que un arreglo no quedó bien.',
   ),
+  COBRO_ARREGLO_PROPUESTO: arreglos(
+    'Un arreglo espera tu respuesta',
+    'Hay una propuesta sobre quién paga un arreglo. Mírala y responde.',
+  ),
+  COBRO_ARREGLO_RESPONDIDO: arreglos(
+    'Respondieron tu propuesta',
+    'Ya hay respuesta sobre quién paga un arreglo.',
+  ),
+  COBRO_ARREGLO_RETIRADO: arreglos(
+    'Propuesta retirada',
+    'Se retiró la propuesta sobre quién paga un arreglo.',
+  ),
+  DESCUENTO_QUITAR_PEDIDO: arreglos(
+    'Un descuento espera tu respuesta',
+    'Piden quitar lo que falta por descontar del arriendo. Mira y responde.',
+  ),
+  DESCUENTO_QUITAR_RESPONDIDO: arreglos(
+    'Respondieron sobre un descuento',
+    'Ya hay respuesta sobre quitar un descuento del arriendo.',
+  ),
   PRORROGA_APLICADA: contrato(
     'Contrato prorrogado',
     'Se prorrogó el contrato. Mira hasta cuándo va.',

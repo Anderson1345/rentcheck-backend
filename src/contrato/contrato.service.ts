@@ -32,7 +32,9 @@ import {
 } from '../tope-canon/exigir-confirmacion-tope';
 import { TopeCanonService } from '../tope-canon/tope-canon.service';
 import {
+  calcularCuenta,
   calcularEstadoCuenta,
+  SELECT_EXTRAS_DE_CUENTA,
   construirRespuestaEstadoCuenta,
 } from '../common/estado-cuenta.util';
 import { conFotoDeUnidadAnidada } from '../common/foto-perfil';
@@ -65,6 +67,10 @@ import {
   SELECT_PARA_SALDO_ANTERIOR,
   SELECT_RESUMEN_SALDO_ANTERIOR,
 } from '../common/saldo-anterior.util';
+import {
+  loAparteDeLaCuenta,
+  SELECT_OTROS_COBROS,
+} from '../common/otros-cobros.util';
 import { recalcularEstadoPagoContrato } from '../common/recalcular-estado-pago';
 import { AplicarIncrementoDto } from './dto/aplicar-incremento.dto';
 import { CrearContratoDto } from './dto/crear-contrato.dto';
@@ -101,6 +107,8 @@ const SELECT_CONTRATO_PARA_ESTADO_CUENTA = {
   canon_centavos: true,
   cuentas_desde: true,
   ...SELECT_RESUMEN_SALDO_ANTERIOR,
+  ...SELECT_EXTRAS_DE_CUENTA,
+  ...SELECT_OTROS_COBROS,
   incrementos_ipc: {
     select: {
       fecha_aplicacion: true,
@@ -300,7 +308,7 @@ export class ContratoService {
       return null;
     }
 
-    const periodos = calcularEstadoCuenta(
+    const periodos = calcularCuenta(
       {
         fecha_inicio: contrato.fecha_inicio,
         fecha_fin: fechaFinParaEstadoCuenta(contrato),
@@ -310,6 +318,7 @@ export class ContratoService {
       },
       contrato.incrementos_ipc,
       contrato.pagos,
+      contrato,
       hoyEnBogota(),
     );
 
@@ -319,6 +328,7 @@ export class ContratoService {
         await mesesEnDesacuerdo(this.prisma, id),
       ),
       saldo_anterior: resumenSaldoAnterior(contrato),
+      ...loAparteDeLaCuenta(contrato, periodos),
     };
   }
 

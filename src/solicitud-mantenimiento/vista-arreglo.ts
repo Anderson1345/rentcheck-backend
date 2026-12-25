@@ -1,3 +1,4 @@
+import { NotFoundException } from '@nestjs/common';
 import {
   EstadoContrato,
   EstadoSolicitudMantenimiento,
@@ -6,6 +7,7 @@ import {
   TipoPlantillaContrato,
 } from '@prisma/client';
 import { hoyEnBogota } from '../common/hoy-bogota.util';
+import { COBRO_QUE_MUESTRA_EL_COSTO } from './vista-cobro';
 
 const MS_POR_DIA = 24 * 60 * 60 * 1000;
 const dia = (fecha: Date | null) => fecha?.toISOString().slice(0, 10) ?? null;
@@ -66,13 +68,43 @@ export function separarLoDeQuienArrienda<T extends DatosDelArreglo>(fila: T) {
   };
 }
 
-/** Las facturas de quien arrienda no las ve quien vive ahí. */
+/** Las facturas de quien arrienda no las ve quien vive ahí, salvo que le hayan propuesto pagar una parte. */
 export const seguimientosQueVe = (
   rol: RolSolicitante,
 ): Prisma.SeguimientoArregloWhereInput =>
   rol === RolSolicitante.ARRENDADOR
     ? {}
-    : { NOT: { tipo: 'FACTURA', autor: RolSolicitante.ARRENDADOR } };
+    : {
+        OR: [
+          { NOT: { tipo: 'FACTURA', autor: RolSolicitante.ARRENDADOR } },
+          { solicitud: { cobros: { some: COBRO_QUE_MUESTRA_EL_COSTO } } },
+        ],
+      };
+
+export interface QuienMira {
+  rol: RolSolicitante;
+  id: string;
+}
+
+/** 404 si el arreglo no existe o no es de quien pregunta. */
+export async function exigirArregloDe(
+  db: Pick<Prisma.TransactionClient, 'solicitudMantenimiento'>,
+  id: string,
+  { rol, id: duenoId }: QuienMira,
+): Promise<void> {
+  const arreglo = await db.solicitudMantenimiento.findFirst({
+    where: {
+      id,
+      ...(rol === RolSolicitante.ARRENDADOR
+        ? { arrendador_id: duenoId }
+        : arreglosDelInquilino(duenoId)),
+    },
+    select: { id: true },
+  });
+  if (!arreglo) {
+    throw new NotFoundException('Arreglo no encontrado.');
+  }
+}
 
 /** Los arreglos que ve un inquilino: suyos y de unidades con un contrato suyo ya vinculado. */
 export const arreglosDelInquilino = (

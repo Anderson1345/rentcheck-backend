@@ -1,0 +1,35 @@
+import { ApiProperty } from '@nestjs/swagger';
+
+/** La parte de un arreglo que quien vive ahí aceptó pagar, en centavos. No es un mes ni pone el contrato en mora. */
+export class OtroCobroDto {
+  /** Se manda en `cobro_arreglo_id` al pagarlo, con `concepto: ARREGLO`. */
+  @ApiProperty()
+  cobro_arreglo_id!: string;
+
+  /** De qué arreglo es. */
+  @ApiProperty()
+  solicitud_id!: string;
+
+  @ApiProperty({ type: String, nullable: true })
+  titulo!: string | null;
+
+  @ApiProperty()
+  total!: number;
+
+  /** Suma de los pagos aprobados. */
+  @ApiProperty()
+  pagado!: number;
+
+  @ApiProperty()
+  pendiente!: number;
+}
+
+/** Lo que se acordó descontar del arriendo de un mes. */
+export class DescuentoDeMesDto {
+  /** Primer día del mes. */
+  @ApiProperty({ type: String, format: 'date-time' })
+  periodo!: Date;
+
+  @ApiProperty()
+  valor_centavos!: number;
+}

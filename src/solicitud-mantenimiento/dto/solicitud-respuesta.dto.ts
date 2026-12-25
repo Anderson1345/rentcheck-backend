@@ -9,6 +9,7 @@ import {
   UrgenciaMantenimiento,
   UsoPermitido,
 } from '@prisma/client';
+import { CobroArregloDto } from './cobro-arreglo.dto';
 
 // Respuestas de los endpoints de mantenimiento (B-67). Las clases solo DESCRIBEN lo que ya devuelve
 // el servicio (src/solicitud-mantenimiento/solicitud-mantenimiento.service.ts: `crear`, `listarMias`,
@@ -165,9 +166,13 @@ export class SolicitudCreadaDto extends SolicitudBaseDto {}
 export class SolicitudInquilinoDto extends SolicitudBaseDto {}
 
 export class DetalleSolicitudInquilinoDto extends SolicitudInquilinoDto {
-  /** Del más viejo al más nuevo. Las facturas de quien arrienda no salen aquí. */
+  /** Del más viejo al más nuevo. Las facturas de quien arrienda solo salen si propuso cobrar una parte. */
   @ApiProperty({ type: () => [SeguimientoArregloDto] })
   seguimientos!: SeguimientoArregloDto[];
+
+  /** Propuestas sobre quién paga, del más viejo al más nuevo. */
+  @ApiProperty({ type: () => [CobroArregloDto] })
+  cobros!: CobroArregloDto[];
 
   /** Ids de las normas que tratan de arreglos en vivienda. No dicen quién debe pagar este. */
   @ApiProperty({ type: [String] })
@@ -283,6 +288,10 @@ export class DetalleSolicitudArrendadorDto extends SolicitudArrendadorDto {
   /** Del más viejo al más nuevo. */
   @ApiProperty({ type: () => [SeguimientoArregloDto] })
   seguimientos!: SeguimientoArregloDto[];
+
+  /** Propuestas sobre quién paga, del más viejo al más nuevo. */
+  @ApiProperty({ type: () => [CobroArregloDto] })
+  cobros!: CobroArregloDto[];
 
   /** Ids de las normas que tratan de arreglos en vivienda. No dicen quién debe pagar este. */
   @ApiProperty({ type: [String] })

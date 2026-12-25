@@ -40,6 +40,8 @@ export interface DatosPdfRecibo {
   anotado_por: RolSolicitante;
   entregado_por: string | null;
   recibido_por: string | null;
+  /** Lo que se acordó descontar del mes que cubre. No es plata recibida: solo se menciona. */
+  descuento_centavos?: number;
   url_verificacion: string;
   /** Solo en la copia que se arma al pedir un recibo anulado. */
   anulado?: { en: Date; codigo: string };
@@ -156,6 +158,14 @@ function dibujar(doc: PDFKit.PDFDocument, datos: DatosPdfRecibo): void {
   ];
   if (manos.length > 0) {
     y = fila(doc, y, 'Quién entregó y quién recibió', manos.join(' '));
+  }
+  if (datos.descuento_centavos) {
+    y = fila(
+      doc,
+      y,
+      'Descuento de ese mes',
+      `${montoEnPesos(datos.descuento_centavos)}, por un arreglo que pagó el inquilino. No hace parte del monto recibido.`,
+    );
   }
   y = fila(doc, y, 'Monto recibido', montoEnPesos(datos.monto_centavos), true);
 

@@ -76,6 +76,7 @@ const SELECT_PAGO = {
   resuelto_en: true,
   creado_en: true,
   concepto: true,
+  cobro_arreglo_id: true,
   monto_centavos: true,
 } as const satisfies Prisma.PagoSelect;
 

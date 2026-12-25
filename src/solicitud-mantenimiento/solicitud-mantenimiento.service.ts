@@ -36,6 +36,8 @@ import {
   ParametrosClave,
 } from '../idempotencia/idempotencia.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { exigirCostoAlcanza } from './costo-y-cobro';
+import { cobrosDelArreglo } from './vista-cobro';
 import { ActualizarEstadoSolicitudMantenimientoDto } from './dto/actualizar-estado-solicitud-mantenimiento.dto';
 import { CrearSolicitudMantenimientoDto } from './dto/crear-solicitud-mantenimiento.dto';
 import { ListarSolicitudesMantenimientoQueryDto } from './dto/listar-solicitudes-mantenimiento-query.dto';
@@ -301,6 +303,7 @@ export class SolicitudMantenimientoService {
         select: { tipo_plantilla: true },
       }));
     return {
+      cobros: await cobrosDelArreglo(this.prisma, solicitud.id),
       seguimientos: await Promise.all(
         filas.map(async ({ archivo_ruta, ...seguimiento }) => ({
           ...seguimiento,
@@ -449,6 +452,7 @@ export class SolicitudMantenimientoService {
       // Bloqueada: el estado anterior que se registra es el que de verdad tenía. `visto` es el de antes de esperar: si
       // quien vive ahí la reabrió mientras tanto, este cambio ya no vale (gana una sola).
       const { arreglo, contratoId, visto } = await bloquearArreglo(tx, id);
+      await exigirCostoAlcanza(tx, id, dto.costo_centavos);
 
       // Reglas de transición: RESUELTO no cambia de estado; EN_PROCESO solo
       // puede pasar a RESUELTO (no "cambiar" a EN_PROCESO otra vez).

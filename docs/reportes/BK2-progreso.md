@@ -15,7 +15,7 @@ Si la sesión se corta: `git log --oneline cb8fe70..` y las etiquetas `bk2-g*` d
 |---|---|---|---|
 | G1 | cerrada | etiqueta `bk2-g1` | `20261226000000_bk2g1_anulacion_paz_y_salvo` |
 | G2 | cerrada | etiqueta `bk2-g2` | `20261227000000_bk2g2_arreglos_completos` |
-| G3 | | | |
+| G3 | cerrada | etiqueta `bk2-g3` | `20261228000000_bk2g3_cobros_arreglo` |
 | G4 | | | |
 | G5 | | | |
 | G6 | | | |
@@ -58,6 +58,33 @@ Si la sesión se corta: `git log --oneline cb8fe70..` y las etiquetas `bk2-g*` d
 - Roturas a propósito: (a) mostrarle al inquilino el costo y la factura; la detectó «el inquilino no ve el costo…». (b) No comparar con el estado visto antes de esperar; la detectó «reabrir y resolver al mismo tiempo: gana una sola».
 - Pruebas existentes modificadas: `mantenimiento-app` (el detalle ahora apunta a `DetalleSolicitud…Dto`, que trae todo lo de antes y además seguimientos y normas), `validar-contenido-archivo.spec` (13→15 rutas de subida, las dos con validador), `alertas-feed` (totales) y `hechos` (un caso nuevo y dos llaves permitidas: `visita_en`, `visita_franja`).
 
+## G3 · Quién paga el arreglo
+
+**Lugares que llaman la cuenta (lista hecha antes de tocarla; vale también para G5)**
+- `calcularEstadoCuenta` directo: `alerta-scheduler` (recordatorio), `deuda-contrato.util` (`periodosDeContrato`), `panel-arrendador.util` (`periodosDe`), `recalcular-estado-pago` (`periodosDelContrato`), `contrato.service` (vista previa del primer cobro y estado de cuenta del arrendador).
+- `periodosDeContrato` / `resumirDeuda`: precarga y lecturas del asistente, `por-decidir`, `vinculacion-contrato`, `inquilino-panel` (lista, panel, cuenta y recaudo), `paz-y-salvo`, `procedencia-paz-y-salvo`, próximo pago.
+- `recalcularEstadoPagoContrato`: tareas diarias (4), prórroga, arriendo existente, contrato, corrección, terminación, desacuerdos (2), pago anotado, pago (reportar y aprobar o rechazar).
+- Leen el canon del mes para saber cuánto falta: puntualidad, lector de comprobantes, tablero «al día», `periodo_cuenta` de un pago, `mapearEstadoCuenta` del asistente, precarga, por decidir, historia.
+- Distinguen el concepto de un pago: `crear-alerta`, `textos-alerta`, `precarga`, `herramientas.registro`, `saldo-anterior`, `abono-saldo`, `resolver-periodo-pago`, `pago.service`, `pago-anotado`, `formato-recibo`, `textos-historia`, `hecho.tipos`, `pendientes-contrato`, `al-dia`, `cierre`, `historia`, `por-decidir`, `inquilino-panel`, huella de idempotencia.
+- Suman ingresos sin mirar el concepto (caja real, por `fecha_reportada`): mes, tendencia, año, por inmueble y últimos 12 meses, en `panel-arrendador.util`.
+
+**Plan**
+1. `CobroArreglo` y `DescuentoCanon` (una fila por mes, nunca se borra: se marca `quitado_en`), `ConceptoPago.ARREGLO` y `Pago.cobro_arreglo_id`. Un índice único parcial deja un solo cobro propuesto o aceptado por arreglo y sentido.
+2. `repartirDescuento`, función pura: 30 % del canon por mes, contando otros descuentos, hasta el valor exacto.
+3. `calcularCuenta` recibe los descuentos en un parámetro obligatorio. `calcularEstadoCuenta` queda igual para quien no los tiene, y las pruebas de siempre no cambian. `aPagarDelMes` y `faltaDelMes` reemplazan cada resta de canon menos pagado.
+4. `CobroArregloService`: proponer, responder, retirar y quitar un descuento. Siempre contrato y después arreglo, y responde solo la otra parte desde su cuenta.
+5. Pagos con `ARREGLO` por los dos caminos, como los abonos al saldo de antes.
+6. `otros_cobros`, descuentos y saldo a favor en la cuenta; el recibo del mes lo menciona; paz y salvo.
+7. Hechos, alertas, avisos, historia, mis datos, política y siembra.
+
+**Hecho**
+- Pruebas nuevas: `quien-paga-arreglo` (7), `descuento-canon.util.spec` (9, con casos generados y una prueba estructural: nadie calcula la cuenta de un contrato sin sus descuentos) y un caso en `hechos`.
+- e2e: 7 archivos y 139 pruebas; 8 y 145; 7 y 87; 7 y 119; 5 y 92 (repetidas tras el último cambio). Unitarias completas: 126 archivos, 1.579 pruebas.
+- Las pruebas de cuenta, deuda, saldo, Panel, Ingresos y `periodo_cuenta` pasan sin modificarse.
+- Rutas nuevas: 11. OpenAPI: 190 rutas, 213 operaciones, 346 esquemas.
+- Roturas a propósito: (a) dejar que quien propone se acepte a sí mismo; la detectó «no es deuda hasta que el inquilino lo acepta desde su cuenta». (b) Leer cobros sin aceptar como deuda; fallaron 3 pruebas de `quien-paga-arreglo`.
+- Pruebas existentes modificadas: `alertas-feed` (totales), `hechos` (un caso y dos llaves permitidas: `sentido`, `quitado`) y `validar-contenido-archivo.spec` (15→16 rutas de subida).
+
 ## Decisiones y dudas
 
 - **G1.** El recibo anulado va en rutas propias (`…/recibo/anulado/pdf`). `GET /pagos/:id/recibo` responde JSON y sigue en 409 para un pago anulado, porque la app publicada lo usa. Si nunca hubo recibo, 404.
@@ -75,3 +102,12 @@ Si la sesión se corta: `git log --oneline cb8fe70..` y las etiquetas `bk2-g*` d
 - **G2.** El nombre y el teléfono de quien lo arregló se borran al cerrar la cuenta de quien arrienda.
 - **G2.** Cambiar el costo, el título, quién lo hizo o subir una factura deja un hecho que solo ve quien arrienda y dice solo qué campo cambió.
 - **G2.** Se avisan además la visita y los seguimientos (`ARREGLO_VISITA`, `ARREGLO_SEGUIMIENTO`); el encargo pedía avisar al anotar y al reabrir.
+- **G3.** `calcularCuenta` exige los descuentos en el tipo; `calcularEstadoCuenta` queda para quien no tiene contrato en la base (la vista previa del primer cobro) y para que las pruebas de siempre no cambien. Una prueba estructural impide usarla en otro lado.
+- **G3.** Un pago de ARREGLO se guarda con el mes anterior al inicio de la cuenta, como un abono al saldo de antes: así la app publicada no lo toma por el arriendo de un mes.
+- **G3.** El 30 % se redondea hacia abajo a pesos enteros, cuenta los otros descuentos del mes y no pasa de lo que falta por pagar de ese mes.
+- **G3.** «Quitar un descuento» se pide para todo lo que falte del cobro, no mes por mes. Se queda lo de un mes pagado, vencido o con un pago por revisar. Si no se había descontado nada, el cobro queda RETIRADO.
+- **G3.** Un descuento que tardaría más de 120 meses no se admite (`DESCUENTO_MUY_LARGO`): casi siempre es un valor mal escrito.
+- **G3.** El descuento del mes de un pago va en `descuento_del_mes_centavos`, al lado de `periodo_cuenta` y no dentro: una prueba existente fija los campos de ese bloque.
+- **G3.** El pago de un cobro de arreglo sí suma en Ingresos: es plata recibida, igual que un abono al saldo de antes. No entra en el recaudo del mes, que solo mira el arriendo.
+- **G3 (duda).** Un cobro ya aceptado por el inquilino no se puede perdonar: el encargo no lo pide. Hoy habría que anotarlo como pagado.
+- **G3 (duda).** Si alguien paga el canon completo en un mes con descuento, lo de más no se compensa: se ve en la cuenta.
