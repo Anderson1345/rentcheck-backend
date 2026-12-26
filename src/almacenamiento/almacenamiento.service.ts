@@ -1,6 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createClient } from '@supabase/supabase-js';
+import { Readable } from 'node:stream';
+import type { ReadableStream } from 'node:stream/web';
 
 @Injectable()
 export class AlmacenamientoService {
@@ -67,6 +69,48 @@ export class AlmacenamientoService {
     }
 
     return data.signedUrl;
+  }
+
+  /**
+   * Firma muchos archivos con una sola petición (BK3): para las listas. Una ruta que no se pudo firmar queda en null. Si
+   * falla la petición completa, lanza, como `generarUrlFirmada`.
+   */
+  async generarUrlsFirmadas(
+    rutas: string[],
+    expiracionSegundos = 3600,
+  ): Promise<Map<string, string | null>> {
+    if (rutas.length === 0) return new Map();
+    const { data, error } = await this.supabase.storage
+      .from(this.bucket)
+      .createSignedUrls(
+        rutas.map((ruta) => this.conPrefijo(ruta)),
+        expiracionSegundos,
+      );
+    if (error) {
+      this.logger.error(
+        `Error al firmar ${rutas.length} archivos: ${error.message}`,
+      );
+      throw new Error(`No se pudieron firmar los archivos: ${error.message}`);
+    }
+    // Responde en el mismo orden en que se pidieron.
+    return new Map(
+      rutas.map((ruta, i) => [
+        ruta,
+        data[i]?.error ? null : (data[i]?.signedUrl ?? null),
+      ]),
+    );
+  }
+
+  /** El archivo por partes, sin tenerlo completo en memoria (BK3). Lanza si no está. */
+  async flujoDeArchivo(ruta: string): Promise<Readable> {
+    const { data, error } = await this.supabase.storage
+      .from(this.bucket)
+      .download(this.conPrefijo(ruta))
+      .asStream();
+    if (error) {
+      throw new Error(`No se pudo leer el archivo: ${error.message}`);
+    }
+    return Readable.fromWeb(data as ReadableStream);
   }
 
   async descargarArchivo(ruta: string): Promise<Buffer> {

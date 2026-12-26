@@ -1,6 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { ThrottlerGuard } from '@nestjs/throttler';
+import { Readable } from 'node:stream';
 import { App } from 'supertest/types';
 import { AlmacenamientoService } from '../../src/almacenamiento/almacenamiento.service';
 import { AppModule } from '../../src/app.module';
@@ -30,6 +31,26 @@ export class BucketEnMemoria {
     return archivo
       ? Promise.resolve(archivo)
       : Promise.reject(new Error('El archivo no existe.'));
+  }
+
+  /** Cuántas veces se pidió firmar en lote: una lista hace una sola. */
+  lotesFirmados = 0;
+
+  async generarUrlsFirmadas(
+    rutas: string[],
+  ): Promise<Map<string, string | null>> {
+    this.lotesFirmados += 1;
+    return new Map(
+      await Promise.all(
+        rutas.map(
+          async (ruta) => [ruta, await this.generarUrlFirmada(ruta)] as const,
+        ),
+      ),
+    );
+  }
+
+  async flujoDeArchivo(ruta: string): Promise<Readable> {
+    return Readable.from([await this.descargarArchivo(ruta)]);
   }
 
   generarUrlFirmada(ruta: string): Promise<string> {
