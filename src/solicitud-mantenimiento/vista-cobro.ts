@@ -4,6 +4,10 @@ import {
   Prisma,
   SentidoCobroArreglo,
 } from '@prisma/client';
+import {
+  abonadoPorAcuerdos,
+  SELECT_ACUERDOS_PARA_CUENTA,
+} from '../common/acuerdo-cuenta.util';
 import { sumar } from '../common/sumar';
 import type { CobroArregloDto } from './dto/cobro-arreglo.dto';
 import { repartoPosible } from './reparto-descuento';
@@ -25,6 +29,9 @@ const SELECT_COBRO = {
   creado_en: true,
   cerrado_en: true,
   quitar_pedido_por: true,
+  perdonado_en: true,
+  perdonado_centavos: true,
+  contrato: { select: { acuerdos_pago: SELECT_ACUERDOS_PARA_CUENTA } },
   solicitud: { select: { costo_centavos: true } },
   pagos: {
     where: { estado: EstadoPago.APROBADO },
@@ -54,7 +61,13 @@ export async function cobrosDelArreglo(
   return Promise.all(
     cobros.map(async (cobro) => {
       const loPaga = cobro.sentido === SentidoCobroArreglo.LO_PAGA_EL_INQUILINO;
-      const pagado = sumar(cobro.pagos.map((p) => p.monto_centavos));
+      const pagado =
+        sumar(cobro.pagos.map((p) => p.monto_centavos)) +
+        abonadoPorAcuerdos(cobro.contrato.acuerdos_pago, {
+          concepto: 'ARREGLO',
+          cobro_arreglo_id: cobro.id,
+        });
+      const perdonado = cobro.perdonado_centavos ?? 0;
       const aceptado = cobro.estado === EstadoCobroArreglo.ACEPTADO;
       return {
         id: cobro.id,
@@ -70,8 +83,12 @@ export async function cobrosDelArreglo(
             ? cobro.solicitud.costo_centavos
             : null,
         pagado_centavos: pagado,
+        perdonado_centavos: perdonado,
+        perdonado_en: cobro.perdonado_en,
         pendiente_centavos:
-          loPaga && aceptado ? Math.max(0, cobro.valor_centavos - pagado) : 0,
+          loPaga && aceptado
+            ? Math.max(0, cobro.valor_centavos - pagado - perdonado)
+            : 0,
         descuentos: await descuentosDe(cliente, cobro),
         quitar_pedido_por: cobro.quitar_pedido_por,
       };

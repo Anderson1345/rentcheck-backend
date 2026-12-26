@@ -163,7 +163,7 @@ export class InmuebleService {
       throw errorEstratoRequerido();
     }
 
-    return this.prisma.$transaction(async (tx) => {
+    const creado = await this.prisma.$transaction(async (tx) => {
       const inmueble = await tx.inmueble.create({
         data: {
           arrendador_id: arrendadorId,
@@ -201,13 +201,13 @@ export class InmuebleService {
         },
       });
 
-      return this.exponerUrlFirmadaInmueble(
-        await tx.inmueble.findUniqueOrThrow({
-          where: { id: inmueble.id },
-          include: { unidades: true },
-        }),
-      );
+      return tx.inmueble.findUniqueOrThrow({
+        where: { id: inmueble.id },
+        include: { unidades: true },
+      });
     });
+    // Con la transacción cerrada: firmar sale a la red.
+    return this.exponerUrlFirmadaInmueble(creado);
   }
 
   async listar(arrendadorId: string): Promise<InmuebleConUnidadesConUrl[]> {

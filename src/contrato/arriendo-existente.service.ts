@@ -87,6 +87,24 @@ interface Persona {
   cedula: string | null;
 }
 
+/** Sin `inquilino_id`: habría que buscarlo por fuera de la transacción de quien llama. */
+export type ExistenteVinculado = Omit<
+  RegistrarExistenteDto,
+  'inquilino_id' | 'inquilino_nuevo'
+> &
+  Required<Pick<RegistrarExistenteDto, 'inquilino_nuevo'>>;
+
+function personaNueva(
+  datos: RegistrarExistenteDto['inquilino_nuevo'],
+): Persona {
+  const {
+    nombre = '',
+    telefono = '',
+    cedula = null,
+  } = normalizarCamposInquilino(datos ?? {});
+  return { id: null, nombre, telefono, cedula };
+}
+
 /**
  * Un arriendo que ya existe (BK1 F3, B-98): se registra como es, sin contrato, otrosí ni PDF, y sin deberle a nadie
  * los meses que RentCheck no llevó. Queda ACTIVO y con código para invitar.
@@ -279,6 +297,7 @@ export class ArriendoExistenteService {
     return { hoy, inicio, fin, cuentasDesde, ultimoAumento };
   }
 
+  /** Lee con el cliente de afuera: nunca con una transacción abierta. */
   private async personaDe(
     dto: RegistrarExistenteDto,
     arrendadorId: string,
@@ -292,12 +311,7 @@ export class ArriendoExistenteService {
         )),
       };
     }
-    const {
-      nombre = '',
-      telefono = '',
-      cedula = null,
-    } = normalizarCamposInquilino(dto.inquilino_nuevo ?? {});
-    return { id: null, nombre, telefono, cedula };
+    return personaNueva(dto.inquilino_nuevo);
   }
 
   private crear(
@@ -338,17 +352,16 @@ export class ArriendoExistenteService {
    */
   async crearVinculado(
     tx: Prisma.TransactionClient,
-    dto: RegistrarExistenteDto,
+    dto: ExistenteVinculado,
     arrendadorId: string,
     inquilinoId: string,
   ): Promise<string> {
     const datos = this.validar(dto);
-    const persona = await this.personaDe(dto, arrendadorId);
     const { id } = await this.crearEn(
       tx,
       dto,
       datos,
-      { ...persona, id: inquilinoId },
+      { ...personaNueva(dto.inquilino_nuevo), id: inquilinoId },
       arrendadorId,
       new Date(),
     );

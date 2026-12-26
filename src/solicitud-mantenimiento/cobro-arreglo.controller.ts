@@ -45,6 +45,7 @@ import { ApiCuerpoConArchivos } from '../servicio/api-factura';
 import { CobroArregloService } from './cobro-arreglo.service';
 import {
   PedirDescuentoDto,
+  PerdonarCobroDto,
   ProponerCobroDto,
   VistaPreviaDescuentoDto,
   VistaPreviaDescuentoQueryDto,
@@ -85,6 +86,11 @@ const RETIRAR = [
   'Retirar una propuesta sin responder',
   'Solo quien la hizo.',
   'NO_ES_TU_PROPUESTA o PROPUESTA_CERRADA.',
+] as const;
+const PERDONAR = [
+  'Perdonar lo que falta de un cobro aceptado',
+  'Solo quien arrienda y con `entiendo: true`: no se puede deshacer. Queda PERDONADO, con cuánto en `perdonado_centavos`. Lo ya pagado se queda pagado, con su recibo. No suma en Ingresos y deja de bloquear el paz y salvo. Si después se anula un pago de ese cobro, ese valor vuelve a deberse y lo perdonado sigue perdonado.',
+  'PAGO_POR_REVISAR (`detalles.pago_id`), COBRO_EN_ACUERDO, NADA_POR_PERDONAR o ARREGLO_SIN_CONTRATO.',
 ] as const;
 const QUITAR = [
   'Pedir que no se descuente lo que falta',
@@ -142,6 +148,20 @@ export class CobroArregloArrendadorController {
     @ArrendadorActual() arrendadorId: string,
   ) {
     return this.cobros.retirar(id, cobroId, deArrendador(arrendadorId));
+  }
+
+  @SobreUnCobro('perdonar', DetalleSolicitudArrendadorDto, ...PERDONAR)
+  @ApiBadRequestResponse({
+    description: 'VALIDACION (también sin `entiendo`).',
+  })
+  perdonar(
+    @Param('id', ParseIdPipe) id: string,
+    @Param('cobroId', ParseIdPipe) cobroId: string,
+    @ArrendadorActual() arrendadorId: string,
+    @Body() dto: PerdonarCobroDto,
+  ) {
+    void dto;
+    return this.cobros.perdonar(id, cobroId, arrendadorId);
   }
 
   @SobreUnCobro('quitar-descuento', DetalleSolicitudArrendadorDto, ...QUITAR)

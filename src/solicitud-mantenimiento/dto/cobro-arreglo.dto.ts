@@ -6,6 +6,7 @@ import {
 } from '@prisma/client';
 import { Transform, Type } from 'class-transformer';
 import {
+  Equals,
   IsInt,
   IsNotEmpty,
   IsString,
@@ -50,6 +51,13 @@ export class ProponerCobroDto extends ValorDto {
 export class PedirDescuentoDto extends ValorDto {
   @TextoOpcional(MAXIMO_MOTIVO_COBRO)
   motivo?: string;
+}
+
+/** Perdonar no se puede deshacer: la app lo dice y la persona responde que lo entiende. */
+export class PerdonarCobroDto {
+  @ApiProperty({ enum: [true] })
+  @Equals(true)
+  entiendo!: true;
 }
 
 export class VistaPreviaDescuentoQueryDto extends ValorDto {}
@@ -105,9 +113,16 @@ export class CobroArregloDto {
   @ApiProperty({ type: Number, nullable: true })
   costo_centavos!: number | null;
 
-  /** Pagos aprobados de este cobro. */
+  /** Pagos aprobados de este cobro y lo que le abonaron las cuotas de un acuerdo. */
   @ApiProperty()
   pagado_centavos!: number;
+
+  /** Lo que quien arrienda perdonó; 0 si nada. En PERDONADO, pagado + perdonado = valor. */
+  @ApiProperty()
+  perdonado_centavos!: number;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  perdonado_en!: Date | null;
 
   /** 0 si no está aceptado: no se debe. */
   @ApiProperty()

@@ -25,8 +25,10 @@ import { primerNombre } from '../enlace/enlace-html';
 import { PrismaService } from '../prisma/prisma.service';
 import { ReciboService } from '../recibo/recibo.service';
 import { urlBasePublica } from '../recibo/recibo.util';
+import { anularInvitaciones } from './anular-invitaciones';
 import {
   bloquearArriendoPropio,
+  bloquearQuienArrienda,
   exigirMiArriendoActivo,
 } from './bloquear-arriendo-propio';
 import type {
@@ -156,7 +158,7 @@ export class InvitacionService {
     };
   }
 
-  /** También una que ya tomaron, mientras no se haya respondido. */
+  /** También una que ya tomaron, mientras no se haya respondido: a quien la tomó se le avisa. */
   async anular(
     arriendoId: string,
     invitacionId: string,
@@ -164,15 +166,9 @@ export class InvitacionService {
   ): Promise<InvitacionArriendoDto> {
     return this.enTransaccion(async (tx) => {
       await this.laMia(tx, arriendoId, invitacionId, inquilinoId);
-      const { count } = await tx.invitacionArriendo.updateMany({
-        where: { id: invitacionId, estado: { in: SIN_RESOLVER } },
-        data: {
-          estado: 'ANULADA',
-          resuelta_en: new Date(),
-          propuesta: Prisma.DbNull,
-        },
-      });
-      if (count === 0) throw yaResuelta();
+      if ((await anularInvitaciones(tx, { id: invitacionId })) === 0) {
+        throw yaResuelta();
+      }
       return vistaDeInvitacion(
         await tx.invitacionArriendo.findUniqueOrThrow({
           where: { id: invitacionId },
@@ -332,7 +328,7 @@ export class InvitacionService {
       if (invitacion.estado !== 'TOMADA' || !tomada_por || !propuesta) {
         throw yaResuelta();
       }
-      if (!(await this.bloquearArrendador(tx, tomada_por))) throw yaResuelta();
+      if (!(await bloquearQuienArrienda(tx, tomada_por))) throw yaResuelta();
       const aceptados = losAceptados(
         invitacion.arriendo.pagos,
         invitacion.pagos_aceptados,
@@ -505,7 +501,7 @@ export class InvitacionService {
     arrendadorId: string,
   ) {
     await bloquearArriendoPropio(tx, arriendoId);
-    if (!(await this.bloquearArrendador(tx, arrendadorId))) {
+    if (!(await bloquearQuienArrienda(tx, arrendadorId))) {
       throw invitacionNoDisponible();
     }
     const { arriendo } = await this.disponible(tx, codigo, arrendadorId);
@@ -576,17 +572,6 @@ export class InvitacionService {
   }
 
   // ---- Lo común ----
-
-  /** Antes que la invitación, en el mismo orden que la baja. false si la cuenta se cerró. */
-  private async bloquearArrendador(
-    tx: Prisma.TransactionClient,
-    id: string,
-  ): Promise<boolean> {
-    const filas = await tx.$queryRaw<
-      { id: string }[]
-    >`SELECT id FROM "Arrendador" WHERE id = ${id}::uuid AND baja_en IS NULL FOR KEY SHARE`;
-    return filas.length === 1;
-  }
 
   private async laMia(
     tx: Prisma.TransactionClient,

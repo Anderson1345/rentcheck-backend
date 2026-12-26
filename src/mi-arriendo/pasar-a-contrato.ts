@@ -13,8 +13,10 @@ import {
   SELECT_PARA_ESTADO_CUENTA,
 } from '../common/recalcular-estado-pago';
 import { SELECT_OTROS_COBROS } from '../common/otros-cobros.util';
-import type { ArriendoExistenteService } from '../contrato/arriendo-existente.service';
-import type { RegistrarExistenteDto } from '../contrato/dto/arriendo-existente.dto';
+import type {
+  ArriendoExistenteService,
+  ExistenteVinculado,
+} from '../contrato/arriendo-existente.service';
 import { pagoEnHecho } from '../hecho/hecho.tipos';
 import {
   elArrendador,
@@ -33,7 +35,7 @@ import type { PagoPropioLeido } from './vista-mi-arriendo';
 export async function pasarAContrato(
   tx: Prisma.TransactionClient,
   arriendos: ArriendoExistenteService,
-  dto: RegistrarExistenteDto,
+  dto: ExistenteVinculado,
   aceptados: PagoPropioLeido[],
   quienes: { arriendoId: string; arrendadorId: string; inquilinoId: string },
 ): Promise<{ contratoId: string; pagos: string[] }> {

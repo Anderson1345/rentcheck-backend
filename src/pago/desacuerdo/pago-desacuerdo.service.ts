@@ -39,6 +39,7 @@ import { ReciboService } from '../../recibo/recibo.service';
 import { AnularPagoDto, validarMotivoAnulacion } from '../dto/anular-pago.dto';
 import { revisarAcuerdoDeCuota } from '../../acuerdo/revisar-acuerdo';
 import { AbonoPorAprobar, exigirAbonoPosible } from '../abono-saldo';
+import { devolverDeLoPerdonado, reabrirLoQueSeDebe } from '../cobro-perdonado';
 import { PagoService } from '../pago.service';
 import {
   abrirDesacuerdo,
@@ -332,6 +333,7 @@ export class PagoDesacuerdoService {
     arrendadorId: string,
   ): Promise<void> {
     const pagoId = previo.id;
+    await devolverDeLoPerdonado(tx, previo);
     await exigirAbonoPosible(tx, previo);
     const { count } = await tx.pago.updateMany({
       where: { id: pagoId, estado: EstadoPago.RECHAZADO },
@@ -424,6 +426,7 @@ export class PagoDesacuerdoService {
         despues: { ...pagoEnHecho(anulado), motivo: dto.motivo },
       });
       await revisarAcuerdoDeCuota(tx, pago.cuota_id);
+      await reabrirLoQueSeDebe(tx, pago.contrato_id);
       await recalcularEstadoPagoContrato(tx, pago.contrato_id);
       await alertarAlInquilinoDelContrato(tx, pago.contrato_id, {
         tipo: TipoAlerta.PAGO_ANULADO,
