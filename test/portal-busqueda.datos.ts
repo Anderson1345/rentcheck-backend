@@ -53,20 +53,17 @@ function contrato(
     sumarDiasUTC(hoy, azar.entero(inicio, fin)).getTime() +
       azar.uno([0, 4, 5, 23]) * 60 * 60 * 1000,
   );
+  const conSalida = estado === 'TERMINADO_ANTICIPADAMENTE' || azar.pasa(0.3);
   return {
     estado,
     fecha_inicio: sumarDiasUTC(hoy, inicio),
     fecha_fin: sumarDiasUTC(hoy, fin),
-    ...(estado === 'TERMINADO_ANTICIPADAMENTE' || azar.pasa(0.3)
-      ? {
-          terminacionAnticipadaConfirmadaEn: azar.pasa(0.85)
-            ? confirmada
-            : null,
-          terminacion_fecha_efectiva: azar.pasa(0.6)
-            ? sumarDiasUTC(hoy, azar.entero(inicio, fin + 5))
-            : null,
-        }
-      : {}),
+    terminacionAnticipadaConfirmadaEn:
+      conSalida && azar.pasa(0.85) ? confirmada : null,
+    terminacion_fecha_efectiva:
+      conSalida && azar.pasa(0.6)
+        ? sumarDiasUTC(hoy, azar.entero(inicio, fin + 5))
+        : null,
   };
 }
 
@@ -156,28 +153,6 @@ export async function sembrarAnuncios(
       disponible_desde: o(sumarDiasUTC(hoy, azar.entero(-60, 60))),
     });
 
-    const fotos = azar.pasa(rareza / 8) ? 0 : azar.entero(1, 3);
-    for (let orden = 0; orden < fotos; orden += 1) {
-      datos.fotos.push({
-        unidad_id,
-        espacio: 'Sala',
-        ruta: `${azar.pasa(rareza / 8) ? 'contratos' : 'inmuebles'}/${inmueble_id}/unidades/${unidad_id}/ficha/foto-${orden}.jpg`,
-        miniatura_ruta: azar.pasa(0.5)
-          ? `inmuebles/${inmueble_id}/unidades/${unidad_id}/ficha/mini-${orden}.jpg`
-          : null,
-        orden,
-        visible: !azar.pasa(rareza / 4),
-        tomada_en: new Date(
-          sumarDiasUTC(hoy, -azar.entero(0, 500)).getTime() +
-            azar.uno([0, 4.99, 5, 23.5]) * 60 * 60 * 1000,
-        ),
-        creado_en: ahora,
-        retirada_en: azar.pasa(rareza / 6) ? ahora : null,
-        sin_ubicacion_en: azar.pasa(rareza / 6) ? null : ahora,
-        mostrar_habitada_en: azar.pasa(1 - rareza * 0.8) ? ahora : null,
-      });
-    }
-
     const estados: Prisma.ContratoCreateManyInput['estado'][] = [];
     for (let n = azar.entero(0, 2); n > 0; n -= 1) {
       estados.push(
@@ -192,8 +167,19 @@ export async function sembrarAnuncios(
     // La base no deja tener dos activos en la misma unidad.
     if (azar.pasa(rareza / 2)) estados.push('ACTIVO');
     if (azar.pasa(rareza / 8)) estados.push('PROGRAMADO');
+    // Los días en que empieza o termina algo: ahí es donde se equivoca una comparación de fechas.
+    const limites: Date[] = [];
     for (const estado of estados) {
       const id = randomUUID();
+      const suyo = contrato(azar, hoy, estado);
+      limites.push(
+        ...[
+          suyo.fecha_inicio,
+          suyo.fecha_fin,
+          suyo.terminacion_fecha_efectiva,
+          suyo.terminacionAnticipadaConfirmadaEn,
+        ].flatMap((fecha) => (fecha ? [fecha] : [])),
+      );
       datos.contratos.push({
         id,
         arrendador_id: arrendadorId,
@@ -206,7 +192,7 @@ export async function sembrarAnuncios(
         dia_pago: 5,
         forma_pago: 'Transferencia',
         datos_recaudo: 'Cuenta',
-        ...contrato(azar, hoy, estado),
+        ...suyo,
       });
       if (azar.pasa(0.4)) {
         datos.avisos.push({
@@ -216,6 +202,32 @@ export async function sembrarAnuncios(
         });
       }
     }
+    const fotos = azar.pasa(rareza / 8) ? 0 : azar.entero(1, 3);
+    for (let orden = 0; orden < fotos; orden += 1) {
+      datos.fotos.push({
+        unidad_id,
+        espacio: 'Sala',
+        ruta: `${azar.pasa(rareza / 8) ? 'contratos' : 'inmuebles'}/${inmueble_id}/unidades/${unidad_id}/ficha/foto-${orden}.jpg`,
+        miniatura_ruta: azar.pasa(0.5)
+          ? `inmuebles/${inmueble_id}/unidades/${unidad_id}/ficha/mini-${orden}.jpg`
+          : null,
+        orden,
+        visible: !azar.pasa(rareza / 4),
+        tomada_en: new Date(
+          (limites.length > 0 && azar.pasa(rareza * 0.7)
+            ? sumarDiasUTC(azar.uno(limites), azar.entero(-1, 1))
+            : sumarDiasUTC(hoy, -azar.entero(0, 500))
+          ).getTime() +
+            // Antes de las 5 de la mañana en UTC, en Bogotá todavía es el día anterior.
+            azar.uno([0, 4.99, 5, 23.5]) * 60 * 60 * 1000,
+        ),
+        creado_en: ahora,
+        retirada_en: azar.pasa(rareza / 6) ? ahora : null,
+        sin_ubicacion_en: azar.pasa(rareza / 6) ? null : ahora,
+        mostrar_habitada_en: azar.pasa(1 - rareza * 0.8) ? ahora : null,
+      });
+    }
+
     if (azar.pasa(0.3)) {
       datos.arreglos.push({
         arrendador_id: arrendadorId,

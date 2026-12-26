@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client';
+import { Prisma, TipoUnidad, UsoPermitido } from '@prisma/client';
 import {
   armarAnuncioPublico,
   type FilaAnuncioPublico,
@@ -8,6 +8,8 @@ import { lugarPublico } from '../src/anuncio/texto-con-datos';
 import type { FiltrosPortal } from '../src/anuncio/tipos';
 import { totalAlMes } from '../src/anuncio/total-al-mes';
 import { visibilidadDe } from '../src/anuncio/visibilidad';
+import { sumarDiasUTC } from '../src/common/fechas-contrato.util';
+import { hoyEnBogota } from '../src/common/hoy-bogota.util';
 import { buscarIds } from '../src/portal/buscar';
 import {
   condicionesDeFiltros,
@@ -91,14 +93,14 @@ describe('Las reglas en SQL contra las de TypeScript (BK3 H4)', () => {
 
   const seVe = (fila: Fila) => visibilidadDe(fila, ahora).se_ve;
 
-  it('se ve, y cuánto vale al mes: igual en los 900', async () => {
+  /** Donde las dos versiones no dicen lo mismo. */
+  async function diferencias(lista: Fila[]) {
     const enSql = await prisma.$queryRaw<
       { id: string; se_ve: boolean | null; total: bigint }[]
     >`SELECT a.id, ${seVeSql(ahora)} AS se_ve, ${TOTAL_AL_MES_SQL} AS total
       FROM ${TABLAS_DEL_ANUNCIO}`;
     const deSql = new Map(enSql.map((f) => [f.id, f]));
-    expect(filas).toHaveLength(900);
-    const distintos = filas.flatMap((fila) => {
+    return lista.flatMap((fila) => {
       const sql = deSql.get(fila.id);
       const ts = {
         ...visibilidadDe(fila, ahora),
@@ -108,7 +110,11 @@ describe('Las reglas en SQL contra las de TypeScript (BK3 H4)', () => {
         ? []
         : [{ sql, ts, unidad: fila.unidad }];
     });
-    expect(distintos).toEqual([]);
+  }
+
+  it('se ve, y cuánto vale al mes: igual en los 900', async () => {
+    expect(filas).toHaveLength(900);
+    expect(await diferencias(filas)).toEqual([]);
 
     // Que la muestra sirva: de todo un poco, y algún total de más de 32 bits.
     const vistas = filas.map((f) => visibilidadDe(f, ahora));
@@ -287,6 +293,113 @@ describe('Las reglas en SQL contra las de TypeScript (BK3 H4)', () => {
     );
     expect(new Set(LOCALIDADES_DE_BOGOTA.map(claveDeLugar)).size).toBe(20);
     expect(claveDeCiudad('Bogotá, D. C.')).toBe('bogota');
+  });
+
+  it('cada dato que falte, en cada tipo de lugar y uso, esconde el anuncio en los mismos casos', async () => {
+    const { arrendador_id } = await prisma.anuncio.findFirstOrThrow();
+    const datos = [
+      'metros_cuadrados',
+      'numero_habitaciones',
+      'numero_banos',
+      'ocupantes_maximos',
+      'acepta_mascotas',
+      'piso',
+      'amoblado',
+      'ascensor',
+      'parqueadero',
+      'administracion',
+      'administracion_centavos',
+      'servicios_incluidos',
+      'servicios_estimado_centavos',
+      'respaldo_pedido',
+      'disponible_desde',
+    ];
+    const casos = Object.values(TipoUnidad).flatMap((tipo) =>
+      Object.values(UsoPermitido).flatMap((uso_permitido) =>
+        datos.map((dato) => ({ tipo, uso_permitido, dato })),
+      ),
+    );
+    const codigos = await sembrarAnuncios(prisma, {
+      cantidad: casos.length,
+      arrendadorId: arrendador_id,
+      ahora,
+      rareza: 0,
+      semilla: 14,
+    });
+    await Promise.all(
+      casos.map(({ dato, ...lugar }, i) =>
+        prisma.unidad.updateMany({
+          where: { anuncios: { some: { codigo: codigos[i] } } },
+          data: {
+            ...lugar,
+            administracion: 'APARTE',
+            servicios_incluidos: false,
+            [dato]: null,
+          },
+        }),
+      ),
+    );
+    const suyas = await prisma.anuncio.findMany({
+      where: { codigo: { in: codigos } },
+      select: SELECT,
+    });
+    expect(suyas).toHaveLength(150);
+    expect(await diferencias(suyas)).toEqual([]);
+    expect(suyas.filter(seVe).length).toBeGreaterThan(20);
+  });
+
+  it('una terminación confirmada de noche termina ese día en Bogotá, aunque en UTC ya sea mañana', async () => {
+    const { arrendador_id } = await prisma.anuncio.findFirstOrThrow();
+    const { id: inquilino_id } = await prisma.inquilino.findFirstOrThrow();
+    const codigos = await sembrarAnuncios(prisma, {
+      cantidad: 2,
+      arrendadorId: arrendador_id,
+      ahora,
+      rareza: 0,
+      semilla: 15,
+    });
+    const hoy = hoyEnBogota(ahora);
+    const hace = (dias: number, horas = 0) =>
+      new Date(sumarDiasUTC(hoy, -dias).getTime() + horas * 60 * 60 * 1000);
+    // Se fueron hace 10 días a las 10 de la noche. Una foto es de ese día y la otra, del siguiente.
+    for (const [i, tomada_en] of [hace(10, 15), hace(9, 15)].entries()) {
+      const { unidad_id } = await prisma.anuncio.findUniqueOrThrow({
+        where: { codigo: codigos[i] },
+      });
+      await prisma.contrato.updateMany({
+        where: { unidad_id },
+        data: { estado: 'CANCELADO' },
+      });
+      await prisma.contrato.create({
+        data: {
+          arrendador_id,
+          unidad_id,
+          inquilino_id,
+          inquilino_nombre: 'Hermenegildo Tibaduiza',
+          inquilino_telefono: '3167778899',
+          tipo_plantilla: 'VIVIENDA_URBANA_LEY_820',
+          canon_centavos: 100_000_000,
+          dia_pago: 5,
+          forma_pago: 'Transferencia',
+          datos_recaudo: 'Cuenta',
+          fecha_inicio: hace(100),
+          fecha_fin: hace(-100),
+          estado: 'TERMINADO_ANTICIPADAMENTE',
+          terminacionAnticipadaConfirmadaEn: hace(9, 3),
+        },
+      });
+      await prisma.fotoUnidad.updateMany({
+        where: { unidad_id },
+        data: { tomada_en, mostrar_habitada_en: null },
+      });
+    }
+    const suyas = await prisma.anuncio.findMany({
+      where: { codigo: { in: codigos } },
+      orderBy: { codigo: 'asc' },
+      select: SELECT,
+    });
+    expect(suyas.map(seVe)).toEqual([false, true]);
+    expect(await diferencias(suyas)).toEqual([]);
   });
 
   it('sin filtros no hay condiciones', () => {
