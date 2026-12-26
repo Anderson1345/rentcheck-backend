@@ -105,6 +105,16 @@ describe('Publicar un anuncio (BK3 H2)', () => {
       ...datos,
     });
   };
+  /** Con la unidad bloqueada mientras llegan todas: así compiten de verdad al soltarla. */
+  const aLaVez = async <T>(unidadId: string, peticiones: () => Promise<T>) => {
+    let todas!: Promise<T>;
+    await prueba.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Unidad" WHERE id = ${unidadId}::uuid FOR UPDATE`;
+      todas = peticiones();
+      await new Promise((listo) => setTimeout(listo, 400));
+    });
+    return todas;
+  };
   const hechos = async () =>
     (
       await prueba.prisma.hecho.findMany({
@@ -331,11 +341,13 @@ describe('Publicar un anuncio (BK3 H2)', () => {
 
   describe('un solo anuncio', () => {
     it('dos publicaciones a la vez dejan uno', async () => {
-      const respuestas = await Promise.all([
-        publicar({ titulo: 'Uno' }),
-        publicar({ titulo: 'Dos' }),
-        publicar({ titulo: 'Tres' }),
-      ]);
+      const respuestas = await aLaVez(lugar.unidadId, () =>
+        Promise.all([
+          publicar({ titulo: 'Uno' }),
+          publicar({ titulo: 'Dos' }),
+          publicar({ titulo: 'Tres' }),
+        ]),
+      );
       const estados = respuestas.map(({ status }) => status).sort();
       expect(estados).toEqual([201, 409, 409]);
       const creado = respuestas.find(({ status }) => status === 201)!;
@@ -365,29 +377,33 @@ describe('Publicar un anuncio (BK3 H2)', () => {
     it('publicar y crear un contrato a la vez: nunca queda a la vista una unidad ocupada', async () => {
       for (let i = 0; i < 4; i += 1) {
         const donde = await unidadConFicha(e);
-        await Promise.all([publicar({}, donde), contrato(donde)]);
+        await fotoDeAntes(donde);
+        const [r] = await aLaVez(donde.unidadId, () =>
+          Promise.all([publicar({}, donde), contrato(donde)]),
+        );
+        if (r.status !== 201) {
+          expect([r.status, codigoDe(r)]).toEqual([409, 'UNIDAD_OCUPADA']);
+        }
         const { anuncio, ocupada } = await ver(donde);
         expect(ocupada).toBe(true);
         expect(anuncio?.se_ve ?? false).toBe(false);
       }
     });
 
-    it('publicar y cerrar la cuenta a la vez: no queda un anuncio de una cuenta cerrada', async () => {
-      const [anuncio, baja] = await Promise.all([
-        publicar(),
-        e.post('/cuenta/baja', { contrasena: 'clave123', entiendo: true }),
-      ]);
-      expect(baja.status).toBe(200);
-      const filas = await prueba.prisma.anuncio.findMany({
-        select: { creado_en: true, arrendador: { select: { baja_en: true } } },
+    it('publicar mientras se cierra la cuenta: no queda un anuncio de una cuenta cerrada', async () => {
+      let publicando!: Promise<{ status: number }>;
+      // Lo que hace la baja: bloquea la cuenta y la cierra al final.
+      await prueba.prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "Arrendador" WHERE id = ${e.arrendadorId}::uuid FOR UPDATE`;
+        publicando = Promise.resolve(publicar());
+        await new Promise((listo) => setTimeout(listo, 400));
+        await tx.arrendador.update({
+          where: { id: e.arrendadorId },
+          data: { baja_en: new Date() },
+        });
       });
-      expect(filas).toHaveLength(anuncio.status === 201 ? 1 : 0);
-      for (const { creado_en, arrendador } of filas) {
-        // Si alcanzó a publicar, fue antes de cerrarla: cerrar los anuncios es de la baja (H8).
-        expect(creado_en.getTime()).toBeLessThanOrEqual(
-          arrendador.baja_en!.getTime(),
-        );
-      }
+      expect((await publicando).status).toBe(404);
+      expect(await prueba.prisma.anuncio.count()).toBe(0);
     });
   });
 
