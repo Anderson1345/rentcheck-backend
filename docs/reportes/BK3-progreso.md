@@ -13,7 +13,7 @@ Estado: EN CURSO
 | H2 | hecha y revisada | `7a1ae00`…`74f8492`, `test/anuncio*` |
 | H3 | hecha y revisada | `1f503b6`, `69803e8`, `test/pagina-anuncio`, `letrero`, `reporte`, `bloqueo` |
 | H4 | hecha y revisada | `d87fc84`, `b7a9a26`, migración `20270103000000_bk3h4_indices`, `test/portal-*` |
-| H5 | en curso (A) | |
+| H5 | hecha y revisada | `c49f0da`, `1a8d28f`, `test/conversacion*`, `test/visita` |
 | H6 | en curso (B) | |
 | H7 | pendiente | |
 | H8 | pendiente | |

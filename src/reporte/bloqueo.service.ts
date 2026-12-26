@@ -75,6 +75,8 @@ export class BloqueoService {
       return { bloqueado };
     }
     await this.prisma.$transaction(async (tx) => {
+      // Espera a la pregunta que esa persona esté haciendo: todavía no hay conversación que bloquear.
+      await tx.$queryRaw`SELECT id FROM "Inquilino" WHERE id = ${dos.inquilino_id}::uuid FOR NO KEY UPDATE`;
       // Espera al mensaje que se esté escribiendo entre los dos: después de responder, no entra ninguno.
       await tx.$queryRaw`
         SELECT c.id FROM "Conversacion" c

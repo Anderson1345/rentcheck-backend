@@ -57,6 +57,10 @@ export async function cerrarAnuncio(
     select: { arrendador_id: true },
   });
   if (!anuncio) return false;
+  // Las cuentas antes que las conversaciones, como quien escribe y quien cierra su cuenta.
+  await tx.$queryRaw`
+    SELECT i.id FROM "Inquilino" i JOIN "Conversacion" c ON c.inquilino_id = i.id
+    WHERE c.anuncio_id = ${anuncioId}::uuid ORDER BY i.id FOR KEY SHARE OF i`;
   const delAnuncio = {
     contrato_id: null,
     arrendador_id: anuncio.arrendador_id,
@@ -97,6 +101,7 @@ export async function cerrarAnuncio(
   }
 
   // También las de una conversación que ya estaba cerrada: ninguna visita sigue en pie sin el anuncio.
+  const sinVisita = new Set<string>();
   for (const estado of VISITAS_ABIERTAS) {
     const canceladas = await tx.visita.updateManyAndReturn({
       where: {
@@ -111,9 +116,10 @@ export async function cerrarAnuncio(
         cancelada_por: aRol(quien),
         cerrada_en: ahora,
       },
-      select: { conversacion_id: true },
+      select: { conversacion_id: true, escogido: true },
     });
-    for (const { conversacion_id } of canceladas) {
+    for (const { conversacion_id, escogido } of canceladas) {
+      if (escogido && escogido > ahora) sinVisita.add(conversacion_id);
       await registrarHecho(tx, {
         ...delAnuncio,
         tipo: 'VISITA_CAMBIO_ESTADO',
@@ -136,6 +142,9 @@ export async function cerrarAnuncio(
   const abiertas = new Set(conCuenta.map(({ id }) => id));
   for (const { id, inquilino_id } of cerradas) {
     if (!abiertas.has(inquilino_id)) continue;
+    const yLaVisita = sinVisita.has(id)
+      ? ' La visita que tenías quedó cancelada: no vayas.'
+      : '';
     await crearAlerta(tx, {
       inquilino_id,
       conversacion_id: id,
@@ -143,13 +152,11 @@ export async function cerrarAnuncio(
       ...(seArrendo
         ? {
             tipo: TipoAlerta.ANUNCIO_ARRENDADO,
-            mensaje:
-              'Ya se arrendó un lugar por el que preguntaste. Todavía puedes leer la conversación.',
+            mensaje: `Ya se arrendó un lugar por el que preguntaste.${yLaVisita} Todavía puedes leer la conversación.`,
           }
         : {
             tipo: TipoAlerta.CONVERSACION_CERRADA,
-            mensaje:
-              'Se quitó el anuncio de un lugar por el que preguntaste. Todavía puedes leer la conversación.',
+            mensaje: `Se quitó el anuncio de un lugar por el que preguntaste.${yLaVisita} Todavía puedes leer la conversación.`,
           }),
     });
   }

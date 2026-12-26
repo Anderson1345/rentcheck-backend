@@ -37,13 +37,22 @@ describe('Cerrar un anuncio y avisar que se vence (BK3 H2)', () => {
     visita?: 'PROPUESTA' | 'CONFIRMADA' | 'NO_VINO',
   ) => {
     const persona = await quienBusca(e);
+    const enUnaHora = new Date(Date.now() + 60 * 60 * 1000);
     const { id } = await prueba.prisma.conversacion.create({
       data: {
         anuncio_id: anuncio.id,
         inquilino_id: persona.id,
         mensajes: { create: { autor: 'INQUILINO', texto: 'Hola' } },
         ...(visita
-          ? { visitas: { create: { estado: visita, horarios: [new Date()] } } }
+          ? {
+              visitas: {
+                create: {
+                  estado: visita,
+                  horarios: [enUnaHora],
+                  escogido: visita === 'CONFIRMADA' ? enUnaHora : null,
+                },
+              },
+            }
           : {}),
         ...datos,
       },
@@ -160,6 +169,13 @@ describe('Cerrar un anuncio y avisar que se vence (BK3 H2)', () => {
         expect(mensaje).not.toContain(dato);
       }
     }
+
+    // Solo a quien tenía una hora confirmada se le dice que no vaya.
+    expect(
+      avisadas
+        .filter(({ mensaje }) => mensaje.includes('no vayas'))
+        .map((a) => a.inquilino_id),
+    ).toEqual([conVisita.persona]);
 
     const escritos = await hechos();
     expect(escritos[0]).toEqual({
