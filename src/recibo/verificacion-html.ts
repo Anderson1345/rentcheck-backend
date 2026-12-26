@@ -48,22 +48,29 @@ dd{margin:0;font-weight:600;word-break:break-all}
 /**
  * Cabeceras de las páginas públicas: sin caché, sin indexar, sin referente, sin scripts ni recursos externos (solo
  * estilos en línea) y sin poder incrustarse en otro sitio. Solo una página con formulario lo puede enviar, y a sí misma.
+ * `imagenesDe` son los orígenes de donde esa página, y ninguna otra, puede cargar imágenes.
  */
-export function cabecerasPublicas(conFormulario = false) {
+export function cabecerasPublicas(
+  conFormulario = false,
+  imagenesDe: readonly string[] = [],
+) {
+  const imagenes =
+    imagenesDe.length > 0 ? ` img-src ${imagenesDe.join(' ')};` : '';
   return {
     'Cache-Control': 'no-store',
     'X-Robots-Tag': 'noindex, nofollow',
     'Referrer-Policy': 'no-referrer',
     'X-Content-Type-Options': 'nosniff',
-    'Content-Security-Policy': `default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action ${conFormulario ? "'self'" : "'none'"}; frame-ancestors 'none'`,
+    'Content-Security-Policy': `default-src 'none'; style-src 'unsafe-inline';${imagenes} base-uri 'none'; form-action ${conFormulario ? "'self'" : "'none'"}; frame-ancestors 'none'`,
   };
 }
 
-/** La página pública completa. `estilos` se agrega a los de siempre. */
+/** La página pública completa. `estilos` se agrega a los de siempre y `cabeza`, HTML ya escapado, va en `<head>`. */
 export function documento(
   titulo: string,
   cuerpo: string,
   estilos = '',
+  cabeza = '',
 ): string {
   return `<!doctype html>
 <html lang="es">
@@ -71,7 +78,7 @@ export function documento(
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>${escaparHtml(titulo)}</title>
+<title>${escaparHtml(titulo)}</title>${cabeza}
 <style>${ESTILOS}${estilos}</style>
 </head>
 <body>

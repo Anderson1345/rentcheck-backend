@@ -6,7 +6,11 @@ import {
   AnuncioDeUnidadController,
 } from './anuncio.controller';
 import { AnuncioService } from './anuncio.service';
+import { LetreroController } from './letrero/letrero.controller';
 import { NovedadesDeAnuncio } from './novedades-anuncio';
+import { CuerpoDelAnuncio } from './publico/cuerpo-del-anuncio.service';
+import { PaginaAnuncioController } from './publico/pagina-anuncio.controller';
+import { PaginaAnuncioService } from './publico/pagina-anuncio.service';
 
 /**
  * El anuncio de una unidad (BK3 H2) y su página pública (H3). Global solo por `NovedadesDeAnuncio`: quien cambia un precio
@@ -15,8 +19,18 @@ import { NovedadesDeAnuncio } from './novedades-anuncio';
 @Global()
 @Module({
   imports: [AlmacenamientoModule, IdempotenciaModule],
-  controllers: [AnuncioDeUnidadController, AnuncioController],
-  providers: [NovedadesDeAnuncio, AnuncioService],
-  exports: [NovedadesDeAnuncio],
+  controllers: [
+    AnuncioDeUnidadController,
+    AnuncioController,
+    PaginaAnuncioController,
+    LetreroController,
+  ],
+  providers: [
+    NovedadesDeAnuncio,
+    AnuncioService,
+    CuerpoDelAnuncio,
+    PaginaAnuncioService,
+  ],
+  exports: [NovedadesDeAnuncio, CuerpoDelAnuncio],
 })
 export class AnuncioModule {}
