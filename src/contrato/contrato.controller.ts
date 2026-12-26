@@ -210,7 +210,7 @@ export class ContratoController {
   @ApiOkResponse({ type: VistaPreviaIncrementoDto })
   @ApiBadRequestResponse({
     description:
-      'PORCENTAJE_SUPERIOR_AL_IPC (vivienda) o parámetro inválido (VALIDACION).',
+      'PORCENTAJE_SUPERIOR_AL_IPC (vivienda), CANON_SUPERA_MAXIMO o parámetro inválido (VALIDACION).',
   })
   @ApiNotFoundResponse({
     description: 'Contrato no encontrado o no pertenece al arrendador.',
@@ -265,7 +265,7 @@ export class ContratoController {
   })
   @ApiBadRequestResponse({
     description:
-      'PORCENTAJE_SUPERIOR_AL_IPC (vivienda) o cuerpo inválido (VALIDACION).',
+      'PORCENTAJE_SUPERIOR_AL_IPC (vivienda), CANON_SUPERA_MAXIMO o cuerpo inválido (VALIDACION).',
   })
   @ApiNotFoundResponse({
     description: 'Contrato no encontrado o no pertenece al arrendador.',

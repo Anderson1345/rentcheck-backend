@@ -6,6 +6,7 @@ import {
   TipoPlantillaContrato,
 } from '@prisma/client';
 import { calcularCanonNuevo } from '../common/canon-incremento.util';
+import { MAX_CENTAVOS_INT } from '../common/dinero.constants';
 import { sumarDiasUTC } from '../common/fechas-contrato.util';
 import {
   anioIpcParaIncremento,
@@ -113,12 +114,19 @@ export async function evaluarIncremento(
     });
   }
 
+  const canonNuevo = calcularCanonNuevo(contrato.canon_centavos, porcentaje);
+  if (canonNuevo > MAX_CENTAVOS_INT) {
+    throw new BadRequestException({
+      codigo: 'CANON_SUPERA_MAXIMO',
+      mensaje:
+        'Con ese aumento el arriendo pasa de $21.474.836, que es el máximo.',
+      detalles: { maximo_centavos: MAX_CENTAVOS_INT },
+    });
+  }
+
   return {
     canon_actual_centavos: contrato.canon_centavos,
-    canon_nuevo_centavos: calcularCanonNuevo(
-      contrato.canon_centavos,
-      porcentaje,
-    ),
+    canon_nuevo_centavos: canonNuevo,
     porcentaje,
     fecha_efectiva: hoy,
     anio_ipc: anioIpc,

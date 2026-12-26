@@ -43,7 +43,10 @@ export async function loNuevoDelMes(
     where: {
       contrato_id: contratoId,
       sentido: SentidoCobroArreglo.LO_PAGA_EL_INQUILINO,
-      estado: EstadoCobroArreglo.ACEPTADO,
+      // Uno que después se perdonó sigue en el mes en que se aceptó: ese cierre conserva su huella.
+      estado: {
+        in: [EstadoCobroArreglo.ACEPTADO, EstadoCobroArreglo.PERDONADO],
+      },
       cerrado_en: instantes,
     },
     orderBy: [{ cerrado_en: 'asc' }, { id: 'asc' }],

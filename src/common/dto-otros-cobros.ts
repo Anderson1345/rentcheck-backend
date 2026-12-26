@@ -20,6 +20,10 @@ export class OtroCobroDto {
   @ApiProperty()
   pagado!: number;
 
+  /** Casi siempre 0: solo si después de perdonar lo que faltaba se anuló un pago. total = pagado + perdonado + pendiente. */
+  @ApiProperty()
+  perdonado!: number;
+
   @ApiProperty()
   pendiente!: number;
 

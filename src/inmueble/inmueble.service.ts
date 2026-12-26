@@ -19,6 +19,8 @@ import { existsSync } from 'fs';
 import { basename, extname, join } from 'path';
 import { PassThrough } from 'stream';
 import { quitarAnunciosDeUnidad } from '../anuncio/al-eliminar-unidad';
+import { anotarSiBajoDePrecio } from '../anuncio/bajo-de-precio';
+import { NovedadesDeAnuncio } from '../anuncio/novedades-anuncio';
 import { AlmacenamientoService } from '../almacenamiento/almacenamiento.service';
 import { extensionDeRuta } from '../common/extension-de-ruta.util';
 import {
@@ -152,6 +154,7 @@ export class InmuebleService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly almacenamiento: AlmacenamientoService,
+    private readonly novedades: NovedadesDeAnuncio,
   ) {}
 
   async crear(
@@ -462,9 +465,17 @@ export class InmuebleService {
       if (dto.uso_permitido !== undefined)
         data.uso_permitido = dto.uso_permitido;
 
-      return tx.unidad.update({ where: { id: unidadId }, data });
+      const quedo = await tx.unidad.update({ where: { id: unidadId }, data });
+      return {
+        quedo,
+        conNovedad: await anotarSiBajoDePrecio(tx, unidadId, unidad, quedo),
+      };
     });
-    return actualizada ? this.unidadConFotoFirmada(actualizada) : null;
+    if (!actualizada) return null;
+    if (actualizada.conNovedad) {
+      await this.novedades.hubo(actualizada.conNovedad);
+    }
+    return this.unidadConFotoFirmada(actualizada.quedo);
   }
 
   async eliminarUnidad(

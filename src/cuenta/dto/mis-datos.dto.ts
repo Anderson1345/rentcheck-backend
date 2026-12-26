@@ -355,7 +355,11 @@ export class MiCobroDeArregloDto extends PickType(CobroArregloDto, [
   'motivo',
   'estado',
   'creado_en',
-] as const) {}
+  'perdonado_en',
+] as const) {
+  @ApiProperty({ type: Number, nullable: true })
+  perdonado_centavos!: number | null;
+}
 
 export class MiArregloDto {
   @ApiProperty()

@@ -280,6 +280,8 @@ export class MisDatosService {
             motivo: true,
             estado: true,
             creado_en: true,
+            perdonado_centavos: true,
+            perdonado_en: true,
           },
           orderBy: { creado_en: 'asc' },
         },

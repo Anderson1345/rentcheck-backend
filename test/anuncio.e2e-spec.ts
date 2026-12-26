@@ -451,6 +451,17 @@ describe('Publicar un anuncio (BK3 H2)', () => {
       });
     });
 
+    it('bajar el arriendo es una novedad; subirlo o cambiar el nombre, no', async () => {
+      const { id } = await publicado();
+      hubo.mockClear();
+      const cambiar = (datos: object) => e.patch(lugar.ruta, datos).expect(200);
+      await cambiar({ canon_base_centavos: 130_000_000 });
+      await cambiar({ nombre: 'Otro nombre' });
+      expect(hubo).not.toHaveBeenCalled();
+      await cambiar({ canon_base_centavos: 129_000_000 });
+      expect(hubo.mock.calls).toEqual([[id]]);
+    });
+
     it('bajar el total es una novedad; subirlo, cambiar otra cosa o tenerlo pausado, no', async () => {
       const { id } = await publicado();
       const novedad = async () =>

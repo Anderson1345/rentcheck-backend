@@ -34,6 +34,7 @@ export const SELECT_OTROS_COBROS = {
       creado_en: true,
       cerrado_en: true,
       valor_centavos: true,
+      perdonado_centavos: true,
       solicitud: { select: { titulo: true } },
       pagos: {
         where: { estado: EstadoPago.APROBADO },
@@ -54,6 +55,8 @@ export interface OtroCobro {
   titulo: string | null;
   total: number;
   pagado: number;
+  /** Casi siempre 0: solo si después de perdonar lo que faltaba se anuló un pago (BK3 H1). */
+  perdonado: number;
   pendiente: number;
   /** Cuándo se aceptó. */
   desde: Date;
@@ -70,13 +73,15 @@ export function otrosCobrosDe({
         concepto: 'ARREGLO',
         cobro_arreglo_id: c.id,
       });
+    const perdonado = c.perdonado_centavos ?? 0;
     return {
       cobro_arreglo_id: c.id,
       solicitud_id: c.solicitud_id,
       titulo: c.solicitud.titulo,
       total: c.valor_centavos,
       pagado,
-      pendiente: Math.max(0, c.valor_centavos - pagado),
+      perdonado,
+      pendiente: Math.max(0, c.valor_centavos - pagado - perdonado),
       desde: c.cerrado_en ?? c.creado_en,
     };
   });
@@ -131,7 +136,7 @@ export function exigirQueQuepaEnElCobro(
   if (!cobro) {
     throw new ConflictException({
       codigo: 'SIN_COBRO_POR_PAGAR',
-      mensaje: 'Ese cobro no está aceptado: todavía no se debe.',
+      mensaje: 'Ese cobro no se debe: no lo han aceptado o ya se perdonó.',
     });
   }
   if (montoCentavos > cobro.pendiente) {
