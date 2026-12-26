@@ -127,24 +127,25 @@ export class AnotarDanoPropioDto {
   que_paso!: string;
 
   /** Qué día le avisó a quien arrienda. */
-  @ApiPropertyOptional({ type: String, format: 'date' })
+  @ApiPropertyOptional({ type: String, format: 'date', nullable: true })
   @IsOptional()
   @Type(() => Date)
   @IsDate()
   @NoEsFechaFutura()
-  avisado_el?: Date;
+  avisado_el?: Date | null;
 
   @TextoOpcional(80, 'Cómo le avisó: por WhatsApp, en persona…')
   avisado_como?: string;
 
-  @ApiPropertyOptional({ type: String, format: 'date' })
+  @ApiPropertyOptional({ type: String, format: 'date', nullable: true })
   @IsOptional()
   @Type(() => Date)
   @IsDate()
   @NoEsFechaFutura()
-  arreglado_el?: Date;
+  arreglado_el?: Date | null;
 }
 
+/** Lo que no llega queda como estaba. null quita `avisado_el` o `arreglado_el`. */
 export class EditarDanoPropioDto extends PartialType(AnotarDanoPropioDto) {}
 
 export class SubirFotoPropiaDto {
