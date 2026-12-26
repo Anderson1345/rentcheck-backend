@@ -8,6 +8,8 @@ import {
 import { BusquedasService } from './avisame/busquedas.service';
 import { GuardadosController } from './guardados.controller';
 import { GuardadosService } from './guardados.service';
+import { HistoriaController } from './historia/historia.controller';
+import { HistoriaService } from './historia/historia.service';
 import { PortalController } from './portal.controller';
 import { PortalService } from './portal.service';
 
@@ -19,12 +21,14 @@ import { PortalService } from './portal.service';
     GuardadosController,
     BusquedasController,
     DemandaController,
+    HistoriaController,
   ],
   providers: [
     PortalService,
     GuardadosService,
     BusquedasService,
     AvisosDeBusquedas,
+    HistoriaService,
   ],
   exports: [PortalService],
 })

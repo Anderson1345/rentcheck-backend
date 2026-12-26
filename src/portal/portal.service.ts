@@ -1,8 +1,4 @@
-import {
-  BadRequestException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { SELECT_ANUNCIO_PUBLICO } from '../anuncio/anuncio-publico';
 import type { AnuncioPublicoDto } from '../anuncio/dto/anuncio-publico.dto';
 import { CuerpoDelAnuncio } from '../anuncio/publico/cuerpo-del-anuncio.service';
@@ -19,7 +15,7 @@ import type {
   PaginaDeAnunciosDto,
   ZonasDto,
 } from './dto/portal.dto';
-import { YA_SE_ARRENDO, yaSeArrendo } from './ya-no-se-ve';
+import { exigirQueSeVea } from './exigir-que-se-vea';
 import { armarZonas, type LugarConAnuncios } from './zonas';
 
 const POR_PAGINA = 20;
@@ -79,17 +75,13 @@ export class PortalService {
     inquilinoId: string | null,
   ): Promise<AnuncioDetalleDto> {
     const ahora = new Date();
-    const fila = await this.prisma.anuncio.findUnique({
-      where: { codigo },
-      select: { ...SELECT_ANUNCIO_PUBLICO, id: true, motivo_cierre: true },
-    });
-    if (fila && yaSeArrendo(fila)) {
-      throw new NotFoundException({
-        codigo: 'ANUNCIO_ARRENDADO',
-        mensaje: `${YA_SE_ARRENDO}.`,
-      });
-    }
-    if (!fila || !visibilidadDe(fila, ahora).se_ve) throw anuncioNoDisponible();
+    const fila = exigirQueSeVea(
+      await this.prisma.anuncio.findUnique({
+        where: { codigo },
+        select: { ...SELECT_ANUNCIO_PUBLICO, id: true, motivo_cierre: true },
+      }),
+      ahora,
+    );
     const [[anuncio], contigo] = await Promise.all([
       this.cuerpos.armar([fila], { ahora }),
       inquilinoId ? this.contigo(fila.id, inquilinoId) : null,
