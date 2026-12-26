@@ -27,6 +27,13 @@ http
       const b = Buffer.concat(trozos);
       const ruta = decodeURIComponent(new URL(req.url, 'http://x').pathname).replace('/storage/v1', '');
       let x;
+      // Firmar en lote: un arreglo en el mismo orden, con el error de cada una.
+      if ((x = ruta.match(/^\/object\/sign\/([^/]+)$/)) && req.method === 'POST') {
+        return json(res, 200, JSON.parse(b).paths.map((path) =>
+          archivos.has(`${x[1]}/${path}`)
+            ? { path, error: null, signedURL: `/object/sign/${encodeURI(`${x[1]}/${path}`)}?token=abc` }
+            : { path, error: 'Either the object does not exist or you do not have access to it', signedURL: null }));
+      }
       if ((x = ruta.match(/^\/object\/sign\/(.+)$/)) && req.method === 'POST') {
         return archivos.has(x[1])
           ? json(res, 200, { signedURL: `/object/sign/${encodeURI(x[1])}?token=abc` })

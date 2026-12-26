@@ -189,6 +189,14 @@ describe('Página pública de un anuncio (BK3 H3)', () => {
     const cerrado = await abrir().expect(200);
     expect(cerrado.text).toContain('<h1>Ya se arrendó</h1>');
     expect(cerrado.text).not.toContain('og:');
+
+    // Quitado o cerrado por reportes no es lo mismo que arrendado, y no se dice cuál fue.
+    for (const motivo_cierre of ['LO_QUITO', 'REPORTES'] as const) {
+      await cambiar({ motivo_cierre });
+      const otro = await abrir().expect(200);
+      expect(otro.text).toContain('<h1>Ahora no está disponible</h1>');
+      expect(otro.text).not.toContain('Ya se arrendó');
+    }
     for (const inventado of ['INVENTAD', 'x', '%00', 'a'.repeat(300)]) {
       const r = await abrir(inventado).expect(404);
       expect(r.text).toContain('No encontramos este anuncio');

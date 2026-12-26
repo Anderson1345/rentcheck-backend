@@ -61,7 +61,7 @@ export class PaginaAnuncioController {
           imagenesDe: origenesDe(visto.anuncio),
         });
         return;
-      case 'CERRADO':
+      case 'SE_ARRENDO':
         enviar(paginaYaSeArrendo());
         return;
       case 'NO_DISPONIBLE':

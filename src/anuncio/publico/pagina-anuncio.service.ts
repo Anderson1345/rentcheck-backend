@@ -1,20 +1,26 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { MotivoCierreAnuncio, type Prisma } from '@prisma/client';
 import type { Readable } from 'node:stream';
 import { AlmacenamientoService } from '../../almacenamiento/almacenamiento.service';
 import { extensionDeRuta } from '../../common/extension-de-ruta.util';
 import { PrismaService } from '../../prisma/prisma.service';
-import {
-  type FilaAnuncioPublico,
-  SELECT_ANUNCIO_PUBLICO,
-} from '../anuncio-publico';
+import { SELECT_ANUNCIO_PUBLICO } from '../anuncio-publico';
 import type { AnuncioPublicoDto } from '../dto/anuncio-publico.dto';
 import { fotosQueSalen, visibilidadDe } from '../visibilidad';
 import { codigoDeAnuncio } from './codigo-de-anuncio';
 import { CuerpoDelAnuncio } from './cuerpo-del-anuncio.service';
 
 export type LoQueSeMuestra =
-  | { que: 'NO_ESTA' | 'CERRADO' | 'NO_DISPONIBLE' }
+  | { que: 'NO_ESTA' | 'SE_ARRENDO' | 'NO_DISPONIBLE' }
   | { que: 'ANUNCIO'; anuncio: AnuncioPublicoDto };
+
+const SELECT_DE_PAGINA = {
+  ...SELECT_ANUNCIO_PUBLICO,
+  motivo_cierre: true,
+} as const satisfies Prisma.AnuncioSelect;
+type FilaDePagina = Prisma.AnuncioGetPayload<{
+  select: typeof SELECT_DE_PAGINA;
+}>;
 
 const TIPO_POR_EXTENSION: Record<string, string> = {
   '.jpg': 'image/jpeg',
@@ -38,9 +44,11 @@ export class PaginaAnuncioService {
     const fila = await this.buscar(codigo);
     if (!fila) return { que: 'NO_ESTA' };
     const ahora = new Date();
-    const { situacion, se_ve } = visibilidadDe(fila, ahora);
-    if (situacion === 'CERRADO') return { que: 'CERRADO' };
-    if (!se_ve) return { que: 'NO_DISPONIBLE' };
+    // Uno que se quitó o se cerró por reportes no se arrendó: decirlo sería falso.
+    if (fila.motivo_cierre === MotivoCierreAnuncio.SE_ARRENDO) {
+      return { que: 'SE_ARRENDO' };
+    }
+    if (!visibilidadDe(fila, ahora).se_ve) return { que: 'NO_DISPONIBLE' };
     const [anuncio] = await this.cuerpos.armar([fila], { ahora });
     return { que: 'ANUNCIO', anuncio };
   }
@@ -69,13 +77,13 @@ export class PaginaAnuncioService {
     return null;
   }
 
-  private async buscar(texto: string): Promise<FilaAnuncioPublico | null> {
+  private async buscar(texto: string): Promise<FilaDePagina | null> {
     const codigo = codigoDeAnuncio(texto);
     return (
       (codigo &&
         this.prisma.anuncio.findUnique({
           where: { codigo },
-          select: SELECT_ANUNCIO_PUBLICO,
+          select: SELECT_DE_PAGINA,
         })) ||
       null
     );
