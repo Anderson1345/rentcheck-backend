@@ -4,6 +4,7 @@ Estado: EN CURSO
 
 - Inicio: 2026-12-26 16:53 UTC
 - Fase actual: ola 2 (A = H3, B = H4)
+- Retomado: 2026-12-26 19:52 UTC
 
 | Fase | Estado | Commit |
 | --- | --- | --- |
