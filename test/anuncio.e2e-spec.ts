@@ -780,7 +780,7 @@ describe('Publicar un anuncio (BK3 H2)', () => {
         const { llaves, valores } = recorrer(publico);
         expect([...llaves].filter((l) => !LLAVES.includes(l))).toEqual([]);
         for (const valor of valores) {
-          // La dirección firmada de un archivo es opaca para quien la ve; lo demás no puede traer nada de esto.
+          // La dirección firmada lleva la ruta del archivo, con ids; lo demás no puede traer nada de esto.
           if (valor.startsWith('https://bucket.invalid/')) continue;
           expect(prohibidos.filter((p) => valor.includes(p))).toEqual([]);
         }
