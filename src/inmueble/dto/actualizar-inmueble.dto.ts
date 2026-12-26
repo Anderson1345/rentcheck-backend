@@ -3,6 +3,7 @@ import { IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
 import {
   CampoAnioAvaluo,
   CampoBarrio,
+  CampoLocalidad,
   CampoMontoAvaluo,
 } from './campos-avaluo';
 
@@ -43,4 +44,7 @@ export class ActualizarInmuebleDto {
 
   @CampoBarrio()
   barrio?: string | null;
+
+  @CampoLocalidad()
+  localidad?: string | null;
 }

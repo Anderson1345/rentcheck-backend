@@ -26,6 +26,8 @@ const SELECT_ALERTA = {
   solicitud_mantenimiento_id: true,
   pago_id: true,
   factura_id: true,
+  anuncio_id: true,
+  conversacion_id: true,
   periodo: true,
 } satisfies Prisma.AlertaSelect;
 
@@ -36,6 +38,8 @@ const OMITIR_CAMPOS_NUEVOS = {
   inquilino_id: true,
   pago_id: true,
   factura_id: true,
+  anuncio_id: true,
+  conversacion_id: true,
   periodo: true,
   push_enviado_en: true,
   leida_en: true,

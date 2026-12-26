@@ -34,7 +34,7 @@ export class VerificacionCorreoController {
   @ApiOkResponse({
     type: CapacidadesDto,
     description:
-      'Qué funciones ofrece el servidor: { verificacion_correo, recuperacion_contrasena, ia: { activa } }.',
+      'Qué funciones ofrece el servidor: { verificacion_correo, recuperacion_contrasena, ia: { activa }, portal: { activo } }.',
   })
   capacidades(): CapacidadesDto {
     return this.verificacion.capacidades();

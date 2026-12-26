@@ -40,6 +40,10 @@ model Arrendador {
   invitaciones_tomadas InvitacionArriendo[]
   dispositivos_push DispositivoPush[]
   preferencias_aviso PreferenciaAviso[]
+  /// Matrícula de arrendador (Ley 820, art. 28), si la escribió (BK3). RentCheck no la comprueba.
+  matricula_arrendador String?
+  anuncios            Anuncio[]
+  bloqueos            Bloqueo[]
 }
 
 
@@ -60,6 +64,8 @@ model Inmueble {
   /// Valor comercial declarado por el arrendador, en centavos (RP06-A).
   valor_comercial_centavos BigInt?
   barrio                 String?
+  /// En Bogotá, una de las 20 localidades (BK3).
+  localidad              String?
   creado_en              DateTime    @default(now())
   unidades               Unidad[]
   documentos             DocumentoInmueble[]
@@ -117,6 +123,9 @@ model Unidad {
   servicios             ServicioUnidad[]
   repartos              ParticipanteReparto[]
   facturas_servicio     FacturaServicio[]
+  /// Nulo es «sin responder». No entra en `faltan` (BK3).
+  ascensor              Boolean?
+  anuncios              Anuncio[]
 }
 
 enum Parqueadero {
@@ -150,6 +159,12 @@ model FotoUnidad {
   /// Con fecha, ya no está en la ficha y su archivo se borró.
   retirada_en       DateTime?        @db.Timestamptz(3)
   creado_en         DateTime         @db.Timestamptz(3)
+  /// La hace la app, para las listas (BK3). Nula: se usa la grande.
+  miniatura_ruta    String?
+  /// Cuándo se le quitaron los datos de ubicación al archivo. Sin fecha no sale en un anuncio.
+  sin_ubicacion_en  DateTime?        @db.Timestamptz(3)
+  /// Se tomó con alguien viviendo ahí y quien arrienda decidió mostrarla después de verla.
+  mostrar_habitada_en DateTime?      @db.Timestamptz(3)
   fotos_inventario  FotoInventario[]
 
   @@index([unidad_id, retirada_en, orden])
@@ -182,6 +197,11 @@ model Inquilino {
   arriendos_propios ArriendoPropio[]
   dispositivos_push DispositivoPush[]
   preferencias_aviso PreferenciaAviso[]
+  anuncios_guardados AnuncioGuardado[]
+  busquedas_guardadas BusquedaGuardada[]
+  conversaciones    Conversacion[]
+  reportes_anuncio  ReporteAnuncio[]
+  bloqueos          Bloqueo[]
 }
 
 enum MedioAceptacionPolitica {
@@ -308,6 +328,8 @@ model Contrato {
   facturas_servicio     FacturaServicio[]
   partes_factura        ParteFactura[]
   reclamos_parte        ReclamoParte[]
+  anuncios              Anuncio[]
+  conversacion          Conversacion?
 }
 
 enum OrigenContrato {
@@ -810,6 +832,8 @@ enum EstadoCobroArreglo {
   ACEPTADO
   NO_ACEPTADO
   RETIRADO
+  /// Quien arrienda perdonó lo que faltaba (BK3). Lo ya pagado se queda pagado.
+  PERDONADO
 }
 
 /// Solo vale si la otra parte lo acepta desde su cuenta. Nunca más de uno propuesto o aceptado por arreglo y sentido
@@ -832,6 +856,9 @@ model CobroArreglo {
   /// Quién pidió quitar lo que falta por descontar. Nulo si nadie, o si la otra parte ya respondió.
   quitar_pedido_por RolSolicitante?
   quitar_pedido_en  DateTime?              @db.Timestamptz(3)
+  /// Solo en PERDONADO: cuándo y cuánto faltaba.
+  perdonado_en      DateTime?              @db.Timestamptz(3)
+  perdonado_centavos Int?
   pagos             Pago[]
   descuentos        DescuentoCanon[]
   acuerdos          CubiertoPorAcuerdo[]
@@ -1020,6 +1047,22 @@ enum TipoAlerta {
   INVITACION_ARRIENDO_MARCADA
   INVITACION_ARRIENDO_TOMADA
   INVITACION_ARRIENDO_RESPONDIDA
+  COBRO_ARREGLO_PERDONADO
+  INVITACION_ARRIENDO_ANULADA
+  ANUNCIO_POR_CONFIRMAR
+  ANUNCIO_EN_REVISION
+  ANUNCIO_REVISADO
+  ANUNCIO_ARRENDADO
+  BUSQUEDA_CON_ANUNCIOS
+  CONVERSACION_NUEVA
+  CONVERSACION_CERRADA
+  MENSAJE_NUEVO
+  WHATSAPP_COMPARTIDO
+  VISITA_PROPUESTA
+  VISITA_RESPONDIDA
+  VISITA_CANCELADA
+  VISITA_HOY
+  CONTRATO_PARA_ACEPTAR
 }
 
 /// Destinatario: exactamente uno de arrendador_id e inquilino_id (CHECK alerta_un_solo_destinatario, escrito a mano
@@ -1041,6 +1084,11 @@ model Alerta {
   /// La factura de una parte o de un reclamo (BK2 G1).
   factura_id                  String?     @db.Uuid
   factura                     FacturaServicio? @relation(fields: [factura_id], references: [id])
+  /// Del portal (BK3).
+  anuncio_id                  String?     @db.Uuid
+  anuncio                     Anuncio?    @relation(fields: [anuncio_id], references: [id], onDelete: SetNull)
+  conversacion_id             String?     @db.Uuid
+  conversacion                Conversacion? @relation(fields: [conversacion_id], references: [id], onDelete: SetNull)
   /// Primer día del mes que cubre el período al que se refiere la alerta (recordatorio, mora, pago).
   periodo                     DateTime?   @db.Date
   leida                       Boolean     @default(false)
@@ -1054,6 +1102,8 @@ model Alerta {
   envios_push                 EnvioPush[]
 
   @@index([creado_en])
+  @@index([anuncio_id])
+  @@index([conversacion_id])
   @@index([arrendador_id, leida, creado_en(sort: Desc)])
   @@index([inquilino_id, leida, creado_en(sort: Desc)])
   @@index([arrendador_id, creado_en(sort: Desc), id(sort: Desc)])
@@ -1318,6 +1368,20 @@ enum TipoHecho {
   SOPORTE_GUARDADO
   SOPORTE_RETIRADO
   EXPEDIENTE_PEDIDO
+  COBRO_ARREGLO_PERDONADO
+  ANUNCIO_PUBLICADO
+  ANUNCIO_CAMBIADO
+  ANUNCIO_PAUSADO
+  ANUNCIO_ACTIVADO
+  ANUNCIO_CONFIRMADO
+  ANUNCIO_OCULTO
+  ANUNCIO_REVISADO
+  ANUNCIO_CERRADO
+  CONVERSACION_ABIERTA
+  CONVERSACION_CERRADA
+  WHATSAPP_COMPARTIDO
+  VISITA_PROPUESTA
+  VISITA_CAMBIO_ESTADO
 }
 
 enum ActorHecho {
@@ -1378,6 +1442,8 @@ enum GrupoAviso {
   VENCIMIENTOS
   ARREGLOS
   CONTRATO
+  /// Lo del portal, para los dos roles (BK3).
+  MENSAJES
 }
 
 /// Un celular que recibe avisos (BK1 F7). Dueño: exactamente uno (CHECK dispositivo_un_solo_dueno, en la migración).
@@ -1769,4 +1835,280 @@ model InvitacionArriendo {
 
   @@index([arriendo_id])
   @@index([tomada_por])
+}
+
+// ---- Portal (BK3). El anuncio no guarda copia de nada: precio, fotos y datos salen de la ficha en cada lectura. ----
+
+enum EstadoAnuncio {
+  PUBLICADO
+  PAUSADO
+  CERRADO
+}
+
+enum MotivoCierreAnuncio {
+  SE_ARRENDO
+  LO_QUITO
+  REPORTES
+}
+
+/// Uno sin cerrar por unidad: índice único parcial Anuncio_uno_sin_cerrar. `cerrado_en` y CERRADO van siempre juntos
+/// (CHECK anuncio_cerrado_con_fecha). Los dos, escritos a mano en la migración.
+model Anuncio {
+  id              String               @id @default(uuid()) @db.Uuid
+  unidad_id       String               @db.Uuid
+  unidad          Unidad               @relation(fields: [unidad_id], references: [id], onDelete: Restrict)
+  arrendador_id   String               @db.Uuid
+  arrendador      Arrendador           @relation(fields: [arrendador_id], references: [id], onDelete: Restrict)
+  /// Público, corto y al azar.
+  codigo          String               @unique
+  /// Los escribe una persona: sin celular, correo, dirección ni web (400 `TEXTO_CON_DATOS`).
+  titulo          String?
+  descripcion     String?
+  estado          EstadoAnuncio        @default(PUBLICADO)
+  /// A los 15 días deja de verse hasta que se confirme. Se calcula al leer.
+  confirmado_en   DateTime             @db.Timestamptz(3)
+  /// Cuándo se avisó que está por vencerse, para la confirmación actual. Confirmar lo deja en nulo.
+  recordado_en    DateTime?            @db.Timestamptz(3)
+  /// Última vez que se publicó, se activó o bajó de precio: lo que mira «Avísame».
+  novedad_en      DateTime             @db.Timestamptz(3)
+  /// Oculto por reportes hasta que alguien lo revise.
+  oculto_en       DateTime?            @db.Timestamptz(3)
+  /// Lo que escribió quien publicó cuando se ocultó. Una sola vez.
+  explicacion     String?
+  explicado_en    DateTime?            @db.Timestamptz(3)
+  cerrado_en      DateTime?            @db.Timestamptz(3)
+  motivo_cierre   MotivoCierreAnuncio?
+  /// El que lo cerró, si se arrendó.
+  contrato_id     String?              @db.Uuid
+  contrato        Contrato?            @relation(fields: [contrato_id], references: [id], onDelete: Restrict)
+  creado_en       DateTime             @default(now()) @db.Timestamptz(3)
+  actualizado_en  DateTime             @updatedAt @db.Timestamptz(3)
+  guardados       AnuncioGuardado[]
+  coincidencias   CoincidenciaBusqueda[]
+  conversaciones  Conversacion[]
+  reportes        ReporteAnuncio[]
+  alertas         Alerta[]
+
+  @@index([unidad_id])
+  @@index([arrendador_id, creado_en(sort: Desc)])
+  @@index([estado, confirmado_en])
+  @@index([contrato_id])
+}
+
+model AnuncioGuardado {
+  id           String    @id @default(uuid()) @db.Uuid
+  inquilino_id String    @db.Uuid
+  inquilino    Inquilino @relation(fields: [inquilino_id], references: [id], onDelete: Restrict)
+  anuncio_id   String    @db.Uuid
+  anuncio      Anuncio   @relation(fields: [anuncio_id], references: [id], onDelete: Cascade)
+  creado_en    DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@unique([inquilino_id, anuncio_id])
+  @@index([anuncio_id])
+}
+
+enum FrecuenciaBusqueda {
+  APENAS_SALGA
+  UNA_VEZ_AL_DIA
+}
+
+/// Los mismos filtros de la búsqueda. Nulo es «da igual».
+model BusquedaGuardada {
+  id                   String                 @id @default(uuid()) @db.Uuid
+  inquilino_id         String                 @db.Uuid
+  inquilino            Inquilino              @relation(fields: [inquilino_id], references: [id], onDelete: Restrict)
+  tipo                 TipoUnidad?
+  ciudad               String?
+  zonas                String[]
+  /// Al mes con todo. BigInt: arriendo, administración y servicios sumados pueden no caber en 32 bits.
+  maximo_centavos      BigInt?
+  mascotas             Boolean?
+  amoblado             Boolean?
+  parqueadero          Boolean?
+  sin_codeudor         Boolean?
+  ascensor             Boolean?
+  con_historia         Boolean?
+  habitaciones_minimas Int?
+  frecuencia           FrecuenciaBusqueda
+  activa               Boolean                @default(true)
+  /// Solo avisa novedades posteriores: se pone al crearla, al encenderla y al cambiarle los filtros.
+  desde                DateTime               @db.Timestamptz(3)
+  creado_en            DateTime               @default(now()) @db.Timestamptz(3)
+  coincidencias        CoincidenciaBusqueda[]
+
+  @@index([inquilino_id])
+  @@index([activa, frecuencia])
+}
+
+/// Ya se avisó: la pareja única impide hacerlo dos veces.
+model CoincidenciaBusqueda {
+  id          String           @id @default(uuid()) @db.Uuid
+  busqueda_id String           @db.Uuid
+  busqueda    BusquedaGuardada @relation(fields: [busqueda_id], references: [id], onDelete: Cascade)
+  anuncio_id  String           @db.Uuid
+  anuncio     Anuncio          @relation(fields: [anuncio_id], references: [id], onDelete: Cascade)
+  creado_en   DateTime         @default(now()) @db.Timestamptz(3)
+
+  @@unique([busqueda_id, anuncio_id])
+  @@index([anuncio_id])
+}
+
+enum MascotaPresentacion {
+  NO
+  GATO
+  PERRO
+  OTRA
+}
+
+enum CodeudorPresentacion {
+  SI
+  NO
+  LO_BUSCO
+}
+
+enum EstadoConversacion {
+  ABIERTA
+  CERRADA
+}
+
+enum MotivoCierreConversacion {
+  SE_ARRENDO
+  ANUNCIO_QUITADO
+  LA_CERRO_QUIEN_ARRIENDA
+  LA_CERRO_QUIEN_BUSCA
+  CUENTA_CERRADA
+}
+
+/// Una por persona y anuncio. Quien escribe, comparte o propone bloquea primero esta fila. `cerrada_en` y CERRADA van
+/// siempre juntos (CHECK conversacion_cerrada_con_fecha).
+model Conversacion {
+  id                     String                    @id @default(uuid()) @db.Uuid
+  anuncio_id             String                    @db.Uuid
+  anuncio                Anuncio                   @relation(fields: [anuncio_id], references: [id], onDelete: Restrict)
+  inquilino_id           String                    @db.Uuid
+  inquilino              Inquilino                 @relation(fields: [inquilino_id], references: [id], onDelete: Restrict)
+  /// La presentación. Nula solo si quien busca cerró su cuenta. No se pregunta nada más de la persona (R18).
+  personas               Int?
+  mascota                MascotaPresentacion?
+  codeudor               CodeudorPresentacion?
+  mudanza_desde          DateTime?                 @db.Date
+  estado                 EstadoConversacion        @default(ABIERTA)
+  motivo_cierre          MotivoCierreConversacion?
+  cerrada_en             DateTime?                 @db.Timestamptz(3)
+  /// Desde cuándo cada quien deja ver su celular en esta conversación. Sin fecha, el celular no sale ni se menciona.
+  whatsapp_arrendador_en DateTime?                 @db.Timestamptz(3)
+  whatsapp_inquilino_en  DateTime?                 @db.Timestamptz(3)
+  leida_arrendador_en    DateTime?                 @db.Timestamptz(3)
+  leida_inquilino_en     DateTime?                 @db.Timestamptz(3)
+  /// El contrato que salió de aquí.
+  contrato_id            String?                   @unique @db.Uuid
+  contrato               Contrato?                 @relation(fields: [contrato_id], references: [id], onDelete: Restrict)
+  /// El orden de llegada.
+  creado_en              DateTime                  @default(now()) @db.Timestamptz(3)
+  mensajes               MensajeConversacion[]
+  visitas                Visita[]
+  reportes               ReporteAnuncio[]
+  alertas                Alerta[]
+
+  @@unique([anuncio_id, inquilino_id])
+  @@index([inquilino_id, estado])
+  @@index([estado, cerrada_en])
+}
+
+/// Solo se agrega.
+model MensajeConversacion {
+  id              String         @id @default(uuid()) @db.Uuid
+  /// El orden y el cursor: con la conversación bloqueada, siempre crece en el orden en que se confirman.
+  secuencia       BigInt         @unique @default(autoincrement())
+  conversacion_id String         @db.Uuid
+  conversacion    Conversacion   @relation(fields: [conversacion_id], references: [id], onDelete: Cascade)
+  autor           RolSolicitante
+  /// Hasta 1.000 caracteres. Nulo si quien lo escribió cerró su cuenta: se muestra «Mensaje borrado».
+  texto           String?
+  creado_en       DateTime       @default(now()) @db.Timestamptz(3)
+
+  @@index([conversacion_id, secuencia])
+}
+
+enum EstadoVisita {
+  PROPUESTA
+  CONFIRMADA
+  NINGUNO_SIRVE
+  CANCELADA
+  REEMPLAZADA
+  NO_VINO
+}
+
+/// Una PROPUESTA o CONFIRMADA por conversación (índice único parcial Visita_una_abierta).
+model Visita {
+  id              String          @id @default(uuid()) @db.Uuid
+  conversacion_id String          @db.Uuid
+  conversacion    Conversacion    @relation(fields: [conversacion_id], references: [id], onDelete: Cascade)
+  estado          EstadoVisita    @default(PROPUESTA)
+  /// De 1 a 3.
+  horarios        DateTime[]      @db.Timestamptz(3)
+  escogido        DateTime?       @db.Timestamptz(3)
+  /// Quién recibe. Quien busca lo ve solo con la visita confirmada.
+  recibe          String?
+  cancelada_por   RolSolicitante?
+  propuesta_en    DateTime        @default(now()) @db.Timestamptz(3)
+  respondida_en   DateTime?       @db.Timestamptz(3)
+  /// Cuándo se canceló, se reemplazó o se dijo que no vino.
+  cerrada_en      DateTime?       @db.Timestamptz(3)
+  /// El recordatorio de la mañana sale una sola vez.
+  recordada_en    DateTime?       @db.Timestamptz(3)
+
+  @@index([conversacion_id, propuesta_en])
+  @@index([estado, escogido])
+}
+
+enum MotivoReporteAnuncio {
+  PIDE_PLATA_ANTES
+  NO_EXISTE
+  YA_SE_ARRENDO
+  ME_TRATO_MAL
+  OTRO
+}
+
+enum EstadoReporteAnuncio {
+  POR_REVISAR
+  CONFIRMADO
+  DESCARTADO
+}
+
+/// Quien publicó nunca se entera de quién reportó.
+model ReporteAnuncio {
+  id              String               @id @default(uuid()) @db.Uuid
+  anuncio_id      String               @db.Uuid
+  anuncio         Anuncio              @relation(fields: [anuncio_id], references: [id], onDelete: Restrict)
+  inquilino_id    String               @db.Uuid
+  inquilino       Inquilino            @relation(fields: [inquilino_id], references: [id], onDelete: Restrict)
+  conversacion_id String?              @db.Uuid
+  conversacion    Conversacion?        @relation(fields: [conversacion_id], references: [id], onDelete: SetNull)
+  motivo          MotivoReporteAnuncio
+  texto           String?
+  estado          EstadoReporteAnuncio @default(POR_REVISAR)
+  /// De quien revisa. No se le muestra a nadie.
+  nota            String?
+  creado_en       DateTime             @default(now()) @db.Timestamptz(3)
+  revisado_en     DateTime?            @db.Timestamptz(3)
+
+  @@unique([inquilino_id, anuncio_id])
+  @@index([anuncio_id, estado])
+  @@index([estado, creado_en])
+  @@index([conversacion_id])
+}
+
+/// Desde que existe, ninguno de los dos le puede escribir al otro. Cada lado puede poner el suyo. Quitarlo borra la fila.
+model Bloqueo {
+  id            String         @id @default(uuid()) @db.Uuid
+  arrendador_id String         @db.Uuid
+  arrendador    Arrendador     @relation(fields: [arrendador_id], references: [id], onDelete: Restrict)
+  inquilino_id  String         @db.Uuid
+  inquilino     Inquilino      @relation(fields: [inquilino_id], references: [id], onDelete: Restrict)
+  bloqueado_por RolSolicitante
+  creado_en     DateTime       @default(now()) @db.Timestamptz(3)
+
+  @@unique([arrendador_id, inquilino_id, bloqueado_por])
+  @@index([inquilino_id])
 }

@@ -11,6 +11,8 @@ export const TIPOS_RECURSO_ALERTA: readonly TipoRecursoAlerta[] = [
   'SOLICITUD_MANTENIMIENTO',
   'PERIODO',
   'CONTRATO',
+  'CONVERSACION',
+  'ANUNCIO',
 ];
 
 /**
@@ -26,7 +28,7 @@ export class AlertaRecursoDto {
   tipo!: TipoRecursoAlerta;
 
   /**
-   * Id del recurso: el pago, la solicitud de mantenimiento o el contrato. Es null en `PERIODO` (un
+   * Id del recurso: el pago, la solicitud de mantenimiento, el contrato, la conversación o el anuncio. Es null en `PERIODO` (un
    * período no tiene id propio: se abre con `contrato_id` + `periodo`).
    */
   @ApiProperty({ type: String, nullable: true })

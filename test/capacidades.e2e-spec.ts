@@ -70,11 +70,12 @@ describe('GET /auth/capacidades (e2e, RP08-A)', () => {
         'verificacion_correo',
         'recuperacion_contrasena',
         'ia',
+        'portal',
       ]);
       expect(Object.keys(cuerpo.ia as object)).toEqual(['activa']);
       // El texto crudo (lo que ve la app), sin que ningún DTO lo reordene ni agregue campos.
       expect(r.text).toMatch(
-        /^\{"verificacion_correo":(true|false),"recuperacion_contrasena":(true|false),"ia":\{"activa":(true|false)\}\}$/,
+        /^\{"verificacion_correo":(true|false),"recuperacion_contrasena":(true|false),"ia":\{"activa":(true|false)\},"portal":\{"activo":(true|false)\}\}$/,
       );
     });
 
@@ -111,6 +112,7 @@ describe('GET /auth/capacidades (e2e, RP08-A)', () => {
         'verificacion_correo',
         'recuperacion_contrasena',
         'ia',
+        'portal',
       ]);
       expect(esquema.properties?.verificacion_correo.type).toBe('boolean');
       expect(esquema.properties?.recuperacion_contrasena.type).toBe('boolean');
@@ -119,6 +121,7 @@ describe('GET /auth/capacidades (e2e, RP08-A)', () => {
       );
       expect([...(esquema.required ?? [])].sort()).toEqual([
         'ia',
+        'portal',
         'recuperacion_contrasena',
         'verificacion_correo',
       ]);

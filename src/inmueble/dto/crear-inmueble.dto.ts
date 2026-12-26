@@ -11,6 +11,7 @@ import {
 import {
   CampoAnioAvaluo,
   CampoBarrio,
+  CampoLocalidad,
   CampoMontoAvaluo,
 } from './campos-avaluo';
 
@@ -51,4 +52,7 @@ export class CrearInmuebleDto {
 
   @CampoBarrio()
   barrio?: string | null;
+
+  @CampoLocalidad()
+  localidad?: string | null;
 }

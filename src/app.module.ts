@@ -34,6 +34,10 @@ import { IaModule } from './ia/ia.module';
 import { AsistenteModule } from './asistente/asistente.module';
 import { TopeCanonModule } from './tope-canon/tope-canon.module';
 import { PrecioSugeridoModule } from './precio-sugerido/precio-sugerido.module';
+import { AnuncioModule } from './anuncio/anuncio.module';
+import { PortalModule } from './portal/portal.module';
+import { ConversacionModule } from './conversacion/conversacion.module';
+import { ReporteModule } from './reporte/reporte.module';
 
 @Module({
   imports: [
@@ -69,6 +73,10 @@ import { PrecioSugeridoModule } from './precio-sugerido/precio-sugerido.module';
     AsistenteModule,
     TopeCanonModule,
     PrecioSugeridoModule,
+    AnuncioModule,
+    PortalModule,
+    ConversacionModule,
+    ReporteModule,
   ],
   controllers: [AppController],
   providers: [

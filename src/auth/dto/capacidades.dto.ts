@@ -9,6 +9,12 @@ export class CapacidadIaDto {
   activa!: boolean;
 }
 
+export class CapacidadPortalDto {
+  /** false solo si el servidor lo tiene apagado (PORTAL_ACTIVO=no): entonces sus rutas responden 404. */
+  @ApiProperty({ example: true })
+  activo!: boolean;
+}
+
 export class CapacidadesDto {
   /** true solo si hay un proveedor de correo configurado (CORREO_PROVEEDOR distinto de desactivado). */
   @ApiProperty({ example: false })
@@ -20,4 +26,8 @@ export class CapacidadesDto {
 
   @ApiProperty({ type: CapacidadIaDto })
   ia!: CapacidadIaDto;
+
+  /** Buscar y publicar lugares en arriendo (BK3). */
+  @ApiProperty({ type: CapacidadPortalDto })
+  portal!: CapacidadPortalDto;
 }

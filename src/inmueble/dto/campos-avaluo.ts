@@ -115,3 +115,23 @@ export function CampoBarrio(): PropertyDecorator {
     }),
   );
 }
+
+/** Localidad: texto recortado de hasta 60 caracteres; vacío equivale a null (BK3). */
+export function CampoLocalidad(): PropertyDecorator {
+  return applyDecorators(
+    Transform(({ value }: { value: unknown }) =>
+      typeof value === 'string' ? value.trim() || null : value,
+    ),
+    IsOptional(),
+    IsString(),
+    MaxLength(60),
+    ApiPropertyOptional({
+      type: String,
+      nullable: true,
+      maxLength: 60,
+      description:
+        'Localidad del inmueble; en Bogotá, una de las 20 (`GET /portal/zonas`). null (o texto vacío) borra el valor.',
+      example: 'Suba',
+    }),
+  );
+}

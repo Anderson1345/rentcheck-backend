@@ -6,8 +6,18 @@ import {
 } from '@prisma/client';
 
 const GRUPOS_POR_ROL = {
-  ARRENDADOR: [GrupoAviso.PAGOS, GrupoAviso.URGENTE, GrupoAviso.VENCIMIENTOS],
-  INQUILINO: [GrupoAviso.PAGOS, GrupoAviso.ARREGLOS, GrupoAviso.CONTRATO],
+  ARRENDADOR: [
+    GrupoAviso.PAGOS,
+    GrupoAviso.URGENTE,
+    GrupoAviso.VENCIMIENTOS,
+    GrupoAviso.MENSAJES,
+  ],
+  INQUILINO: [
+    GrupoAviso.PAGOS,
+    GrupoAviso.ARREGLOS,
+    GrupoAviso.CONTRATO,
+    GrupoAviso.MENSAJES,
+  ],
 } as const satisfies Record<RolSolicitante, GrupoAviso[]>;
 
 export const gruposDe = (rol: RolSolicitante): readonly GrupoAviso[] =>
@@ -42,6 +52,13 @@ const arreglos = (titulo: string, cuerpo: string): ReglaDeAviso => ({
 const desacuerdo = (titulo: string, cuerpo: string): ReglaDeAviso => ({
   ARRENDADOR: 'URGENTE',
   INQUILINO: 'PAGOS',
+  titulo,
+  cuerpo,
+});
+
+const portal = (titulo: string, cuerpo: string): ReglaDeAviso => ({
+  ARRENDADOR: 'MENSAJES',
+  INQUILINO: 'MENSAJES',
   titulo,
   cuerpo,
 });
@@ -142,6 +159,10 @@ export const AVISOS: Record<TipoAlerta, ReglaDeAviso> = {
     'Propuesta retirada',
     'Se retiró la propuesta sobre quién paga un arreglo.',
   ),
+  COBRO_ARREGLO_PERDONADO: arreglos(
+    'Ya no debes un arreglo',
+    'Quien te arrienda perdonó lo que faltaba de un arreglo.',
+  ),
   DESCUENTO_QUITAR_PEDIDO: arreglos(
     'Un descuento espera tu respuesta',
     'Piden quitar lo que falta por descontar del arriendo. Mira y responde.',
@@ -201,6 +222,60 @@ export const AVISOS: Record<TipoAlerta, ReglaDeAviso> = {
   INVITACION_ARRIENDO_RESPONDIDA: contrato(
     'Respondieron tu solicitud',
     'Ya hay respuesta sobre la invitación que tomaste.',
+  ),
+  INVITACION_ARRIENDO_ANULADA: contrato(
+    'Se anuló una invitación',
+    'Ya no sigue la invitación que tomaste para llevar un arriendo.',
+  ),
+  ANUNCIO_POR_CONFIRMAR: contrato(
+    '¿El lugar sigue libre?',
+    'Confírmalo para que tu anuncio se siga viendo.',
+  ),
+  ANUNCIO_EN_REVISION: contrato(
+    'Tu anuncio está en revisión',
+    'Por ahora no se ve. Ábrelo para saber por qué y contar tu versión.',
+  ),
+  ANUNCIO_REVISADO: contrato(
+    'Ya revisamos tu anuncio',
+    'Ábrelo para ver cómo quedó.',
+  ),
+  ANUNCIO_ARRENDADO: portal(
+    'Ya se arrendó',
+    'Un lugar por el que preguntaste ya no está disponible.',
+  ),
+  BUSQUEDA_CON_ANUNCIOS: portal(
+    'Hay algo para ti',
+    'Salió un lugar como el que buscas. Ábrelo para verlo.',
+  ),
+  CONVERSACION_NUEVA: portal(
+    'Preguntaron por tu anuncio',
+    'Alguien quiere saber de un lugar que arriendas.',
+  ),
+  CONVERSACION_CERRADA: portal(
+    'Conversación cerrada',
+    'Se cerró una conversación. Todavía puedes leerla.',
+  ),
+  MENSAJE_NUEVO: portal('Mensaje nuevo', 'Te escribieron. Ábrelo para leerlo.'),
+  WHATSAPP_COMPARTIDO: portal(
+    'Compartieron su WhatsApp',
+    'Ya puedes ver el WhatsApp en la conversación.',
+  ),
+  VISITA_PROPUESTA: portal(
+    'Escoge cuándo visitar',
+    'Te propusieron horarios para una visita. Escoge uno.',
+  ),
+  VISITA_RESPONDIDA: portal(
+    'Respondieron la visita',
+    'Ya hay respuesta sobre los horarios que propusiste.',
+  ),
+  VISITA_CANCELADA: portal(
+    'Visita cancelada',
+    'Se canceló una visita. Ábrela para ver qué sigue.',
+  ),
+  VISITA_HOY: portal('Hoy tienes una visita', 'Ábrela para ver a qué hora es.'),
+  CONTRATO_PARA_ACEPTAR: contrato(
+    'Tu contrato está listo',
+    'Míralo completo y responde si estás de acuerdo.',
   ),
   INQUILINO_CERRO_CUENTA: contrato(
     'Cuenta cerrada',

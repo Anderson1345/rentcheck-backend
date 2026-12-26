@@ -1,5 +1,7 @@
 import type {
   EstadoAcuerdoPago,
+  EstadoVisita,
+  MotivoCierreAnuncio,
   TipoHecho,
   TipoServicio,
   TipoSoporte,
@@ -49,6 +51,19 @@ const ACUERDO: Record<EstadoAcuerdoPago, string> = {
   RETIRADO: 'se retiró',
   REEMPLAZADO: 'se cambió por otro',
   TERMINADO: 'se terminó antes de completarse',
+};
+const CIERRE_ANUNCIO: Record<MotivoCierreAnuncio, string> = {
+  SE_ARRENDO: 'Se cerró el anuncio porque el lugar se arrendó.',
+  LO_QUITO: 'Se quitó el anuncio.',
+  REPORTES: 'RentCheck cerró el anuncio después de revisar unos reportes.',
+};
+const VISITA: Record<EstadoVisita, string> = {
+  PROPUESTA: 'Se propuso una visita.',
+  CONFIRMADA: 'Se confirmó una visita.',
+  NINGUNO_SIRVE: 'Ningún horario de la visita sirvió.',
+  CANCELADA: 'Se canceló una visita.',
+  REEMPLAZADA: 'Se cambiaron los horarios de una visita.',
+  NO_VINO: 'Se anotó que nadie llegó a una visita.',
 };
 const FRANJA = { MANANA: 'mañana', TARDE: 'tarde' };
 const SEGUIMIENTO = {
@@ -149,6 +164,8 @@ export const TEXTO_DE_HECHO: {
   },
   COBRO_ARREGLO_RETIRADO: ({ despues }) =>
     `Se retiró la propuesta de ${montoEnPesos(despues.valor_centavos)} por un arreglo.`,
+  COBRO_ARREGLO_PERDONADO: ({ despues }) =>
+    `Quien arrienda perdonó ${montoEnPesos(despues.valor_centavos)} que faltaban de un arreglo.`,
   DESCUENTO_QUITAR_PEDIDO: ({ despues }) =>
     `Se pidió quitar ${montoEnPesos(despues.valor_centavos)} que faltan por descontar. Falta la respuesta.`,
   DESCUENTO_QUITAR_RESPONDIDO: ({ despues }) =>
@@ -233,6 +250,22 @@ export const TEXTO_DE_HECHO: {
     `Hubo un reclamo por la parte ${conDe(servicioDe(despues))}.`,
   RECLAMO_RESUELTO: ({ despues }) =>
     `Se respondió el reclamo ${conDe(servicioDe(despues))}: ${despues.resolucion === 'ACEPTADO' ? 'cambió el reparto' : 'la parte queda igual'}.`,
+  ANUNCIO_PUBLICADO: () => 'Se publicó el anuncio del lugar.',
+  ANUNCIO_CAMBIADO: () => 'Cambió el texto del anuncio.',
+  ANUNCIO_PAUSADO: () => 'Se pausó el anuncio.',
+  ANUNCIO_ACTIVADO: () => 'El anuncio se volvió a activar.',
+  ANUNCIO_CONFIRMADO: () => 'Se confirmó que el lugar sigue libre.',
+  ANUNCIO_OCULTO: () => 'El anuncio quedó en revisión por reportes.',
+  ANUNCIO_REVISADO: ({ despues }) =>
+    despues.resultado === 'VUELVE'
+      ? 'Se revisó el anuncio y se puede volver a ver.'
+      : 'Se revisó el anuncio y se cerró.',
+  ANUNCIO_CERRADO: ({ despues }) => CIERRE_ANUNCIO[despues.motivo],
+  CONVERSACION_ABIERTA: () => 'Alguien preguntó por el anuncio.',
+  CONVERSACION_CERRADA: () => 'Se cerró una conversación del anuncio.',
+  WHATSAPP_COMPARTIDO: () => 'Se compartió un WhatsApp en una conversación.',
+  VISITA_PROPUESTA: () => VISITA.PROPUESTA,
+  VISITA_CAMBIO_ESTADO: ({ despues }) => VISITA[despues.estado],
 };
 
 /** Con el tipo ya emparejado con sus datos por quien escribió el hecho. */

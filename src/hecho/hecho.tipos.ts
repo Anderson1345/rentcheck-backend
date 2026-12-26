@@ -5,6 +5,7 @@ import {
   EstadoContrato,
   EstadoPago,
   EstadoSolicitudMantenimiento,
+  EstadoVisita,
   FranjaVisita,
   MedioPago,
   MetodoReparto,
@@ -15,6 +16,8 @@ import {
   ResolucionReclamo,
   MotivoAnulacionPago,
   MotivoAnulacionPazYSalvo,
+  MotivoCierreAnuncio,
+  MotivoCierreConversacion,
   MotivoRechazoPago,
   OrigenContrato,
   Prisma,
@@ -86,6 +89,17 @@ export interface TerminosEnHecho {
  */
 interface DeUnaUnidad {
   unidad: string;
+}
+
+/**
+ * Del portal (BK3): ids, como en la ficha, porque una conversación vieja se borra. Van con `contrato_id: null`. Nunca lo
+ * que se escribió, ni los horarios, ni quién recibe, ni la dirección.
+ */
+interface DeUnAnuncio {
+  anuncio: string;
+}
+interface DeUnaConversacion {
+  conversacion: string;
 }
 
 /** Qué factura: su id, el servicio, el mes `AAAA-MM` y el valor. Nunca los números de cuenta ni de factura. */
@@ -212,6 +226,8 @@ export interface DatosDeHecho {
     despues: CobroEnHecho & { estado: EstadoCobroArreglo };
   };
   COBRO_ARREGLO_RETIRADO: { antes: null; despues: CobroEnHecho };
+  /** El valor es lo que se perdonó: lo que faltaba por pagar. */
+  COBRO_ARREGLO_PERDONADO: { antes: null; despues: { valor_centavos: number } };
   /** El valor es lo que falta por descontar. */
   DESCUENTO_QUITAR_PEDIDO: { antes: null; despues: { valor_centavos: number } };
   DESCUENTO_QUITAR_RESPONDIDO: {
@@ -312,7 +328,9 @@ export interface DatosDeHecho {
   FOTO_FICHA_AGREGADA: { antes: null; despues: DeUnaUnidad };
   FOTO_FICHA_CAMBIADA: {
     antes: null;
-    despues: DeUnaUnidad & { campos: ('espacio' | 'visible' | 'orden')[] };
+    despues: DeUnaUnidad & {
+      campos: ('espacio' | 'visible' | 'orden' | 'mostrar_habitada')[];
+    };
   };
   FOTO_FICHA_RETIRADA: { antes: null; despues: DeUnaUnidad };
   /** `desde` es un mes `AAAA-MM`. */
@@ -381,6 +399,41 @@ export interface DatosDeHecho {
   };
   /** El mes `AAAA-MM` y la huella SHA-256 del resumen que vio. */
   CIERRE_ACEPTADO: { antes: null; despues: { mes: string; huella: string } };
+  ANUNCIO_PUBLICADO: { antes: null; despues: DeUnAnuncio & DeUnaUnidad };
+  /** Solo qué campos: el texto lo escribe una persona. */
+  ANUNCIO_CAMBIADO: {
+    antes: null;
+    despues: DeUnAnuncio & { campos: ('titulo' | 'descripcion')[] };
+  };
+  ANUNCIO_PAUSADO: { antes: null; despues: DeUnAnuncio };
+  ANUNCIO_ACTIVADO: { antes: null; despues: DeUnAnuncio };
+  /** «Sigue libre». */
+  ANUNCIO_CONFIRMADO: { antes: null; despues: DeUnAnuncio };
+  /** Por reportes. Nunca cuáles ni de quién. */
+  ANUNCIO_OCULTO: { antes: null; despues: DeUnAnuncio };
+  ANUNCIO_REVISADO: {
+    antes: null;
+    despues: DeUnAnuncio & { resultado: 'VUELVE' | 'SE_CIERRA' };
+  };
+  ANUNCIO_CERRADO: {
+    antes: null;
+    despues: DeUnAnuncio & { motivo: MotivoCierreAnuncio };
+  };
+  CONVERSACION_ABIERTA: { antes: null; despues: DeUnaConversacion };
+  CONVERSACION_CERRADA: {
+    antes: null;
+    despues: DeUnaConversacion & { motivo: MotivoCierreConversacion };
+  };
+  WHATSAPP_COMPARTIDO: { antes: null; despues: DeUnaConversacion };
+  /** `horarios` es cuántos. */
+  VISITA_PROPUESTA: {
+    antes: null;
+    despues: DeUnaConversacion & { horarios: number };
+  };
+  VISITA_CAMBIO_ESTADO: {
+    antes: { estado: EstadoVisita };
+    despues: DeUnaConversacion & { estado: EstadoVisita };
+  };
 }
 
 // Falla al compilar si el enum de la base tiene un tipo sin describir, o al revés.
@@ -426,6 +479,7 @@ export const VISIBLE_PARA_INQUILINO: Record<TipoHecho, boolean> = {
   COBRO_ARREGLO_PROPUESTO: true,
   COBRO_ARREGLO_RESPONDIDO: true,
   COBRO_ARREGLO_RETIRADO: true,
+  COBRO_ARREGLO_PERDONADO: true,
   DESCUENTO_QUITAR_PEDIDO: true,
   DESCUENTO_QUITAR_RESPONDIDO: true,
   ACUERDO_PROPUESTO: true,
@@ -476,6 +530,20 @@ export const VISIBLE_PARA_INQUILINO: Record<TipoHecho, boolean> = {
   ANULACION_PAZ_Y_SALVO_RETIRADA: true,
   ANULACION_PAZ_Y_SALVO_NO_ACEPTADA: true,
   PAZ_Y_SALVO_ANULADO: true,
+  // Lo del portal pasa antes del contrato: no es parte de su historia.
+  ANUNCIO_PUBLICADO: false,
+  ANUNCIO_CAMBIADO: false,
+  ANUNCIO_PAUSADO: false,
+  ANUNCIO_ACTIVADO: false,
+  ANUNCIO_CONFIRMADO: false,
+  ANUNCIO_OCULTO: false,
+  ANUNCIO_REVISADO: false,
+  ANUNCIO_CERRADO: false,
+  CONVERSACION_ABIERTA: false,
+  CONVERSACION_CERRADA: false,
+  WHATSAPP_COMPARTIDO: false,
+  VISITA_PROPUESTA: false,
+  VISITA_CAMBIO_ESTADO: false,
 };
 
 export const TIPOS_VISIBLES_PARA_INQUILINO: TipoHecho[] = Object.values(

@@ -237,6 +237,53 @@ export const DATOS_POR_TABLA: Record<Prisma.ModelName, DatoGuardado | null> = {
     cuanto:
       'Mientras quien invitó tenga la cuenta. Las condiciones propuestas se borran al responder.',
   },
+  Anuncio: {
+    que: 'Los anuncios de quien arrienda: título, descripción, cuándo se publicó y si sigue libre. Si alguien lo reportó, también tu explicación.',
+    para: 'Que otras personas encuentren el lugar.',
+    cuanto: VALOR_LEGAL,
+  },
+  AnuncioGuardado: {
+    que: 'Los anuncios que guardas.',
+    para: 'Que los vuelvas a encontrar.',
+    cuanto: MIENTRAS_LA_CUENTA,
+  },
+  BusquedaGuardada: {
+    que: 'Las búsquedas que guardas: tipo de lugar, zona, valor máximo y lo demás que escojas.',
+    para: 'Avisarte cuando salga algo así.',
+    cuanto: MIENTRAS_LA_CUENTA,
+  },
+  CoincidenciaBusqueda: {
+    que: 'Qué anuncios ya te avisamos por cada búsqueda.',
+    para: 'No avisarte dos veces lo mismo.',
+    cuanto: MIENTRAS_LA_CUENTA,
+  },
+  Conversacion: {
+    que: 'Las conversaciones por un anuncio: cuántas personas van a vivir, si hay mascota, si hay codeudor, desde cuándo y si compartiste tu WhatsApp.',
+    para: 'Que quien busca y quien arrienda se entiendan antes del contrato.',
+    cuanto:
+      'Hasta 12 meses después de cerrarse. Si terminó en contrato, se conserva con él.',
+  },
+  MensajeConversacion: {
+    que: 'Los mensajes que escribes en una conversación.',
+    para: 'Que las dos partes los puedan leer.',
+    cuanto:
+      'Lo mismo que la conversación. Si buscas y cierras tu cuenta, tus mensajes se borran.',
+  },
+  Visita: {
+    que: 'Las visitas: horarios propuestos, el escogido, quién recibe y si se canceló.',
+    para: 'Ponerse de acuerdo para ver el lugar.',
+    cuanto: 'Lo mismo que la conversación.',
+  },
+  ReporteAnuncio: {
+    que: 'Los reportes que haces de un anuncio: el motivo y lo que escribas. Quien publicó no se entera de quién fue.',
+    para: 'Revisar anuncios que pueden ser un engaño.',
+    cuanto: 'Se conserva sin tu nombre ni tu correo.',
+  },
+  Bloqueo: {
+    que: 'A quién bloqueaste.',
+    para: 'Que no te pueda escribir.',
+    cuanto: 'Hasta que lo quites o cierres la cuenta.',
+  },
   EnlacePrivado: {
     que: 'Los enlaces que quien arrienda manda para ver un recibo o responder: cuándo vencen y qué se respondió. El código del enlace no se guarda.',
     para: 'Que alguien sin la app pueda ver su recibo y responder.',

@@ -218,6 +218,7 @@ describe('Avisos al celular (BK1 F7)', () => {
           { grupo: 'PAGOS', activo: true },
           { grupo: 'URGENTE', activo: true },
           { grupo: 'VENCIMIENTOS', activo: true },
+          { grupo: 'MENSAJES', activo: true },
         ],
       });
       expect(await ver(v.inquilino)).toMatchObject({
@@ -225,6 +226,7 @@ describe('Avisos al celular (BK1 F7)', () => {
           { grupo: 'PAGOS' },
           { grupo: 'ARREGLOS' },
           { grupo: 'CONTRATO' },
+          { grupo: 'MENSAJES' },
         ],
       });
       const cambiar = (grupo: string, activo: boolean) =>
@@ -241,7 +243,7 @@ describe('Avisos al celular (BK1 F7)', () => {
       expect(recibidas()).toEqual([vence]);
       await cambiar('PAGOS', true).expect(200);
       expect(await ver(e.token)).toMatchObject({
-        preferencias: [{ activo: true }, { activo: true }, { activo: true }],
+        preferencias: Array(4).fill({ activo: true }) as object[],
       });
     });
   });

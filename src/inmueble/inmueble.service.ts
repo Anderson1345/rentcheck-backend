@@ -18,6 +18,7 @@ import { ZipArchive } from 'archiver';
 import { existsSync } from 'fs';
 import { basename, extname, join } from 'path';
 import { PassThrough } from 'stream';
+import { quitarAnunciosDeUnidad } from '../anuncio/al-eliminar-unidad';
 import { AlmacenamientoService } from '../almacenamiento/almacenamiento.service';
 import { extensionDeRuta } from '../common/extension-de-ruta.util';
 import {
@@ -178,6 +179,7 @@ export class InmuebleService {
             dto.valor_comercial_centavos ?? null,
           ),
           barrio: dto.barrio ?? null,
+          localidad: dto.localidad ?? null,
         },
       });
 
@@ -494,9 +496,11 @@ export class InmuebleService {
     }
 
     const { eliminada, fotos } = await this.prisma.$transaction(async (tx) => {
+      await bloquearUnidad(tx, unidadId);
+      await quitarAnunciosDeUnidad(tx, unidadId);
       const fotos = await tx.fotoUnidad.findMany({
         where: { unidad_id: unidadId, retirada_en: null },
-        select: { ruta: true },
+        select: { ruta: true, miniatura_ruta: true },
       });
       await tx.fotoUnidad.deleteMany({ where: { unidad_id: unidadId } });
       // Sin contratos no hubo facturas de la unidad: esto solo dice quién iba a pagar.
@@ -518,7 +522,7 @@ export class InmuebleService {
       this.logger,
       `la foto de la unidad ${unidadId}`,
     );
-    for (const { ruta } of fotos) {
+    for (const ruta of fotos.flatMap((f) => [f.ruta, f.miniatura_ruta])) {
       await borrarFotoPropia(
         this.almacenamiento,
         ruta,

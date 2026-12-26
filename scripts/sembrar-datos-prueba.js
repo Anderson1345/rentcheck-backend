@@ -97,6 +97,15 @@ async function limpiarDatosDeNegocio() {
   await prisma.dispositivoPush.deleteMany();
   await prisma.preferenciaAviso.deleteMany();
   await prisma.alerta.deleteMany();
+  await prisma.bloqueo.deleteMany();
+  await prisma.reporteAnuncio.deleteMany();
+  await prisma.visita.deleteMany();
+  await prisma.mensajeConversacion.deleteMany();
+  await prisma.conversacion.deleteMany();
+  await prisma.coincidenciaBusqueda.deleteMany();
+  await prisma.busquedaGuardada.deleteMany();
+  await prisma.anuncioGuardado.deleteMany();
+  await prisma.anuncio.deleteMany();
   await prisma.notaEntrega.deleteMany();
   await prisma.fotoDeActa.deleteMany();
   await prisma.fotoInventario.deleteMany();
@@ -198,6 +207,8 @@ async function sembrar() {
       direccion: 'Calle 100 # 15-20',
       ciudad: 'Bogotá',
       estrato: 4,
+      barrio: 'Chicó',
+      localidad: 'Usaquén',
       matricula_inmobiliaria: 'MAT-PRUEBA-001',
     },
   });
@@ -254,6 +265,32 @@ async function sembrar() {
       ocupantes_maximos: 10,
       acepta_mascotas: false,
       uso_permitido: 'COMERCIAL',
+    },
+  });
+
+  // Un lugar libre con la ficha completa. El anuncio se publica desde la app: necesita al menos una foto.
+  await prisma.unidad.create({
+    data: {
+      inmueble_id: inmuebleResidencial.id,
+      nombre: 'Apto 202 (libre)',
+      tipo: 'APARTAMENTO',
+      metros_cuadrados: '48',
+      numero_habitaciones: 2,
+      numero_banos: 1,
+      canon_base_centavos: 120000000,
+      ocupantes_maximos: 3,
+      acepta_mascotas: true,
+      uso_permitido: 'RESIDENCIAL',
+      piso: 2,
+      ascensor: false,
+      amoblado: false,
+      parqueadero: 'NO_TIENE',
+      administracion: 'APARTE',
+      administracion_centavos: 18000000,
+      servicios_incluidos: false,
+      servicios_estimado_centavos: 15000000,
+      respaldo_pedido: 'CODEUDOR',
+      disponible_desde: primerDiaDelMes(hoy),
     },
   });
 

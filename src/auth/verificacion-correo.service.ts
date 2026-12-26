@@ -4,6 +4,7 @@ import { CodigoCorreoService } from '../correo/codigo-correo.service';
 import { CorreoService } from '../correo/correo.service';
 import { IntentosCodigoService } from '../contrato/intentos-codigo.service';
 import { IaService } from '../ia/ia.service';
+import { portalActivo } from '../portal/portal-activo';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   CodigoCorreoInvalidoException,
@@ -38,6 +39,7 @@ export class VerificacionCorreoService {
       recuperacion_contrasena: disponible,
       // IA0-B: true solo con un proveedor de IA configurado (IA_PROVEEDOR).
       ia: { activa: this.ia.disponible() },
+      portal: { activo: portalActivo() },
     };
   }
 
