@@ -19,6 +19,17 @@ export async function bloquearArriendoPropio(
   return filas.length === 1;
 }
 
+/** Antes que la invitación, en el mismo orden que la baja. false si la cuenta se cerró. */
+export async function bloquearQuienArrienda(
+  tx: Prisma.TransactionClient,
+  id: string,
+): Promise<boolean> {
+  const filas = await tx.$queryRaw<
+    { id: string }[]
+  >`SELECT id FROM "Arrendador" WHERE id = ${id}::uuid AND baja_en IS NULL FOR KEY SHARE`;
+  return filas.length === 1;
+}
+
 /** El arriendo es suyo y sigue ACTIVO. Uno terminado o que ya es un contrato es de solo lectura. */
 export async function exigirMiArriendoActivo(
   tx: Prisma.TransactionClient,

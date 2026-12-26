@@ -311,7 +311,8 @@ export class MiArriendoController {
   @Patch(':id/danos/:danoId')
   @ApiOperation({
     summary: 'Completar o corregir un daño',
-    description: 'Por ejemplo, cuándo quedó arreglado.',
+    description:
+      'Por ejemplo, cuándo quedó arreglado. Lo que no llega queda como estaba; null quita `avisado_el` o `arreglado_el`.',
   })
   @ApiOkResponse({ type: DanoPropioDto })
   @ApiBadRequestResponse({ description: 'VALIDACION.' })
@@ -458,7 +459,8 @@ export class MiArriendoController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Anular la invitación',
-    description: 'La dirección deja de abrir de inmediato.',
+    description:
+      'La dirección deja de abrir de inmediato. Si alguien ya la había tomado, se le avisa.',
   })
   @ApiOkResponse({ type: InvitacionArriendoDto })
   @ApiNotFoundResponse({ description: 'No existe o no es suya.' })

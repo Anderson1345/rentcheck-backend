@@ -24,6 +24,7 @@ import {
 } from '../idempotencia/idempotencia.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { mesDeTexto, primerDiaDe } from '../servicio/al-dia.util';
+import { anularInvitaciones } from './anular-invitaciones';
 import {
   exigirMiArriendoActivo,
   noEstaMiArriendo,
@@ -217,20 +218,12 @@ export class MiArriendoService {
   async terminar(id: string, inquilinoId: string): Promise<MiArriendoDto> {
     await this.enTransaccion(async (tx) => {
       await exigirMiArriendoActivo(tx, id, inquilinoId);
-      const ahora = new Date();
       await tx.arriendoPropio.update({
         where: { id },
-        data: { estado: 'TERMINADO', terminado_en: ahora },
+        data: { estado: 'TERMINADO', terminado_en: new Date() },
         select: { id: true },
       });
-      await tx.invitacionArriendo.updateMany({
-        where: { arriendo_id: id, estado: { in: ['ABIERTA', 'TOMADA'] } },
-        data: {
-          estado: 'ANULADA',
-          resuelta_en: ahora,
-          propuesta: Prisma.DbNull,
-        },
-      });
+      await anularInvitaciones(tx, { arriendo_id: id });
     });
     return this.ver(id, inquilinoId);
   }
