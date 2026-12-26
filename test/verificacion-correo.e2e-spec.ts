@@ -159,6 +159,7 @@ describe('Verificación de correo (e2e)', () => {
         verificacion_correo: true,
         recuperacion_contrasena: true,
         ia: { activa: false },
+        portal: { activo: true },
       });
     });
 
@@ -555,6 +556,7 @@ describe('Verificación de correo (e2e)', () => {
         verificacion_correo: false,
         recuperacion_contrasena: false,
         ia: { activa: false },
+        portal: { activo: true },
       });
     });
 
@@ -693,6 +695,7 @@ describe('Verificación de correo (e2e)', () => {
         verificacion_correo: true,
         recuperacion_contrasena: true,
         ia: { activa: false },
+        portal: { activo: true },
       });
       await app.close();
     });
