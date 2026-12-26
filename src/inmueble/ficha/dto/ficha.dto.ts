@@ -145,6 +145,12 @@ export class ActualizarFichaDto {
     message: 'disponible_desde va como AAAA-MM-DD',
   })
   disponible_desde?: string | null;
+
+  /** Se puede decir, pero no se exige: nunca sale en `faltan`. */
+  @ApiPropertyOptional({ type: Boolean, nullable: true })
+  @IsOptional()
+  @IsBoolean()
+  ascensor?: boolean | null;
 }
 
 export class SubirFotoFichaDto {
@@ -180,6 +186,15 @@ export class ActualizarFotoFichaDto {
   @ValidateIf((_o, valor) => valor !== undefined)
   @IsBoolean()
   visible?: boolean;
+
+  /**
+   * La foto se tomó con alguien viviendo ahí (`con_alguien_viviendo`) y quien arrienda, después de verla, dice si puede
+   * salir en el anuncio. En una foto que no es de esas, true responde 409 `FOTO_SIN_NADIE_VIVIENDO`.
+   */
+  @ApiPropertyOptional()
+  @ValidateIf((_o, valor) => valor !== undefined)
+  @IsBoolean()
+  mostrar_habitada?: boolean;
 }
 
 export class OrdenarFotosFichaDto {
@@ -235,6 +250,10 @@ export class DatosFichaDto implements DatosFicha {
 
   @ApiProperty({ type: String, format: 'date', nullable: true })
   disponible_desde!: string | null;
+
+  /** No sale en `faltan`. */
+  @ApiProperty({ type: Boolean, nullable: true })
+  ascensor!: boolean | null;
 }
 
 export class FotoFichaDto {
@@ -256,6 +275,18 @@ export class FotoFichaDto {
   /** URL firmada; null si el archivo no está disponible. */
   @ApiProperty({ type: String, nullable: true })
   foto_url!: string | null;
+
+  /** La pequeña, si la app la mandó. URL firmada; null si no hay o no está disponible. */
+  @ApiProperty({ type: String, nullable: true })
+  miniatura_url!: string | null;
+
+  /** Se tomó durante un contrato: muestra las cosas de quien vivía ahí y no sale sola en el anuncio. */
+  @ApiProperty()
+  con_alguien_viviendo!: boolean;
+
+  /** Quien arrienda la vio y dijo que sí puede salir. */
+  @ApiProperty()
+  mostrar_habitada!: boolean;
 }
 
 export class FichaUnidadDto {

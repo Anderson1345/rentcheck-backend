@@ -20,7 +20,7 @@ export class RenglonDelMesDto {
   @ApiProperty({ enum: CONCEPTOS_DEL_MES, enumName: 'ConceptoDelMes' })
   concepto!: ConceptoDelMes;
 
-  /** Cero si ya va en el arriendo o si no hay. */
+  /** Cero si ya va en el arriendo o si no hay. Lo que nadie ha respondido no lleva renglón. */
   @ApiProperty({ example: 180_000_00 })
   valor_centavos!: number;
 
@@ -58,7 +58,11 @@ export class FotoPublicaDto {
 }
 
 export class AnuncioPublicoDto implements DatosPublicosDelLugar {
-  @ApiProperty({ example: 'K7M2QX9A' })
+  @ApiProperty({
+    example: 'K7M2QX9A',
+    description:
+      'Vacío solo en la vista previa de algo que no se ha publicado.',
+  })
   codigo!: string;
 
   /** El que escribió quien publicó o uno armado con los datos. */

@@ -7,6 +7,14 @@ import {
 } from '@nestjs/common';
 import { AdministracionUnidad, Prisma } from '@prisma/client';
 import { AlmacenamientoService } from '../../almacenamiento/almacenamiento.service';
+import { anotarSiBajoDePrecio } from '../../anuncio/bajo-de-precio';
+import { NovedadesDeAnuncio } from '../../anuncio/novedades-anuncio';
+import {
+  conAlguienViviendo,
+  type ContratoDelLugar,
+  CONTRATOS_DEL_LUGAR,
+} from '../../anuncio/visibilidad';
+import { conArchivoSubido } from '../../common/con-archivo-subido';
 import {
   borrarFotoPropia,
   firmarFotoOpcional,
@@ -44,6 +52,7 @@ import {
   prefijoFotoFicha,
   SELECT_DATOS_FICHA,
 } from './ficha.util';
+import { quitarUbicacion } from './quitar-ubicacion';
 
 /** De quién es la unidad y por dónde se llegó a ella. */
 export interface UnidadDe {
@@ -56,10 +65,13 @@ const SELECT_FOTO = {
   id: true,
   espacio: true,
   ruta: true,
+  miniatura_ruta: true,
   orden: true,
   visible: true,
   tomada_en: true,
+  mostrar_habitada_en: true,
 } as const satisfies Prisma.FotoUnidadSelect;
+type FilaFoto = Prisma.FotoUnidadGetPayload<{ select: typeof SELECT_FOTO }>;
 
 const EN_LA_FICHA = {
   where: { retirada_en: null },
@@ -74,6 +86,14 @@ const SELECT_FICHA = {
   uso_permitido: true,
   ...SELECT_DATOS_FICHA,
   fotos_ficha: EN_LA_FICHA,
+  contratos: CONTRATOS_DEL_LUGAR,
+} as const satisfies Prisma.UnidadSelect;
+
+/** Lo que se mira con la unidad bloqueada: la ficha y lo demás que suma en el total al mes. */
+const SELECT_BLOQUEADA = {
+  ...SELECT_DATOS_FICHA,
+  tipo: true,
+  canon_base_centavos: true,
 } as const satisfies Prisma.UnidadSelect;
 
 const noEsta = (que: 'Unidad' | 'Foto') =>
@@ -88,6 +108,7 @@ export class FichaService {
     private readonly prisma: PrismaService,
     private readonly almacenamiento: AlmacenamientoService,
     private readonly idempotencia: IdempotenciaService,
+    private readonly novedades: NovedadesDeAnuncio,
   ) {}
 
   async ver(donde: UnidadDe): Promise<FichaUnidadDto> {
@@ -104,7 +125,9 @@ export class FichaService {
       uso_permitido: unidad.uso_permitido,
       datos,
       fotos: await Promise.all(
-        unidad.fotos_ficha.map((foto) => this.conUrl(foto, donde)),
+        unidad.fotos_ficha.map((foto) =>
+          this.conUrl(foto, donde, unidad.contratos),
+        ),
       ),
       faltan: faltanDeFicha(datos, unidad, unidad.fotos_ficha.length),
     };
@@ -128,7 +151,7 @@ export class FichaService {
       });
     }
 
-    await this.enLaUnidad(donde, async (tx, unidad) => {
+    const conNovedad = await this.enLaUnidad(donde, async (tx, unidad) => {
       const antes = datosDeFicha(unidad);
       const despues = {
         ...antes,
@@ -146,7 +169,7 @@ export class FichaService {
       const cambian = CAMPOS_FICHA.filter(
         (campo) => antes[campo] !== despues[campo],
       );
-      if (cambian.length === 0) return;
+      if (cambian.length === 0) return null;
 
       const { disponible_desde, ...resto } = this.solo(despues, cambian);
       await tx.unidad.update({
@@ -168,7 +191,13 @@ export class FichaService {
         antes: this.solo(antes, cambian),
         despues: { unidad: donde.unidadId, ...this.solo(despues, cambian) },
       });
+      return anotarSiBajoDePrecio(tx, donde.unidadId, unidad, {
+        tipo: unidad.tipo,
+        canon_base_centavos: unidad.canon_base_centavos,
+        ...despues,
+      });
     });
+    if (conNovedad) await this.novedades.hubo(conNovedad);
     return this.ver(donde);
   }
 
@@ -176,6 +205,7 @@ export class FichaService {
     donde: UnidadDe,
     dto: SubirFotoFichaDto,
     foto: Express.Multer.File,
+    miniatura?: Express.Multer.File,
     clave?: string,
   ): Promise<{ valor: FotoFichaDto; repetido: boolean }> {
     return this.idempotencia.unaVez(
@@ -190,6 +220,8 @@ export class FichaService {
               visible: dto.visible,
               tomada_en: dto.tomada_en,
               foto: huellaDeArchivo(foto.buffer),
+              // Sin miniatura no va: la huella de una app que no la manda es la de siempre.
+              miniatura: miniatura && huellaDeArchivo(miniatura.buffer),
             }),
           }
         : undefined,
@@ -200,9 +232,10 @@ export class FichaService {
             select: SELECT_FOTO,
           });
           if (!ya) throw noEsta('Foto');
-          return this.conUrl(ya, donde);
+          return this.conUrlSuelta(ya, donde);
         },
-        crear: (alCrear) => this.subirFotoNueva(donde, dto, foto, alCrear),
+        crear: (alCrear) =>
+          this.subirFotoNueva(donde, dto, foto, miniatura, alCrear),
       },
     );
   }
@@ -211,6 +244,7 @@ export class FichaService {
     donde: UnidadDe,
     dto: SubirFotoFichaDto,
     foto: Express.Multer.File,
+    miniatura: Express.Multer.File | undefined,
     alCrear: AlCrear,
   ): Promise<FotoFichaDto> {
     const ahora = new Date();
@@ -228,44 +262,57 @@ export class FichaService {
     if (!unidad) throw noEsta('Unidad');
     this.exigirCupo(unidad._count.fotos_ficha);
 
-    const creada = await reemplazarFoto({
-      almacenamiento: this.almacenamiento,
-      logger: this.logger,
-      foto,
-      prefijo: prefijoFotoFicha(donde.inmuebleId, donde.unidadId),
-      nombre: 'foto',
-      rutaAnterior: null,
-      guardar: (ruta) =>
-        this.enLaUnidad(donde, async (tx) => {
-          const { _count, _max } = await tx.fotoUnidad.aggregate({
-            where: { unidad_id: donde.unidadId, retirada_en: null },
-            _count: true,
-            _max: { orden: true },
-          });
-          this.exigirCupo(_count);
-          const nueva = await tx.fotoUnidad.create({
-            data: {
-              unidad_id: donde.unidadId,
-              espacio: dto.espacio,
-              ruta,
-              orden: (_max.orden ?? 0) + 1,
-              visible: dto.visible ?? true,
-              tomada_en: dto.tomada_en ?? ahora,
-              creado_en: ahora,
-            },
-            select: SELECT_FOTO,
-          });
-          await alCrear(tx, nueva.id);
-          await this.anotar(tx, donde, {
-            tipo: 'FOTO_FICHA_AGREGADA',
-            antes: null,
-            despues: { unidad: donde.unidadId },
-          });
-          return nueva;
+    // Sin los datos de ubicación desde que llega. Si no se puede, la foto queda en la ficha pero no sale en un anuncio.
+    const limpia = quitarUbicacion(foto.buffer);
+    const pequena = miniatura && quitarUbicacion(miniatura.buffer);
+    const prefijo = prefijoFotoFicha(donde.inmuebleId, donde.unidadId);
+    const creada = await conArchivoSubido(
+      this.almacenamiento,
+      this.logger,
+      prefijo.slice(0, -1),
+      pequena ? { buffer: pequena, mimetype: miniatura.mimetype } : undefined,
+      (miniatura_ruta) =>
+        reemplazarFoto({
+          almacenamiento: this.almacenamiento,
+          logger: this.logger,
+          foto: { ...foto, buffer: limpia ?? foto.buffer },
+          prefijo,
+          nombre: 'foto',
+          rutaAnterior: null,
+          guardar: (ruta) =>
+            this.enLaUnidad(donde, async (tx) => {
+              const { _count, _max } = await tx.fotoUnidad.aggregate({
+                where: { unidad_id: donde.unidadId, retirada_en: null },
+                _count: true,
+                _max: { orden: true },
+              });
+              this.exigirCupo(_count);
+              const nueva = await tx.fotoUnidad.create({
+                data: {
+                  unidad_id: donde.unidadId,
+                  espacio: dto.espacio,
+                  ruta,
+                  miniatura_ruta,
+                  sin_ubicacion_en: limpia ? ahora : null,
+                  orden: (_max.orden ?? 0) + 1,
+                  visible: dto.visible ?? true,
+                  tomada_en: dto.tomada_en ?? ahora,
+                  creado_en: ahora,
+                },
+                select: SELECT_FOTO,
+              });
+              await alCrear(tx, nueva.id);
+              await this.anotar(tx, donde, {
+                tipo: 'FOTO_FICHA_AGREGADA',
+                antes: null,
+                despues: { unidad: donde.unidadId },
+              });
+              return nueva;
+            }),
         }),
-    });
+    );
     if (!creada) throw noEsta('Unidad');
-    return this.conUrl(creada, donde);
+    return this.conUrlSuelta(creada, donde);
   }
 
   async actualizarFoto(
@@ -273,7 +320,7 @@ export class FichaService {
     fotoId: string,
     dto: ActualizarFotoFichaDto,
   ): Promise<FotoFichaDto> {
-    if (dto.espacio === undefined && dto.visible === undefined) {
+    if (Object.values(dto).every((valor) => valor === undefined)) {
       throw this.sinCampos();
     }
     const foto = await this.enLaUnidad(donde, async (tx) => {
@@ -282,10 +329,30 @@ export class FichaService {
         select: SELECT_FOTO,
       });
       if (!antes) throw noEsta('Foto');
-      const campos = (['espacio', 'visible'] as const).filter(
-        (campo) => dto[campo] !== undefined && dto[campo] !== antes[campo],
+      const ya = {
+        espacio: antes.espacio,
+        visible: antes.visible,
+        mostrar_habitada: antes.mostrar_habitada_en !== null,
+      };
+      const campos = (Object.keys(ya) as (keyof typeof ya)[]).filter(
+        (campo) => dto[campo] !== undefined && dto[campo] !== ya[campo],
       );
       if (campos.length === 0) return antes;
+      const cambiaMostrar = campos.includes('mostrar_habitada');
+      if (
+        cambiaMostrar &&
+        dto.mostrar_habitada &&
+        !conAlguienViviendo(
+          antes.tomada_en,
+          await this.contratosDe(donde.unidadId, tx),
+        )
+      ) {
+        // Decirlo antes de tiempo dejaría salir sola una foto que después resulte ser de esas.
+        throw new ConflictException({
+          codigo: 'FOTO_SIN_NADIE_VIVIENDO',
+          mensaje: 'Esta foto ya puede salir: no hace falta decir nada más.',
+        });
+      }
       await this.anotar(tx, donde, {
         tipo: 'FOTO_FICHA_CAMBIADA',
         antes: null,
@@ -293,11 +360,19 @@ export class FichaService {
       });
       return tx.fotoUnidad.update({
         where: { id: fotoId },
-        data: { espacio: dto.espacio, visible: dto.visible },
+        data: {
+          espacio: dto.espacio,
+          visible: dto.visible,
+          mostrar_habitada_en: !cambiaMostrar
+            ? undefined
+            : dto.mostrar_habitada
+              ? new Date()
+              : null,
+        },
         select: SELECT_FOTO,
       });
     });
-    return this.conUrl(foto, donde);
+    return this.conUrlSuelta(foto, donde);
   }
 
   async ordenar(donde: UnidadDe, ids: string[]): Promise<FichaUnidadDto> {
@@ -334,27 +409,32 @@ export class FichaService {
 
   /** La fila queda retirada (una entrega puede venir de ella); el archivo de la ficha se borra. */
   async retirarFoto(donde: UnidadDe, fotoId: string): Promise<FichaUnidadDto> {
-    const { ruta } = await this.enLaUnidad(donde, async (tx) => {
-      const [retirada] = await tx.fotoUnidad.updateManyAndReturn({
-        where: this.viva(donde, fotoId),
-        data: { retirada_en: new Date() },
-        select: { ruta: true },
-      });
-      if (!retirada) throw noEsta('Foto');
-      await this.anotar(tx, donde, {
-        tipo: 'FOTO_FICHA_RETIRADA',
-        antes: null,
-        despues: { unidad: donde.unidadId },
-      });
-      return retirada;
-    });
-    await borrarFotoPropia(
-      this.almacenamiento,
-      ruta,
-      prefijoFotoFicha(donde.inmuebleId, donde.unidadId),
-      this.logger,
-      `una foto de la ficha de la unidad ${donde.unidadId}`,
+    const { ruta, miniatura_ruta } = await this.enLaUnidad(
+      donde,
+      async (tx) => {
+        const [retirada] = await tx.fotoUnidad.updateManyAndReturn({
+          where: this.viva(donde, fotoId),
+          data: { retirada_en: new Date() },
+          select: { ruta: true, miniatura_ruta: true },
+        });
+        if (!retirada) throw noEsta('Foto');
+        await this.anotar(tx, donde, {
+          tipo: 'FOTO_FICHA_RETIRADA',
+          antes: null,
+          despues: { unidad: donde.unidadId },
+        });
+        return retirada;
+      },
     );
+    for (const archivo of [ruta, miniatura_ruta]) {
+      await borrarFotoPropia(
+        this.almacenamiento,
+        archivo,
+        prefijoFotoFicha(donde.inmuebleId, donde.unidadId),
+        this.logger,
+        `una foto de la ficha de la unidad ${donde.unidadId}`,
+      );
+    }
     return this.ver(donde);
   }
 
@@ -379,14 +459,14 @@ export class FichaService {
     donde: UnidadDe,
     hacer: (
       tx: ClienteDeTransaccion,
-      unidad: Prisma.UnidadGetPayload<{ select: typeof SELECT_DATOS_FICHA }>,
+      unidad: Prisma.UnidadGetPayload<{ select: typeof SELECT_BLOQUEADA }>,
     ) => Promise<R>,
   ): Promise<R> {
     return this.prisma.$transaction(async (tx) => {
       await bloquearUnidad(tx, donde.unidadId);
       const unidad = await tx.unidad.findFirst({
         where: this.propia(donde),
-        select: SELECT_DATOS_FICHA,
+        select: SELECT_BLOQUEADA,
       });
       if (!unidad) throw noEsta('Unidad');
       return hacer(tx, unidad);
@@ -441,21 +521,41 @@ export class FichaService {
     });
   }
 
+  private contratosDe(
+    unidadId: string,
+    db: Pick<Prisma.TransactionClient, 'contrato'> = this.prisma,
+  ): Promise<ContratoDelLugar[]> {
+    return db.contrato.findMany({
+      where: { ...CONTRATOS_DEL_LUGAR.where, unidad_id: unidadId },
+      select: CONTRATOS_DEL_LUGAR.select,
+    });
+  }
+
+  private async conUrlSuelta(foto: FilaFoto, donde: UnidadDe) {
+    return this.conUrl(foto, donde, await this.contratosDe(donde.unidadId));
+  }
+
   private async conUrl(
-    {
-      ruta,
-      ...foto
-    }: Prisma.FotoUnidadGetPayload<{ select: typeof SELECT_FOTO }>,
+    { ruta, miniatura_ruta, mostrar_habitada_en, ...foto }: FilaFoto,
     { inmuebleId, unidadId }: UnidadDe,
+    contratos: readonly ContratoDelLugar[],
   ): Promise<FotoFichaDto> {
+    const [foto_url, miniatura_url] = await Promise.all(
+      [ruta, miniatura_ruta].map((archivo) =>
+        firmarFotoOpcional(
+          this.almacenamiento,
+          archivo,
+          prefijoFotoFicha(inmuebleId, unidadId),
+          this.logger,
+        ),
+      ),
+    );
     return {
       ...foto,
-      foto_url: await firmarFotoOpcional(
-        this.almacenamiento,
-        ruta,
-        prefijoFotoFicha(inmuebleId, unidadId),
-        this.logger,
-      ),
+      foto_url,
+      miniatura_url,
+      con_alguien_viviendo: conAlguienViviendo(foto.tomada_en, contratos),
+      mostrar_habitada: mostrar_habitada_en !== null,
     };
   }
 }

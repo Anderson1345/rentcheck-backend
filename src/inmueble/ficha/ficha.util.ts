@@ -23,6 +23,7 @@ export const SELECT_DATOS_FICHA = {
   servicios_estimado_centavos: true,
   respaldo_pedido: true,
   disponible_desde: true,
+  ascensor: true,
 } as const satisfies Prisma.UnidadSelect;
 
 export type FilaFicha = Prisma.UnidadGetPayload<{
@@ -56,14 +57,23 @@ export function datosDeFicha(fila: FilaFicha): DatosFicha {
     servicios_estimado_centavos: fila.servicios_estimado_centavos,
     respaldo_pedido: fila.respaldo_pedido,
     disponible_desde: fila.disponible_desde?.toISOString().slice(0, 10) ?? null,
+    ascensor: fila.ascensor,
   };
 }
 
-export type FaltaDeFicha = keyof DatosFicha | 'fotos';
-export const FALTAS_POSIBLES: FaltaDeFicha[] = [...CAMPOS_FICHA, 'fotos'];
+/** El ascensor se puede decir, pero no se exige (BK3 H2). */
+type CampoExigido = Exclude<keyof DatosFicha, 'ascensor'>;
+const CAMPOS_EXIGIDOS = CAMPOS_FICHA.filter(
+  (campo): campo is CampoExigido => campo !== 'ascensor',
+);
+export type FaltaDeFicha = CampoExigido | 'fotos';
+export const FALTAS_POSIBLES: FaltaDeFicha[] = [...CAMPOS_EXIGIDOS, 'fotos'];
 
 /** Lo que no se pregunta según lo que sea el lugar: a un parqueadero no se le preguntan habitaciones. */
-function noAplica(tipo: TipoUnidad, uso: UsoPermitido): (keyof DatosFicha)[] {
+export function noAplica(
+  tipo: TipoUnidad,
+  uso: UsoPermitido,
+): (keyof DatosFicha)[] {
   if (tipo === TipoUnidad.PARQUEADERO) {
     return [
       'numero_habitaciones',
@@ -101,7 +111,7 @@ export function faltanDeFicha(
   if (datos.servicios_incluidos !== false) {
     fuera.add('servicios_estimado_centavos');
   }
-  const faltan: FaltaDeFicha[] = CAMPOS_FICHA.filter(
+  const faltan: FaltaDeFicha[] = CAMPOS_EXIGIDOS.filter(
     (campo) => datos[campo] === null && !fuera.has(campo),
   );
   if (cantidadDeFotos === 0) faltan.push('fotos');

@@ -28,6 +28,29 @@ export const RAZONES_NO_SE_VE = [
 ] as const;
 export type RazonNoSeVe = (typeof RAZONES_NO_SE_VE)[number];
 
+/**
+ * Lo que puede faltar para publicar, además de lo que ya dice la ficha (`FaltaDeFicha`):
+ * - `canon_base_centavos`: el arriendo está en cero.
+ * - `foto_para_mostrar`: hay fotos, pero ninguna puede salir (`fotos_que_no_salen` dice por qué).
+ * - `matricula_arrendador`: la pide la Ley 820, art. 28, desde el sexto contrato de vivienda.
+ */
+export const FALTAS_DEL_ANUNCIO = [
+  'canon_base_centavos',
+  'foto_para_mostrar',
+  'matricula_arrendador',
+] as const;
+
+/** Por qué una foto de la ficha no sale en el anuncio. */
+export const RAZONES_FOTO_NO_SALE = [
+  /** Quien arrienda la escondió. */
+  'ESCONDIDA',
+  /** Se tomó con alguien viviendo ahí y nadie ha dicho que se puede mostrar. */
+  'CON_ALGUIEN_VIVIENDO',
+  /** Todavía trae los datos de ubicación: se le quitan al publicar. Con el anuncio publicado, es que no se pudo. */
+  'CON_UBICACION',
+] as const;
+export type RazonFotoNoSale = (typeof RAZONES_FOTO_NO_SALE)[number];
+
 /** R17: de dónde sale un dato. */
 export const ORIGENES_DATO = ['DECLARADO', 'ESTIMADO', 'REGISTRO'] as const;
 export type OrigenDato = (typeof ORIGENES_DATO)[number];
