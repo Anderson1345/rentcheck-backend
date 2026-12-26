@@ -250,23 +250,26 @@ describe('Avisos al celular (BK1 F7)', () => {
 
   describe('Qué se manda', () => {
     it('solo lo de las últimas 24 horas, posterior al registro y sin leer', async () => {
-      await celular(e.token, antesDe(TARDE, 2 * HORA));
+      // Los dos celulares antes que las alertas: registrar uno despacha con la hora de verdad y, según cuál sea, se
+      // adelantaba a mandarle las de hoy.
+      const reciente = await celular(e.token, antesDe(TARDE, 2 * HORA));
+      const viejo = await celular(e.token, antesDe(TARDE, 200 * HORA));
       await alerta('INQUILINO_EN_MORA', {
+        creado_en: antesDe(TARDE, 25 * HORA),
+      });
+      const deHoy = await alerta('INQUILINO_EN_MORA', {
         creado_en: antesDe(TARDE, 3 * HORA),
       });
       await alerta('INQUILINO_EN_MORA', { leida: true });
       const nueva = await alerta('INQUILINO_EN_MORA');
       await despacho.despachar(TARDE);
-      expect(recibidas()).toEqual([nueva]);
-
-      await celular(e.token, antesDe(TARDE, 200 * HORA));
-      canal.olvidar();
-      await alerta('INQUILINO_EN_MORA', {
-        creado_en: antesDe(TARDE, 25 * HORA),
-      });
-      await despacho.despachar(TARDE);
-      // Al segundo celular le llegan las dos de hoy, no la de ayer.
-      expect(canal.enviados).toHaveLength(2);
+      const recibidasEn = (codigo: string) =>
+        canal.enviados
+          .filter(({ para }) => para === codigo)
+          .map(({ alerta_id }) => alerta_id);
+      expect(recibidasEn(reciente)).toEqual([nueva]);
+      // Al que lleva más días le llegan las dos de hoy, no la de ayer.
+      expect(recibidasEn(viejo)).toEqual([deHoy, nueva]);
     });
 
     it('el texto no lleva valores, nombres ni direcciones, y en los datos solo va el id de la alerta', async () => {
@@ -432,7 +435,13 @@ describe('Avisos al celular (BK1 F7)', () => {
       await registrar(v.inquilino, codigoNuevo()).expect(200);
       await despacho.enReposo();
       canal.olvidar();
-      const espia = jest.spyOn(despacho, 'despachar');
+      // Como si fuera de tarde: de noche un pago aprobado espera a la mañana y no habría ningún envío colgado.
+      const despachar = despacho.despachar.bind(
+        despacho,
+      ) as DespachoService['despachar'];
+      const espia = jest
+        .spyOn(despacho, 'despachar')
+        .mockImplementation(() => despachar(TARDE));
       let soltar = () => {};
       const colgado = new Promise<never>((_ok, mal) => {
         soltar = () => mal(new Error('proveedor caído'));
@@ -442,7 +451,9 @@ describe('Avisos al celular (BK1 F7)', () => {
       // La aprobación crea la alerta del inquilino; el envío queda colgado y aun así responde.
       await e.patch(`/pagos/${pago}/aprobar`).expect(200);
       await e.get('/avisos/preferencias').expect(200);
-      expect(espia).toHaveBeenCalled();
+      while (canal.grupos.length === 0) {
+        await new Promise((listo) => setTimeout(listo, 10));
+      }
       soltar();
       await despacho.enReposo();
       espia.mockRestore();
