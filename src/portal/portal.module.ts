@@ -1,5 +1,11 @@
 import { Module } from '@nestjs/common';
 import { AnuncioModule } from '../anuncio/anuncio.module';
+import { AvisosDeBusquedas } from './avisame/avisos-de-busquedas';
+import {
+  BusquedasController,
+  DemandaController,
+} from './avisame/busquedas.controller';
+import { BusquedasService } from './avisame/busquedas.service';
 import { GuardadosController } from './guardados.controller';
 import { GuardadosService } from './guardados.service';
 import { PortalController } from './portal.controller';
@@ -8,8 +14,18 @@ import { PortalService } from './portal.service';
 /** Buscar, comparar, guardar y «Avísame» (BK3 H4 y H6). */
 @Module({
   imports: [AnuncioModule],
-  controllers: [PortalController, GuardadosController],
-  providers: [PortalService, GuardadosService],
+  controllers: [
+    PortalController,
+    GuardadosController,
+    BusquedasController,
+    DemandaController,
+  ],
+  providers: [
+    PortalService,
+    GuardadosService,
+    BusquedasService,
+    AvisosDeBusquedas,
+  ],
   exports: [PortalService],
 })
 export class PortalModule {}

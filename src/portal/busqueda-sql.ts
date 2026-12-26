@@ -117,71 +117,128 @@ export async function tieneHistoria(
 }
 
 /** Un lugar que trae un celular o una dirección no se muestra (`lugarPublico`), así que tampoco se puede buscar. */
-const sePuedeBuscar = (lugar: string) => lugarPublico(lugar) !== null;
+export const sePuedeBuscar = (lugar: string) => lugarPublico(lugar) !== null;
 
-function condicionDeZonas(zonas: string[]): Prisma.Sql {
-  const claves = zonas
-    .filter(sePuedeBuscar)
-    .map((zona) => claveDeLugarSql(Prisma.sql`${zona}::text`));
-  if (claves.length === 0) return Prisma.sql`false`;
-  const lista = Prisma.join(claves);
-  return Prisma.sql`(
-    ${claveDeLugarSql(Prisma.sql`i.barrio`)} IN (${lista})
-    OR ${claveDeLugarSql(Prisma.sql`i.localidad`)} IN (${lista}))`;
-}
+/** Lo que se pide, listo para comparar con `TABLAS_DEL_ANUNCIO`: un parámetro al buscar o una columna en «Avísame». */
+type Pedido = Prisma.Sql;
 
 /**
- * ÚNICA traducción de `FiltrosPortal` a SQL: la usan la búsqueda y «Avísame». Va con `TABLAS_DEL_ANUNCIO`. Se busca por lo
- * que el anuncio muestra: un dato que quedó de cuando el lugar era otra cosa no cuenta. `true` es que sí, `false` que no, y
- * lo que nadie ha respondido no casa con ninguno de los dos.
+ * Cuándo cumple un anuncio con cada filtro. ÚNICA regla: la usan la búsqueda (con lo que llega) y «Avísame» (con lo que
+ * cada quien guardó). Se busca por lo que el anuncio muestra: un dato que quedó de cuando el lugar era otra cosa no cuenta.
+ * `true` es que sí, `false` que no, y lo que nadie ha respondido no casa con ninguno de los dos.
  */
+const CUMPLE = {
+  tipo: (v: Pedido) => Prisma.sql`u.tipo = ${v}`,
+  /** La clave de la ciudad. */
+  ciudad: (v: Pedido) =>
+    Prisma.sql`${claveDeCiudadSql(Prisma.sql`i.ciudad`)} = ${v}`,
+  /** Las claves de los barrios y localidades; basta con una. */
+  zonas: (v: Pedido) => Prisma.sql`(
+    ${claveDeLugarSql(Prisma.sql`i.barrio`)} = ANY(${v})
+    OR ${claveDeLugarSql(Prisma.sql`i.localidad`)} = ANY(${v}))`,
+  maximo_centavos: (v: Pedido) => Prisma.sql`${TOTAL_AL_MES_SQL} <= ${v}`,
+  mascotas: (v: Pedido) =>
+    Prisma.sql`(${ES_PARA_VIVIR} AND u.acepta_mascotas = ${v})`,
+  amoblado: (v: Pedido) => Prisma.sql`(${ES_PARA_VIVIR} AND u.amoblado = ${v})`,
+  parqueadero: (v: Pedido) =>
+    Prisma.sql`(${NO_ES_PARQUEADERO} AND (u.parqueadero <> 'NO_TIENE') = ${v})`,
+  sin_codeudor: (v: Pedido) =>
+    Prisma.sql`(u.respaldo_pedido <> 'CODEUDOR') = ${v}`,
+  ascensor: (v: Pedido) => Prisma.sql`u.ascensor = ${v}`,
+  con_historia: (v: Pedido) =>
+    Prisma.sql`${conHistoriaSql(Prisma.sql`u.id`)} = ${v}`,
+  habitaciones_minimas: (v: Pedido) =>
+    Prisma.sql`(${ES_PARA_VIVIR} AND u.numero_habitaciones >= ${v})`,
+} satisfies Record<keyof FiltrosPortal, (valor: Pedido) => Prisma.Sql>;
+
+type Filtro = keyof FiltrosPortal;
+const FILTROS = Object.keys(CUMPLE) as Filtro[];
+const NADA = Prisma.sql`false`;
+const siONo = (v: boolean) => Prisma.sql`${v}::boolean`;
+
+/** El valor que llegó, como parámetro. Null: no puede salir nada. */
+const COMO_PARAMETRO: {
+  [F in Filtro]: (valor: NonNullable<FiltrosPortal[F]>) => Pedido | null;
+} = {
+  tipo: (v) => Prisma.sql`${v}::"TipoUnidad"`,
+  ciudad: (v) =>
+    sePuedeBuscar(v) ? claveDeCiudadSql(Prisma.sql`${v}::text`) : null,
+  zonas: (v) => {
+    const claves = v
+      .filter(sePuedeBuscar)
+      .map((zona) => claveDeLugarSql(Prisma.sql`${zona}::text`));
+    return claves.length > 0 ? Prisma.sql`ARRAY[${Prisma.join(claves)}]` : null;
+  },
+  maximo_centavos: (v) => Prisma.sql`${BigInt(v)}::bigint`,
+  habitaciones_minimas: (v) => Prisma.sql`${v}::int`,
+  mascotas: siONo,
+  amoblado: siONo,
+  parqueadero: siONo,
+  sin_codeudor: siONo,
+  ascensor: siONo,
+  con_historia: siONo,
+};
+
+/** Los filtros de una búsqueda, en SQL. Va con `TABLAS_DEL_ANUNCIO`. */
 export function condicionesDeFiltros(filtros: FiltrosPortal): Prisma.Sql {
-  const condiciones: Prisma.Sql[] = [];
-  const si = <T>(valor: T | null | undefined, en: (v: T) => Prisma.Sql) => {
-    if (valor !== null && valor !== undefined) condiciones.push(en(valor));
+  const condicion = <F extends Filtro>(filtro: F): Prisma.Sql[] => {
+    const valor = filtros[filtro];
+    if (valor === null || valor === undefined) return [];
+    if (Array.isArray(valor) && valor.length === 0) return [];
+    const pedido = COMO_PARAMETRO[filtro](valor);
+    return [pedido ? CUMPLE[filtro](pedido) : NADA];
   };
-  si(filtros.tipo, (v) => Prisma.sql`u.tipo = ${v}::"TipoUnidad"`);
-  si(filtros.ciudad, (v) =>
-    sePuedeBuscar(v)
-      ? Prisma.sql`${claveDeCiudadSql(Prisma.sql`i.ciudad`)} = ${claveDeCiudadSql(Prisma.sql`${v}::text`)}`
-      : Prisma.sql`false`,
-  );
-  if (filtros.zonas?.length) condiciones.push(condicionDeZonas(filtros.zonas));
-  si(
-    filtros.maximo_centavos,
-    (v) => Prisma.sql`${TOTAL_AL_MES_SQL} <= ${BigInt(v)}::bigint`,
-  );
-  si(
-    filtros.mascotas,
-    (v) => Prisma.sql`(${ES_PARA_VIVIR} AND u.acepta_mascotas = ${v}::boolean)`,
-  );
-  si(
-    filtros.amoblado,
-    (v) => Prisma.sql`(${ES_PARA_VIVIR} AND u.amoblado = ${v}::boolean)`,
-  );
-  si(
-    filtros.parqueadero,
-    (v) =>
-      Prisma.sql`(${NO_ES_PARQUEADERO} AND (u.parqueadero <> 'NO_TIENE') = ${v}::boolean)`,
-  );
-  si(
-    filtros.sin_codeudor,
-    (v) => Prisma.sql`(u.respaldo_pedido <> 'CODEUDOR') = ${v}::boolean`,
-  );
-  si(filtros.ascensor, (v) => Prisma.sql`u.ascensor = ${v}::boolean`);
-  si(
-    filtros.con_historia,
-    (v) => Prisma.sql`${conHistoriaSql(Prisma.sql`u.id`)} = ${v}::boolean`,
-  );
-  si(
-    filtros.habitaciones_minimas,
-    (v) =>
-      Prisma.sql`(${ES_PARA_VIVIR} AND u.numero_habitaciones >= ${v}::int)`,
-  );
+  const condiciones = FILTROS.flatMap((filtro) => condicion(filtro));
   return condiciones.length > 0
     ? Prisma.join(condiciones, ' AND ')
     : Prisma.sql`true`;
 }
+
+/**
+ * Las búsquedas guardadas activas de quien no ha cerrado su cuenta, con la clave de cada lugar ya calculada: una vez por
+ * búsqueda y no una por anuncio. `donde` va sobre `g`. Se usa como la tabla `b` de `CONDICIONES_DE_GUARDADA`.
+ */
+export const busquedasActivasSql = (
+  donde: Prisma.Sql,
+): Prisma.Sql => Prisma.sql`
+  SELECT g.*,
+         ${claveDeCiudadSql(Prisma.sql`g.ciudad`)} AS clave_ciudad,
+         ARRAY(SELECT ${claveDeLugarSql(Prisma.sql`z`)} FROM unnest(g.zonas) z) AS claves_zonas
+  FROM "BusquedaGuardada" g
+  JOIN "Inquilino" p ON p.id = g.inquilino_id AND p.baja_en IS NULL
+  WHERE g.activa AND ${donde}`;
+
+const COLUMNA: Record<Filtro, { hay: Prisma.Sql; pedido: Prisma.Sql }> = {
+  ...(Object.fromEntries(
+    FILTROS.map((filtro) => {
+      const columna = Prisma.raw(`b.${filtro}`);
+      return [
+        filtro,
+        { hay: Prisma.sql`${columna} IS NOT NULL`, pedido: columna },
+      ];
+    }),
+  ) as Record<Filtro, { hay: Prisma.Sql; pedido: Prisma.Sql }>),
+  ciudad: {
+    hay: Prisma.sql`b.ciudad IS NOT NULL`,
+    pedido: Prisma.sql`b.clave_ciudad`,
+  },
+  zonas: {
+    hay: Prisma.sql`cardinality(b.zonas) > 0`,
+    pedido: Prisma.sql`b.claves_zonas`,
+  },
+};
+
+/**
+ * Las mismas condiciones, con los filtros que cada quien guardó (`b`, de `busquedasActivasSql`). Al guardar no se reciben
+ * lugares que no se pueden buscar (`sePuedeBuscar`).
+ */
+export const CONDICIONES_DE_GUARDADA = Prisma.join(
+  FILTROS.map(
+    (filtro) =>
+      Prisma.sql`(NOT ${COLUMNA[filtro].hay} OR ${CUMPLE[filtro](COLUMNA[filtro].pedido)})`,
+  ),
+  ' AND ',
+);
 
 /** ¿Este anuncio sale ahora mismo al buscar con estos filtros? Con las mismas condiciones de la búsqueda. */
 export async function saleAlBuscar(

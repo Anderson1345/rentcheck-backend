@@ -35,10 +35,11 @@ const SiONo = () =>
     const valor = limpio(value);
     return valor === 'true' ? true : valor === 'false' ? false : valor;
   });
+/** `null` se queda como llegó: al cambiar una búsqueda guardada, quita las zonas. */
 const Lista = () =>
   Transform(({ value }: Entrada) =>
     value === undefined || value === null
-      ? undefined
+      ? value
       : (Array.isArray(value) ? value : [value])
           .map(limpio)
           .filter((zona) => zona !== undefined),
