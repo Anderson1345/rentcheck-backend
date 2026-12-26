@@ -8,12 +8,10 @@ import {
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
-  ApiBearerAuth,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
   ApiQuery,
-  ApiSecurity,
   ApiTags,
   ApiTooManyRequestsResponse,
 } from '@nestjs/swagger';
@@ -99,12 +97,10 @@ export class PortalController {
   @Get('anuncios/:codigo')
   @UseGuards(SesionOpcionalGuard)
   @PorMinuto(60)
-  @ApiBearerAuth()
-  @ApiSecurity({})
   @ApiOperation({
     summary: 'Un anuncio con todas sus fotos',
     description:
-      'La sesión es opcional: con la de quien busca, `contigo` dice si lo guardó y si ya hay conversación. Una vencida o cerrada es como no tenerla.',
+      'La sesión es opcional (el mismo encabezado `Authorization` de siempre): con la de quien busca, `contigo` dice si lo guardó y si ya hay conversación. Una vencida o cerrada es como no tenerla.',
   })
   @ApiOkResponse({ type: AnuncioDetalleDto })
   @ApiNotFoundResponse({
