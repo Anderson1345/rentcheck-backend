@@ -1,4 +1,5 @@
 import { randomUUID } from 'crypto';
+import { inicioDelDiaBogota } from '../src/common/hoy-bogota.util';
 import {
   type AnuncioDePrueba,
   anuncioPublicado,
@@ -164,3 +165,10 @@ export const yaPaso = (prueba: AppDePrueba, visitaId: string) =>
     where: { id: visitaId },
     data: { escogido: new Date(Date.now() - HORA_MS) },
   });
+
+/** A tal hora de Bogotá, dentro de tantos días: mañana o después siempre falta más de una hora. */
+export const elDia = (dias: number, hora = 10): Date =>
+  new Date(
+    inicioDelDiaBogota(new Date(`${enDias(dias)}T00:00:00Z`)).getTime() +
+      hora * HORA_MS,
+  );

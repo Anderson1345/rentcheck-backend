@@ -63,7 +63,10 @@ describe('Qué se ve de cada quien en una conversación (BK3 H5, R16 y R18)', ()
     ];
     const cuerpos: unknown[] = [];
     for (const ruta of rutas) {
-      const { status, body } = await e.get(ruta, yo);
+      const { status, body } = (await e.get(ruta, yo)) as {
+        status: number;
+        body: unknown;
+      };
       expect([ruta, status]).toEqual([ruta, 200]);
       cuerpos.push(body);
     }
@@ -189,7 +192,7 @@ describe('Qué se ve de cada quien en una conversación (BK3 H5, R16 y R18)', ()
     const leido = JSON.stringify([
       (await e.get('/conversaciones').expect(200)).body,
       await c.ver('arrienda'),
-      (await e.get('/arrendadores/alertas')).body,
+      (await e.get('/alertas/feed').expect(200)).body,
       await c.avisos('arrienda'),
     ]);
     expect(
