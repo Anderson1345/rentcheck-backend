@@ -7,11 +7,11 @@ import {
   armarAnuncioPublico,
   SELECT_ANUNCIO_PUBLICO,
 } from '../anuncio/anuncio-publico';
+import { CuerpoDelAnuncio } from '../anuncio/publico/cuerpo-del-anuncio.service';
 import { visibilidadDe } from '../anuncio/visibilidad';
 import { PrismaService } from '../prisma/prisma.service';
 import { anuncioNoDisponible } from './codigo-anuncio.pipe';
 import type { AnuncioGuardadoDto, EstadoGuardado } from './dto/portal.dto';
-import { PortalService } from './portal.service';
 import { NO_DISPONIBLE, YA_SE_ARRENDO, yaSeArrendo } from './ya-no-se-ve';
 
 export const MAXIMO_GUARDADOS = 100;
@@ -27,7 +27,7 @@ const AVISO: Record<EstadoGuardado, string | null> = {
 export class GuardadosService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly portal: PortalService,
+    private readonly cuerpos: CuerpoDelAnuncio,
   ) {}
 
   /** Guardar dos veces deja uno. Uno que ya no se ve no se puede guardar, pero el que ya estaba sigue. */
@@ -94,7 +94,9 @@ export class GuardadosService {
       .map(({ anuncio }) => anuncio)
       .filter((anuncio) => visibilidadDe(anuncio, ahora).se_ve);
     const cuerpos = new Map(
-      (await this.portal.armar(visibles, ahora, 1)).map((c) => [c.codigo, c]),
+      (await this.cuerpos.armar(visibles, { ahora, maximoDeFotos: 1 })).map(
+        (c) => [c.codigo, c],
+      ),
     );
     return guardados.map(({ creado_en, anuncio }) => {
       const cuerpo = cuerpos.get(anuncio.codigo) ?? null;

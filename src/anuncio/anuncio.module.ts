@@ -1,6 +1,7 @@
 import { Global, Module } from '@nestjs/common';
 import { AlmacenamientoModule } from '../almacenamiento/almacenamiento.module';
 import { IdempotenciaModule } from '../idempotencia/idempotencia.module';
+import { DireccionesFirmadasModule } from '../portal/direcciones-firmadas.module';
 import {
   AnuncioController,
   AnuncioDeUnidadController,
@@ -18,7 +19,11 @@ import { PaginaAnuncioService } from './publico/pagina-anuncio.service';
  */
 @Global()
 @Module({
-  imports: [AlmacenamientoModule, IdempotenciaModule],
+  imports: [
+    AlmacenamientoModule,
+    DireccionesFirmadasModule,
+    IdempotenciaModule,
+  ],
   controllers: [
     AnuncioDeUnidadController,
     AnuncioController,

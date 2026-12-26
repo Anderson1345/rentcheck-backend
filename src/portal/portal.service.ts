@@ -3,19 +3,14 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import {
-  armarAnuncioPublico,
-  type FilaAnuncioPublico,
-  rutasDelAnuncio,
-  SELECT_ANUNCIO_PUBLICO,
-} from '../anuncio/anuncio-publico';
+import { SELECT_ANUNCIO_PUBLICO } from '../anuncio/anuncio-publico';
 import type { AnuncioPublicoDto } from '../anuncio/dto/anuncio-publico.dto';
+import { CuerpoDelAnuncio } from '../anuncio/publico/cuerpo-del-anuncio.service';
 import { visibilidadDe } from '../anuncio/visibilidad';
 import { PrismaService } from '../prisma/prisma.service';
 import { buscarIds } from './buscar';
 import { seVeSql, TABLAS_DEL_ANUNCIO } from './busqueda-sql';
 import { anuncioNoDisponible } from './codigo-anuncio.pipe';
-import { DireccionesFirmadas } from './direcciones-firmadas';
 import type { BuscarAnunciosDto } from './dto/filtros-portal.dto';
 import type {
   AnuncioDetalleDto,
@@ -34,7 +29,7 @@ const POR_PAGINA = 20;
 export class PortalService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly direcciones: DireccionesFirmadas,
+    private readonly cuerpos: CuerpoDelAnuncio,
   ) {}
 
   async buscar({
@@ -96,7 +91,7 @@ export class PortalService {
     }
     if (!fila || !visibilidadDe(fila, ahora).se_ve) throw anuncioNoDisponible();
     const [[anuncio], contigo] = await Promise.all([
-      this.armar([fila], ahora),
+      this.cuerpos.armar([fila], { ahora }),
       inquilinoId ? this.contigo(fila.id, inquilinoId) : null,
     ]);
     return { ...anuncio, contigo };
@@ -121,7 +116,10 @@ export class PortalService {
     if (!deA || !deB) {
       throw anuncioNoDisponible([a, b].filter((codigo) => !deCodigo(codigo)));
     }
-    const [uno, otro] = await this.armar([deA, deB], ahora, 1);
+    const [uno, otro] = await this.cuerpos.armar([deA, deB], {
+      ahora,
+      maximoDeFotos: 1,
+    });
     return {
       a: uno,
       b: otro,
@@ -129,23 +127,6 @@ export class PortalService {
         uno.al_mes.total_centavos - otro.al_mes.total_centavos,
       ),
     };
-  }
-
-  /** Los cuerpos públicos, en el mismo orden. Firma los archivos de todos de una sola vez. */
-  async armar(
-    filas: readonly FilaAnuncioPublico[],
-    ahora: Date,
-    maximoDeFotos?: number,
-  ): Promise<AnuncioPublicoDto[]> {
-    const urls = await this.direcciones.firmar(
-      filas.flatMap((fila) => rutasDelAnuncio(fila, { maximoDeFotos })),
-    );
-    return filas.map((fila) =>
-      armarAnuncioPublico(fila, (ruta) => urls.get(ruta) ?? null, {
-        ahora,
-        maximoDeFotos,
-      }),
-    );
   }
 
   private async leer(ids: string[], ahora: Date): Promise<AnuncioPublicoDto[]> {
@@ -160,7 +141,7 @@ export class PortalService {
       const fila = porId.get(id);
       return fila && visibilidadDe(fila, ahora).se_ve ? [fila] : [];
     });
-    return this.armar(visibles, ahora, 1);
+    return this.cuerpos.armar(visibles, { ahora, maximoDeFotos: 1 });
   }
 
   private async contigo(

@@ -1,8 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { MotivoCierreAnuncio, type Prisma } from '@prisma/client';
+import type { Prisma } from '@prisma/client';
 import type { Readable } from 'node:stream';
 import { AlmacenamientoService } from '../../almacenamiento/almacenamiento.service';
 import { extensionDeRuta } from '../../common/extension-de-ruta.util';
+import { yaSeArrendo } from '../../portal/ya-no-se-ve';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SELECT_ANUNCIO_PUBLICO } from '../anuncio-publico';
 import type { AnuncioPublicoDto } from '../dto/anuncio-publico.dto';
@@ -45,9 +46,7 @@ export class PaginaAnuncioService {
     if (!fila) return { que: 'NO_ESTA' };
     const ahora = new Date();
     // Uno que se quitó o se cerró por reportes no se arrendó: decirlo sería falso.
-    if (fila.motivo_cierre === MotivoCierreAnuncio.SE_ARRENDO) {
-      return { que: 'SE_ARRENDO' };
-    }
+    if (yaSeArrendo(fila)) return { que: 'SE_ARRENDO' };
     if (!visibilidadDe(fila, ahora).se_ve) return { que: 'NO_DISPONIBLE' };
     const [anuncio] = await this.cuerpos.armar([fila], { ahora });
     return { que: 'ANUNCIO', anuncio };

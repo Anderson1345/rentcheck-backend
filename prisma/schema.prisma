@@ -330,6 +330,8 @@ model Contrato {
   reclamos_parte        ReclamoParte[]
   anuncios              Anuncio[]
   conversacion          Conversacion?
+
+  @@index([unidad_id, estado])
 }
 
 enum OrigenContrato {
@@ -788,6 +790,7 @@ model SolicitudMantenimiento {
   cobros              CobroArreglo[]
 
   @@index([contrato_id])
+  @@index([unidad_id, estado])
 }
 
 enum FranjaVisita {
