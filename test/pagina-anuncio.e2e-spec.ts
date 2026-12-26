@@ -137,8 +137,6 @@ describe('Página pública de un anuncio (BK3 H3)', () => {
       ...Object.values(PRIVADO_DE_QUIEN_ARRIENDA),
       e.arrendadorId,
       anuncio.id,
-      anuncio.unidadId,
-      anuncio.inmuebleId,
       MENSAJE,
       'Bartolo',
       'Hermenegildo',

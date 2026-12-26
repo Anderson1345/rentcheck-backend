@@ -451,6 +451,19 @@ describe('Reportar un anuncio (BK3 H3)', () => {
       expect(await alertas('ANUNCIO_REVISADO')).toEqual([]);
     });
 
+    it('si quienes reportaron cambian el motivo, descartar el que quede también lo devuelve', async () => {
+      const graves = await reportan(3);
+      for (const p of graves) await reportar(p, 'YA_SE_ARRENDO').expect(200);
+      expect(await oculto()).toBe(true);
+      const r = await interno()
+        .resolver(await reporteDe(graves[0]), 'DESCARTADO')
+        .expect(200);
+      expect(r.body).toMatchObject({
+        reportes_resueltos: 1,
+        anuncio: { situacion: 'VISIBLE' },
+      });
+    });
+
     it('CONFIRMADO lo cierra con lo que tenga pendiente, y avisa', async () => {
       const [queja] = await reportan(1, 'ME_TRATO_MAL');
       const graves = await reportan(3);

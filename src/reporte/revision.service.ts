@@ -130,8 +130,9 @@ export class RevisionService {
 
   /**
    * - CONFIRMADO cierra el anuncio. Ya no queda nada por decidir: los demás pendientes quedan confirmados también.
-   * - DESCARTADO, en un anuncio oculto y con un motivo grave, lo devuelve. Es una sola respuesta para todos los graves
-   *   pendientes; si no, el siguiente reporte lo ocultaría otra vez. Las otras quejas siguen esperando.
+   * - DESCARTADO, en un anuncio oculto y con un motivo grave (o si ya no queda ninguno grave), lo devuelve. Es una sola
+   *   respuesta para todos los graves pendientes; si no, el siguiente reporte lo ocultaría otra vez. Las otras quejas
+   *   siguen esperando.
    * - DESCARTADO, en lo demás, solo cierra ese reporte: quien publicó no sabía de él y no se le dice.
    */
   async resolver(
@@ -168,7 +169,8 @@ export class RevisionService {
       const devuelve =
         !confirmado &&
         anuncio.oculto_en !== null &&
-        MOTIVOS_GRAVES.includes(este.motivo);
+        (MOTIVOS_GRAVES.includes(este.motivo) ||
+          (await this.sinGraves(tx, anuncioId)));
       let otros = 0;
       if (confirmado || devuelve) {
         ({ count: otros } = await tx.reporteAnuncio.updateMany({
@@ -190,6 +192,21 @@ export class RevisionService {
         },
       };
     });
+  }
+
+  /** Quien reportó puede cambiar el motivo: sin graves pendientes, nada más lo sacaría de revisión. */
+  private async sinGraves(
+    tx: ClienteDeTransaccion,
+    anuncioId: string,
+  ): Promise<boolean> {
+    const graves = await tx.reporteAnuncio.count({
+      where: {
+        anuncio_id: anuncioId,
+        estado: POR_REVISAR,
+        motivo: { in: [...MOTIVOS_GRAVES] },
+      },
+    });
+    return graves === 0;
   }
 
   /** Lo que le pasa al anuncio, con su fila bloqueada. */
