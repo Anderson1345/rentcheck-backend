@@ -1,0 +1,20 @@
+import { Injectable, NotFoundException, PipeTransform } from '@nestjs/common';
+import { NO_DISPONIBLE } from './ya-no-se-ve';
+
+/** La misma respuesta para uno que no existe, uno que ya no se ve y uno mal escrito. */
+export const anuncioNoDisponible = (codigos?: string[]) =>
+  new NotFoundException({
+    codigo: 'NO_ENCONTRADO',
+    mensaje: `${NO_DISPONIBLE}.`,
+    ...(codigos ? { detalles: { codigos } } : {}),
+  });
+
+/** El código público de un anuncio, en mayúsculas. Uno que no puede existir no llega a la base. */
+@Injectable()
+export class CodigoDeAnuncioPipe implements PipeTransform<unknown, string> {
+  transform(valor: unknown): string {
+    const codigo = typeof valor === 'string' ? valor.trim().toUpperCase() : '';
+    if (!/^[A-Z0-9]{4,20}$/.test(codigo)) throw anuncioNoDisponible();
+    return codigo;
+  }
+}
