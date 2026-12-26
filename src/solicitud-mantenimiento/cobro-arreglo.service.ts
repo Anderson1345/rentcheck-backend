@@ -9,6 +9,7 @@ import {
   type CobroArreglo,
   EstadoCobroArreglo,
   EstadoContrato,
+  EstadoPago,
   Prisma,
   RolSolicitante,
   SentidoCobroArreglo,
@@ -21,9 +22,15 @@ import {
   alertarAlInquilinoDelContrato,
 } from '../alerta/crear-alerta';
 import { AlmacenamientoService } from '../almacenamiento/almacenamiento.service';
+import { enAcuerdo } from '../common/acuerdo-cuenta.util';
 import { conArchivoSubido } from '../common/con-archivo-subido';
 import type { RespuestaDeLaParte } from '../common/dto-respuesta-parte';
+import { hoyEnBogota } from '../common/hoy-bogota.util';
 import { exigirInquilinoConCuenta } from '../common/inquilino-con-cuenta';
+import {
+  otrosCobrosDe,
+  SELECT_OTROS_COBROS,
+} from '../common/otros-cobros.util';
 import type { QuienMira } from '../common/quien-mira';
 import { recalcularEstadoPagoContrato } from '../common/recalcular-estado-pago';
 import { sumar } from '../common/sumar';
@@ -254,6 +261,45 @@ export class CobroArregloService {
     return this.detalle(id, quien);
   }
 
+  /**
+   * Quien arrienda deja de cobrar lo que falta de un cobro aceptado (BK3 H1). Lo ya pagado se queda pagado, con su
+   * recibo, y nada de esto suma en Ingresos. Compite con pagar, anotar, aprobar y acordar: todos bloquean el contrato.
+   */
+  async perdonar(id: string, cobroId: string, arrendadorId: string) {
+    const quien = { rol: RolSolicitante.ARRENDADOR, id: arrendadorId };
+    await exigirArregloDe(this.prisma, id, quien);
+    await this.enElArreglo(id, async (tx, contratoId) => {
+      const cobro = await cobroDe(tx, id, cobroId);
+      const falta = await exigirQueSePuedaPerdonar(tx, contratoId, cobroId);
+      const { count } = await tx.cobroArreglo.updateMany({
+        where: { id: cobroId, estado: EstadoCobroArreglo.ACEPTADO },
+        // `cerrado_en` sigue siendo cuándo se aceptó: de ahí sale el mes en que se ve en el cierre.
+        data: {
+          estado: EstadoCobroArreglo.PERDONADO,
+          perdonado_en: new Date(),
+          perdonado_centavos: (cobro.perdonado_centavos ?? 0) + falta,
+        },
+      });
+      if (count === 0) throw nadaPorPerdonar();
+      await registrarHecho(tx, {
+        tipo: 'COBRO_ARREGLO_PERDONADO',
+        contrato_id: contratoId,
+        solicitud_id: id,
+        quien: quienEs(quien.rol, quien.id),
+        antes: null,
+        despues: { valor_centavos: falta },
+      });
+      await this.avisar(
+        tx,
+        { id, contratoId },
+        quien,
+        TipoAlerta.COBRO_ARREGLO_PERDONADO,
+        'Quien te arrienda perdonó lo que faltaba de un arreglo de {unidad}. Ya no lo debes.',
+      );
+    });
+    return this.detalle(id, quien);
+  }
+
   /** Cualquiera de los dos puede pedir que no se descuente lo que falta. No pasa nada hasta que el otro acepte. */
   async pedirQuitarDescuento(id: string, cobroId: string, quien: QuienMira) {
     await exigirArregloDe(this.prisma, id, quien);
@@ -393,13 +439,15 @@ export class CobroArregloService {
         sentido: datos.sentido,
         estado: { in: COBRO_VIVO },
       },
-      select: { id: true },
+      select: { id: true, estado: true },
     });
     if (vivo) {
       throw new ConflictException({
         codigo: 'YA_HAY_UN_COBRO',
         mensaje:
-          'Este arreglo ya tiene una propuesta sin responder o aceptada.',
+          vivo.estado === EstadoCobroArreglo.PERDONADO
+            ? 'Ya perdonaste lo que faltaba de este arreglo.'
+            : 'Este arreglo ya tiene una propuesta sin responder o aceptada.',
         detalles: { cobro_arreglo_id: vivo.id },
       });
     }
@@ -532,6 +580,53 @@ async function cobroDe(
     throw new NotFoundException('Esa propuesta no existe.');
   }
   return cobro;
+}
+
+const nadaPorPerdonar = () =>
+  new ConflictException({
+    codigo: 'NADA_POR_PERDONAR',
+    mensaje:
+      'No hay nada por perdonar: no lo han aceptado, ya está pago o ya se perdonó.',
+  });
+
+/** Lo que falta de un cobro aceptado, si nadie más lo está resolviendo. Quien llama ya bloqueó el contrato. */
+async function exigirQueSePuedaPerdonar(
+  tx: Prisma.TransactionClient,
+  contratoId: string,
+  cobroId: string,
+): Promise<number> {
+  const contrato = await tx.contrato.findUniqueOrThrow({
+    where: { id: contratoId },
+    select: SELECT_OTROS_COBROS,
+  });
+  const cobro = otrosCobrosDe(contrato).find(
+    (c) => c.cobro_arreglo_id === cobroId,
+  );
+  if (!cobro || cobro.pendiente === 0) throw nadaPorPerdonar();
+  const cubierto = enAcuerdo(
+    contrato.acuerdos_pago,
+    { concepto: 'ARREGLO', cobro_arreglo_id: cobroId },
+    hoyEnBogota(),
+  );
+  if (cubierto) {
+    throw new ConflictException({
+      codigo: 'COBRO_EN_ACUERDO',
+      mensaje:
+        'Este cobro se está pagando en un acuerdo. Para perdonarlo, primero hay que terminar el acuerdo.',
+    });
+  }
+  const porRevisar = await tx.pago.findFirst({
+    where: { cobro_arreglo_id: cobroId, estado: EstadoPago.PENDIENTE },
+    select: { id: true },
+  });
+  if (porRevisar) {
+    throw new ConflictException({
+      codigo: 'PAGO_POR_REVISAR',
+      mensaje: 'Hay un pago sin revisar de este cobro. Resuélvelo primero.',
+      detalles: { pago_id: porRevisar.id },
+    });
+  }
+  return cobro.pendiente;
 }
 
 function exigirLaOtraParte(propuso: RolSolicitante, quien: QuienMira): void {

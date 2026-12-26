@@ -5,9 +5,11 @@ import {
   SentidoCobroArreglo,
 } from '@prisma/client';
 
+/** Con uno de estos no se propone otro. Uno perdonado cuenta: con otro más se podría cobrar más de lo que costó. */
 export const COBRO_VIVO = [
   EstadoCobroArreglo.PROPUESTO,
   EstadoCobroArreglo.ACEPTADO,
+  EstadoCobroArreglo.PERDONADO,
 ];
 
 /** Nunca se le cobra a quien vive ahí más de lo que costó: tampoco bajando el costo después. */
