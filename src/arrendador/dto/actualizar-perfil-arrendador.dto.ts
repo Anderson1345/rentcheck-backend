@@ -1,5 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsOptional, IsString } from 'class-validator';
+import { Transform } from 'class-transformer';
+import { IsOptional, IsString, Matches } from 'class-validator';
 
 export class ActualizarPerfilArrendadorDto {
   @IsOptional()
@@ -31,4 +32,27 @@ export class ActualizarPerfilArrendadorDto {
     example: '3001234567',
   })
   llave_breb?: string | null;
+
+  /**
+   * Matrícula de arrendador. La ley la pide a quien pasa de cinco contratos de vivienda (Ley 820 de 2003, art. 28);
+   * conviene consultarlo en la alcaldía. RentCheck no la comprueba. `null` o vacío la borra.
+   */
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string'
+      ? value.replace(/\s+/g, ' ').trim() || null
+      : value,
+  )
+  @IsOptional()
+  @IsString()
+  @Matches(/^[\p{L}\d .\-/]{1,40}$/u, {
+    message:
+      'matricula_arrendador admite hasta 40 caracteres: letras, números, espacios, puntos, guiones y barras.',
+  })
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    maxLength: 40,
+    example: '20270145',
+  })
+  matricula_arrendador?: string | null;
 }

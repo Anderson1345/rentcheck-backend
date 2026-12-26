@@ -19,6 +19,7 @@ const CAMPOS_PERFIL = {
   cedula: true,
   foto_cedula_nit_url: true,
   llave_breb: true,
+  matricula_arrendador: true,
   creado_en: true,
   aceptaciones: SELECT_ACEPTACION_VIGENTE,
 } as const;
@@ -68,10 +69,14 @@ export class ArrendadorService {
       telefono?: string;
       cedula?: string;
       llave_breb?: string | null;
+      matricula_arrendador?: string | null;
     } = {};
     if (dto.nombre !== undefined) data.nombre = dto.nombre;
     if (dto.telefono !== undefined) data.telefono = dto.telefono;
     if (dto.cedula !== undefined) data.cedula = dto.cedula;
+    if (dto.matricula_arrendador !== undefined) {
+      data.matricula_arrendador = dto.matricula_arrendador;
+    }
     // Antes de escribir nada: una llave inválida (400 LLAVE_BREB_INVALIDA) no deja guardar el resto.
     if (dto.llave_breb !== undefined) {
       data.llave_breb = normalizarLlaveBreb(dto.llave_breb);
