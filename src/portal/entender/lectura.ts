@@ -17,12 +17,18 @@ const TROZO = /\d+(?:[.,'’´]\d+)*|[\p{L}\p{M}]+|\n|[^\s]/gu;
 const NUMERO = /^\d/;
 const SEPARADOR = /^(?:[.,;:()/\n!?¡¿]|pero|aunque|porque|ademas|mientras)$/;
 
+const sinTildes = (trozo: string) =>
+  trozo.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
+
+/** Solo las palabras y los números, sin buscar qué quieren decir. */
+export const partir = (texto: string): string[] =>
+  (texto.match(TROZO) ?? [])
+    .map(sinTildes)
+    .filter((trozo) => /[\p{L}\d]/u.test(trozo));
+
 export function leerPalabras(original: string): Palabra[] {
   return Array.from(original.matchAll(TROZO), (trozo) => {
-    const texto = trozo[0]
-      .normalize('NFKD')
-      .replace(/\p{M}/gu, '')
-      .toLowerCase();
+    const texto = sinTildes(trozo[0]);
     return {
       texto,
       lema: lemaDe(texto),

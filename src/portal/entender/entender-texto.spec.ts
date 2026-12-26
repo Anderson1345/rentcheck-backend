@@ -186,6 +186,18 @@ const FRASES: Caso[] = [
     ['vivo en Suba'],
   ],
   ['trabajo desde casa', {}, ['trabajo desde casa']],
+  [
+    'local comercial en Tunja, tengo dos gatos',
+    { tipo: 'LOCAL', ciudad: 'Tunja', mascotas: true },
+  ],
+  ['sin ascensor no', {}, ['sin ascensor']],
+  ['llámame al 3001234567', {}, ['llámame al 3001234567']],
+  ['no importa si es amoblado, que reciban mascotas', { mascotas: true }],
+  [
+    '1.800.000 máximo, 2 millones 3 cuartos',
+    { ...pesos(1_800_000), habitaciones_minimas: 3 },
+    ['2 millones'],
+  ],
   // Mal escritas.
   [
     'apartamneto de 2 avitasiones en usaken',
@@ -256,5 +268,24 @@ describe('«Dilo con tus palabras», sin IA (BK3 H6)', () => {
         true,
       ]);
     }
+  });
+
+  it('con miles de barrios tampoco se demora', () => {
+    const silabas = 'ma re lo ti gu san per cho vi dre qui no'.split(' ');
+    const de = (n: number) => silabas[n % silabas.length];
+    const nombre = (i: number) =>
+      `Villa ${de(i)}${de(i * 7 + 3)}${de(Math.floor(i / 12))} ${de(i * 5)}${de(Math.floor(i / 144))}`;
+    const barrios = Array.from({ length: 5_000 }, (_, i) =>
+      lugar(i % 3 ? 'Bogotá' : 'Cali', nombre(i)),
+    );
+    const zonas = armarZonas(barrios);
+    expect(zonas.barrios.length).toBeGreaterThan(1_500);
+    const texto = 'busco en chapineroz o en usakenn o en villa rara '
+      .repeat(6)
+      .slice(0, 300);
+    const inicio = performance.now();
+    const { palabras } = entenderTexto(texto, lugaresConocidos(zonas));
+    sinEntender(texto, palabras);
+    expect(performance.now() - inicio).toBeLessThan(300);
   });
 });

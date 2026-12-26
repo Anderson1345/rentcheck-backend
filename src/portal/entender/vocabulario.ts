@@ -95,15 +95,20 @@ const LARGAS = [...LEMA_DE]
   .filter(([forma]) => forma.length >= LARGO_PARA_PARECERSE)
   .map(([forma, lema]) => ({ suena: comoSuena(forma), lema }));
 
+const POR_SONIDO = new Map(
+  [...LEMA_DE]
+    .filter(([forma]) => forma.length >= 5)
+    .map(([forma, lema]) => [comoSuena(forma), lema] as const),
+);
+
 /** Qué quiere decir una palabra, aunque esté mal escrita. Una corta tiene que estar bien, o sonar igual. */
 export function lemaDe(palabra: string): Lema | null {
   const exacto = LEMA_DE.get(palabra);
   if (exacto) return exacto;
   if (palabra.length < 5 || OTRA_COSA.has(palabra)) return null;
   const suena = comoSuena(palabra);
-  for (const [forma, lema] of LEMA_DE) {
-    if (forma.length >= 5 && comoSuena(forma) === suena) return lema;
-  }
+  const igual = POR_SONIDO.get(suena);
+  if (igual) return igual;
   if (palabra.length < LARGO_PARA_PARECERSE) return null;
   const tope = palabra.length >= 10 ? 2 : 1;
   return LARGAS.find((l) => parecidas(suena, l.suena, tope))?.lema ?? null;

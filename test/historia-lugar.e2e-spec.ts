@@ -138,7 +138,8 @@ describe('La historia del lugar (BK3 H6)', () => {
       lo_arreglo_telefono: PRIVADO.celular,
       costo_centavos: 7_654_300,
     });
-    const { text, body } = await pedir().expect(200);
+    const respuesta = await pedir().expect(200);
+    const { text } = respuesta;
     for (const trozo of [
       ...Object.values(PRIVADO).flatMap((valor) => valor.split(' ')),
       'llámeme',
@@ -157,7 +158,7 @@ describe('La historia del lugar (BK3 H6)', () => {
     }
     // Los únicos textos que hay son del servidor: un mes, un tema o el origen.
     const textos: string[] = [];
-    JSON.stringify(body, (_clave, valor: unknown) => {
+    JSON.stringify(respuesta.body, (_clave, valor: unknown) => {
       if (typeof valor === 'string') textos.push(valor);
       return valor;
     });

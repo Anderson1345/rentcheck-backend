@@ -1,6 +1,6 @@
 import type { ZonasDto } from '../dto/portal.dto';
 import { claveDeCiudad, claveDeLugar } from '../lugares';
-import { esNumero, leerPalabras, type Palabra } from './lectura';
+import { esNumero, type Palabra, partir } from './lectura';
 import {
   comoSuena,
   CORRIENTES,
@@ -16,8 +16,6 @@ interface Lugar {
   esCiudad: boolean;
   esZona: boolean;
   palabras: string[];
-  /** Son palabras de todos los días («El Bosque»), un verbo («suba») o una fecha («7 de Agosto»). */
-  corriente: boolean;
 }
 
 /** Los nombres de `GET /portal/zonas`, listos para buscarlos en un texto. */
@@ -39,22 +37,22 @@ const esCorriente = (palabra: string) =>
   esDePersonas(palabra) ||
   lemaDe(palabra) !== null;
 
+/** Son palabras de todos los días («El Bosque»), un verbo («Suba») o una fecha («7 de Agosto»). */
+const esDeTodosLosDias = ({ palabras }: Lugar) => palabras.every(esCorriente);
+
 export function lugaresConocidos(
   zonas: Pick<ZonasDto, 'ciudades' | 'localidades' | 'barrios'>,
 ): LugaresConocidos {
   const porClave = new Map<string, Lugar>();
   const agregar = (nombre: string, es: 'esCiudad' | 'esZona') => {
     const clave = claveDeLugar(nombre);
-    const palabras = leerPalabras(clave)
-      .map(({ texto }) => texto)
-      .filter((texto) => /[\p{L}\d]/u.test(texto));
+    const palabras = partir(clave);
     if (palabras.join('').length < 3) return;
     const lugar = porClave.get(clave) ?? {
       nombre,
       esCiudad: false,
       esZona: false,
       palabras,
-      corriente: palabras.every(esCorriente),
     };
     lugar[es] = true;
     porClave.set(clave, lugar);
@@ -139,7 +137,7 @@ export function lugaresDichos(
         !/^(?:de|del|mucho|a|mas)$/.test(sigue);
       if (
         DESPUES_NO_ES_LUGAR.test(sigue) ||
-        (lugar.corriente && !trasLugar && !sinDudas)
+        (esDeTodosLosDias(lugar) && !trasLugar && !sinDudas)
       ) {
         lugar = undefined;
       }
