@@ -3,7 +3,7 @@ import { plainToInstance } from 'class-transformer';
 import { calcularHuellaDeCuerpo } from '../common/huella-idempotencia.util';
 import { periodosDelContrato } from '../common/recalcular-estado-pago';
 import { aPagarDelMes, faltaDelMes } from '../common/valor-del-mes.util';
-import type { RegistrarExistenteDto } from '../contrato/dto/arriendo-existente.dto';
+import type { ExistenteVinculado } from '../contrato/arriendo-existente.service';
 import { textoDelMes } from '../servicio/al-dia.util';
 import {
   type EstadoMesPropuesto,
@@ -29,7 +29,7 @@ export const leerPropuesta = (guardada: Prisma.JsonValue): Propuesta =>
   plainToInstance(TomarInvitacionDto, guardada);
 
 /** Con esta forma la reciben las reglas de `POST /contratos/existente`. */
-export const comoExistente = (propuesta: Propuesta): RegistrarExistenteDto =>
+export const comoExistente = (propuesta: Propuesta): ExistenteVinculado =>
   propuesta;
 
 /** Los que quien arrienda dijo que recibió y que quien vive ahí no ha anulado, del más viejo al más nuevo. */
