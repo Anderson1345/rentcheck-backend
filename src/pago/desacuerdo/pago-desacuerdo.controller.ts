@@ -43,6 +43,10 @@ import { ParseIdPipe } from '../../common/pipes/parse-id.pipe';
 import { interceptorContenidoArchivo } from '../../common/validar-contenido-archivo';
 import { ClaveIdempotencia } from '../../idempotencia/clave-idempotencia.decorator';
 import { AnotarPagoDto } from '../dto/anotar-pago.dto';
+import {
+  CONFLICTOS_POR_CONCEPTO,
+  INVALIDOS_POR_CONCEPTO,
+} from '../dto/concepto-de-pago';
 import { AnularPagoDto } from '../dto/anular-pago.dto';
 import { PagoRespuestaDto } from '../dto/pago-respuesta.dto';
 import { PagoAnotadoService } from '../pago-anotado.service';
@@ -124,15 +128,15 @@ export class PagoAnotadoController {
     description: 'El pago anotado.',
   })
   @ApiBadRequestResponse({
-    description:
-      'VALIDACION (también una fecha futura), FECHA_REPORTADA_ANTERIOR_A_INICIO, PERIODO_INVALIDO o IDEMPOTENCY_KEY_INVALIDA.',
+    description: `VALIDACION (también una fecha futura), FECHA_REPORTADA_ANTERIOR_A_INICIO, PERIODO_INVALIDO, ${INVALIDOS_POR_CONCEPTO} o IDEMPOTENCY_KEY_INVALIDA.`,
   })
   @ApiNotFoundResponse({
     description: 'El contrato no existe o no pertenece al arrendador.',
   })
   @ApiConflictResponse({
     description:
-      'SIN_SALDO_ANTERIOR o SUPERA_EL_SALDO (con `concepto: SALDO_ANTERIOR`; `detalles.pendiente_centavos`), SIN_COBRO_POR_PAGAR o SUPERA_EL_COBRO (con `concepto: ARREGLO`; `detalles.pendiente_centavos`), PAGO_POR_REVISAR (el mes tiene un reporte sin resolver; `detalles.pago_id`), POSIBLE_PAGO_DUPLICADO (ya hay uno aprobado del mismo mes y valor o, si no se dijo el mes, del mismo día y valor; `detalles.pago_id`; se repite con `confirmar_duplicado: true`), PERIODO_YA_PAGADO, SIN_PERIODOS_PENDIENTES, CONTRATO_NO_ACTIVO o SOLICITUD_EN_PROCESO.',
+      CONFLICTOS_POR_CONCEPTO +
+      '. Además: PAGO_POR_REVISAR (el mes tiene un reporte sin resolver; `detalles.pago_id`), POSIBLE_PAGO_DUPLICADO (ya hay uno aprobado del mismo mes y valor o, si no se dijo el mes, del mismo día y valor; `detalles.pago_id`; se repite con `confirmar_duplicado: true`), PERIODO_YA_PAGADO, SIN_PERIODOS_PENDIENTES, CONTRATO_NO_ACTIVO o SOLICITUD_EN_PROCESO.',
   })
   @ApiUnprocessableEntityResponse({
     description:

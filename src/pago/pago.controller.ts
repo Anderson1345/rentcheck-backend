@@ -35,7 +35,7 @@ import {
   ApiUnprocessableEntityResponse,
   ApiUnsupportedMediaTypeResponse,
 } from '@nestjs/swagger';
-import { MedioPago } from '@prisma/client';
+import { ConceptoPago, MedioPago } from '@prisma/client';
 import type { Response } from 'express';
 import { memoryStorage } from 'multer';
 import {
@@ -52,6 +52,13 @@ import {
 import { FiltroContratoQueryDto } from '../common/dto/filtro-contrato-query.dto';
 import { ParseIdPipe } from '../common/pipes/parse-id.pipe';
 import { ClaveIdempotencia } from '../idempotencia/clave-idempotencia.decorator';
+import {
+  CONFLICTOS_POR_CONCEPTO,
+  INVALIDOS_POR_CONCEPTO,
+  QUE_ES_COBRO,
+  QUE_ES_CONCEPTO,
+  QUE_ES_CUOTA,
+} from './dto/concepto-de-pago';
 import { CrearPagoDto } from './dto/crear-pago.dto';
 import { ListarPagosQueryDto } from './dto/listar-pagos-query.dto';
 import { PagoCreadoDto, PagoRespuestaDto } from './dto/pago-respuesta.dto';
@@ -360,6 +367,21 @@ export class PagoController {
           description:
             'Período (mes) que cubre el pago. Opcional: si no se envía, se usa el período no pagado más antiguo.',
         },
+        concepto: {
+          type: 'string',
+          enum: Object.values(ConceptoPago),
+          description: QUE_ES_CONCEPTO,
+        },
+        cobro_arreglo_id: {
+          type: 'string',
+          format: 'uuid',
+          description: QUE_ES_COBRO,
+        },
+        cuota_id: {
+          type: 'string',
+          format: 'uuid',
+          description: QUE_ES_CUOTA,
+        },
         comprobante: {
           type: 'string',
           format: 'binary',
@@ -397,15 +419,13 @@ export class PagoController {
       'Pago creado exitosamente (la misma respuesta, con `Idempotent-Replayed: true`, si se repite la clave con el mismo contenido). No trae el bloque `contrato`; `periodo_cuenta` ya incluye este pago (el período queda EN_REVISION, salvo con `medio: EFECTIVO`, que no lo cambia).',
   })
   @ApiBadRequestResponse({
-    description:
-      'Datos del formulario inválidos, fecha_reportada anterior al inicio del contrato (FECHA_REPORTADA_ANTERIOR_A_INICIO), periodo que no corresponde a ningún período del contrato (PERIODO_INVALIDO) o Idempotency-Key con formato inválido (IDEMPOTENCY_KEY_INVALIDA).',
+    description: `Datos del formulario inválidos (VALIDACION), fecha_reportada anterior al inicio del contrato (FECHA_REPORTADA_ANTERIOR_A_INICIO), periodo que no corresponde a ningún período del contrato (PERIODO_INVALIDO), ${INVALIDOS_POR_CONCEPTO} o Idempotency-Key con formato inválido (IDEMPOTENCY_KEY_INVALIDA).`,
   })
   @ApiNotFoundResponse({
     description: 'Contrato no encontrado o no pertenece al inquilino.',
   })
   @ApiConflictResponse({
-    description:
-      'El contrato ya no está activo y el período indicado no quedó pendiente al cierre (CONTRATO_NO_ACTIVO), no hay períodos pendientes (SIN_PERIODOS_PENDIENTES), o el período indicado ya está pagado (PERIODO_YA_PAGADO).',
+    description: `El contrato ya no está activo y el período indicado no quedó pendiente al cierre (CONTRATO_NO_ACTIVO), no hay períodos pendientes (SIN_PERIODOS_PENDIENTES), o el período indicado ya está pagado (PERIODO_YA_PAGADO). ${CONFLICTOS_POR_CONCEPTO}. Si algo cambió al mismo tiempo: PAGO_YA_PROCESADO (el reporte anterior se resolvió mientras tanto) o SOLICITUD_EN_PROCESO (la misma Idempotency-Key sigue en curso).`,
   })
   @ApiUnsupportedMediaTypeResponse({
     description:
