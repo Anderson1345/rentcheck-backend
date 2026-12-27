@@ -1,4 +1,4 @@
-import { ConflictException } from '@nestjs/common';
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import {
   type Contrato,
   MotivoCierreAnuncio,
@@ -19,6 +19,8 @@ import {
   tomarParaEscribir,
 } from '../conversacion-propia';
 import {
+  loVeQuienPregunto,
+  SELECT_CONTRATO_QUE_VE,
   SELECT_CONTRATO_UNIDO,
   sigueEnPie,
   yaTieneContrato,
@@ -37,6 +39,11 @@ export async function alCrearContrato(
   conversacionId?: string,
 ): Promise<void> {
   const { id, unidad_id, arrendador_id } = contrato;
+  // Crearlo ya esperó a quien estuviera cerrando la cuenta, y desde aquí nadie más la cierra: basta con mirar cómo quedó.
+  const abierta = await tx.arrendador.count({
+    where: { id: arrendador_id, baja_en: null },
+  });
+  if (abierta === 0) throw new NotFoundException('Unidad no encontrada');
   if (conversacionId) {
     // Las cuentas antes que el anuncio, como quien pregunta o guarda: al revés se trabarían.
     await bloquearCuentas(
@@ -87,6 +94,14 @@ async function unir(
     where: { id: conversacionId },
     data: { contrato_id: id },
   });
+  const unida = await tx.conversacion.findUniqueOrThrow({
+    where: { id: conversacionId },
+    select: {
+      inquilino: { select: { id: true, cedula: true } },
+      contrato: { select: SELECT_CONTRATO_QUE_VE },
+    },
+  });
+  if (!loVeQuienPregunto(unida.contrato, unida.inquilino)) return;
   await avisarSiempre(tx, RolSolicitante.INQUILINO, conversacion, {
     tipo: TipoAlerta.CONTRATO_PARA_ACEPTAR,
     mensaje:

@@ -34,7 +34,9 @@ import type {
 } from './contrato-conversacion.dto';
 import {
   esParaQuienPregunto,
+  loVeQuienPregunto,
   resumenDelUnido,
+  SELECT_CONTRATO_QUE_VE,
   SELECT_CONTRATO_UNIDO,
   sigueEnPie,
   yaTieneContrato,
@@ -146,9 +148,10 @@ export class ContratoConversacionService {
         tx.conversacion.findFirst({
           where: { id, inquilino_id: inquilinoId },
           select: {
+            inquilino: { select: { id: true, cedula: true } },
             contrato: {
               select: {
-                ...SELECT_CONTRATO_UNIDO,
+                ...SELECT_CONTRATO_QUE_VE,
                 ...SELECT_DOCUMENTO_VIGENTE,
                 tipo_plantilla: true,
                 canon_centavos: true,
@@ -164,8 +167,8 @@ export class ContratoConversacionService {
       { isolationLevel: RepeatableRead },
     );
     if (!conversacion) throw conversacionNoEsta();
-    const { contrato } = conversacion;
-    if (!esParaQuienPregunto(contrato, inquilinoId)) throw sinContrato();
+    const { contrato, inquilino } = conversacion;
+    if (!loVeQuienPregunto(contrato, inquilino)) throw sinContrato();
     const vigente = documentoVigente(contrato);
     return {
       ...resumenDelUnido(contrato),

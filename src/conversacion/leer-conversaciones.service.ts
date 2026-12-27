@@ -26,8 +26,9 @@ import {
 } from '../portal/ya-no-se-ve';
 import { PrismaService } from '../prisma/prisma.service';
 import {
-  esParaQuienPregunto,
+  loVeQuienPregunto,
   resumenDelUnido,
+  SELECT_CONTRATO_QUE_VE,
   SELECT_CONTRATO_UNIDO,
   sigueEnPie,
 } from './contrato/contrato-unido';
@@ -440,6 +441,8 @@ export class LeerConversacionesService {
         where: { id: { in: ids }, ...deQuien(deInquilino(inquilinoId)) },
         select: {
           ...SELECT_CONVERSACION,
+          contrato: { select: SELECT_CONTRATO_QUE_VE },
+          inquilino: { select: { id: true, cedula: true } },
           anuncio: {
             select: {
               ...SELECT_ANUNCIO_PUBLICO,
@@ -489,7 +492,7 @@ export class LeerConversacionesService {
       return [
         {
           ...this.loComun(fila, resumen, INQUILINO, {
-            contrato: esParaQuienPregunto(fila.contrato, inquilinoId)
+            contrato: loVeQuienPregunto(fila.contrato, fila.inquilino)
               ? fila.contrato
               : null,
             visita,

@@ -32,7 +32,10 @@ interface Identidad {
  * ¿El contrato de un código que se hizo a nombre de `deQuien` puede pasar a la cuenta que lo trae? Solo si esa persona
  * no tiene cuenta. Con cédula de por medio, además, la cuenta no puede tener otra (BK1 F3 y F5).
  */
-function puedePasarA(cuenta: Pick<Identidad, 'cedula'>, deQuien: Identidad) {
+export function puedePasarA(
+  cuenta: Pick<Identidad, 'cedula'>,
+  deQuien: Identidad,
+): boolean {
   return (
     deQuien.correo === null &&
     deQuien.contrasena_hash === null &&
