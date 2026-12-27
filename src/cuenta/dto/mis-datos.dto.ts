@@ -1,14 +1,19 @@
 import { ApiProperty, PickType } from '@nestjs/swagger';
 import {
   ConceptoPago,
+  EstadoAnuncio,
   EstadoContrato,
+  EstadoConversacion,
   EstadoPago,
   EstadoParte,
   EstadoSolicitudMantenimiento,
+  EstadoVisita,
   GrupoAviso,
   MedioAceptacionPolitica,
   MedioPago,
   ModoServicio,
+  MotivoCierreAnuncio,
+  MotivoCierreConversacion,
   MotivoReclamoParte,
   RespuestaInquilinoPago,
   RespuestaArreglo,
@@ -20,6 +25,7 @@ import {
 } from '@prisma/client';
 import { AcuerdoDto } from '../../acuerdo/dto/acuerdo.dto';
 import { CuotaDto } from '../../common/dto-acuerdo-vigente';
+import { PresentacionDto } from '../../conversacion/dto/conversacion.dto';
 import { ResumenActaDto } from '../../entrega/dto/entrega.dto';
 import { SoporteDto } from '../../expediente/dto/expediente.dto';
 import { DatosFichaDto } from '../../inmueble/ficha/dto/ficha.dto';
@@ -31,6 +37,8 @@ import {
   PagoPropioDto,
 } from '../../mi-arriendo/dto/mi-arriendo.dto';
 import { InvitacionTomadaDto } from '../../mi-arriendo/dto/invitacion.dto';
+import { BusquedaGuardadaDto } from '../../portal/avisame/dto';
+import { ReporteHechoDto } from '../../reporte/dto/reporte.dto';
 import { CobroArregloDto } from '../../solicitud-mantenimiento/dto/cobro-arreglo.dto';
 import { AnulacionPazYSalvoDto } from '../../recibo/dto/anulacion-paz-y-salvo.dto';
 
@@ -59,6 +67,10 @@ export class MiCuentaDto {
   /** Solo quien arrienda. */
   @ApiProperty({ type: String, nullable: true })
   llave_breb!: string | null;
+
+  /** Solo quien arrienda, si la escribió. */
+  @ApiProperty({ type: String, nullable: true })
+  matricula_arrendador!: string | null;
 
   @ApiProperty()
   creada_en!: Date;
@@ -629,6 +641,166 @@ export class MiInvitacionTomadaDto extends PickType(InvitacionTomadaDto, [
   'resuelta_en',
 ] as const) {}
 
+// ---- El portal (BK3 H8) ----
+
+/** El código con el que se ve un anuncio. */
+const CODIGO = { example: 'K7M2QX9A' } as const;
+
+export class MiAnuncioDto {
+  @ApiProperty(CODIGO)
+  codigo!: string;
+
+  @ApiProperty()
+  unidad!: string;
+
+  /** Lo que escribiste, si escribiste algo. */
+  @ApiProperty({ type: String, nullable: true })
+  titulo!: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  descripcion!: string | null;
+
+  @ApiProperty({ enum: EstadoAnuncio, enumName: 'EstadoAnuncio' })
+  estado!: EstadoAnuncio;
+
+  @ApiProperty()
+  publicado_en!: Date;
+
+  /** La última vez que dijiste que seguía libre. */
+  @ApiProperty()
+  confirmado_en!: Date;
+
+  @ApiProperty({ type: Date, nullable: true })
+  cerrado_en!: Date | null;
+
+  @ApiProperty({
+    enum: MotivoCierreAnuncio,
+    enumName: 'MotivoCierreAnuncio',
+    nullable: true,
+  })
+  motivo_cierre!: MotivoCierreAnuncio | null;
+
+  /** Tu versión, si el anuncio estuvo en revisión y la contaste. */
+  @ApiProperty({ type: String, nullable: true })
+  explicacion!: string | null;
+}
+
+export class MiAnuncioGuardadoDto {
+  @ApiProperty(CODIGO)
+  codigo!: string;
+
+  @ApiProperty()
+  guardado_en!: Date;
+}
+
+export class MiAnuncioAvisadoDto {
+  @ApiProperty(CODIGO)
+  codigo!: string;
+
+  @ApiProperty()
+  avisado_en!: Date;
+}
+
+export class MiBusquedaDto extends PickType(BusquedaGuardadaDto, [
+  'filtros',
+  'frecuencia',
+  'activa',
+  'creado_en',
+] as const) {
+  @ApiProperty({ type: () => [MiAnuncioAvisadoDto] })
+  anuncios_avisados!: MiAnuncioAvisadoDto[];
+}
+
+export class MiMensajeDto {
+  @ApiProperty()
+  texto!: string;
+
+  @ApiProperty()
+  creado_en!: Date;
+}
+
+export class MiVisitaDto {
+  @ApiProperty({ enum: EstadoVisita, enumName: 'EstadoVisita' })
+  estado!: EstadoVisita;
+
+  @ApiProperty()
+  propuesta_en!: Date;
+
+  @ApiProperty({ type: [Date] })
+  horarios!: Date[];
+
+  @ApiProperty({ type: Date, nullable: true })
+  escogido!: Date | null;
+
+  /** Solo de una visita confirmada. */
+  @ApiProperty({ type: String, nullable: true })
+  direccion!: string | null;
+
+  /** Quién recibe. Solo quien arrienda, que fue quien lo escribió. */
+  @ApiProperty({ type: String, nullable: true })
+  recibe!: string | null;
+}
+
+export class MiConversacionDto {
+  /** El del anuncio. */
+  @ApiProperty(CODIGO)
+  codigo!: string;
+
+  @ApiProperty({ enum: EstadoConversacion, enumName: 'EstadoConversacion' })
+  estado!: EstadoConversacion;
+
+  @ApiProperty({
+    enum: MotivoCierreConversacion,
+    enumName: 'MotivoCierreConversacion',
+    nullable: true,
+  })
+  motivo_cierre!: MotivoCierreConversacion | null;
+
+  @ApiProperty()
+  creado_en!: Date;
+
+  @ApiProperty({ type: Date, nullable: true })
+  cerrada_en!: Date | null;
+
+  @ApiProperty()
+  termino_en_contrato!: boolean;
+
+  /** Lo que contaste al preguntar. Null para quien arrienda: es de la otra persona. */
+  @ApiProperty({ type: () => PresentacionDto, nullable: true })
+  presentacion!: PresentacionDto | null;
+
+  @ApiProperty({ type: Date, nullable: true })
+  compartiste_whatsapp_en!: Date | null;
+
+  /** Los que escribiste tú. */
+  @ApiProperty({ type: () => [MiMensajeDto] })
+  mensajes!: MiMensajeDto[];
+
+  /** Lo que escribió la otra persona es suyo: aquí solo va cuántos. */
+  @ApiProperty()
+  mensajes_de_la_otra_persona!: number;
+
+  @ApiProperty({ type: () => [MiVisitaDto] })
+  visitas!: MiVisitaDto[];
+}
+
+export class MiReporteHechoDto extends PickType(ReporteHechoDto, [
+  'motivo',
+  'texto',
+  'creado_en',
+] as const) {
+  @ApiProperty(CODIGO)
+  codigo!: string;
+}
+
+export class MiBloqueoDto {
+  @ApiProperty({ example: 'Hermenegildo' })
+  nombre!: string;
+
+  @ApiProperty()
+  desde!: Date;
+}
+
 export class MisDatosDto {
   @ApiProperty()
   generado_en!: Date;
@@ -659,6 +831,30 @@ export class MisDatosDto {
   /** Las invitaciones que tomó quien arrienda. Vacío para quien vive en arriendo. */
   @ApiProperty({ type: () => [MiInvitacionTomadaDto] })
   invitaciones_tomadas!: MiInvitacionTomadaDto[];
+
+  /** Los que publicó quien arrienda. */
+  @ApiProperty({ type: () => [MiAnuncioDto] })
+  anuncios!: MiAnuncioDto[];
+
+  /** Los anuncios que guardó quien busca. */
+  @ApiProperty({ type: () => [MiAnuncioGuardadoDto] })
+  guardados!: MiAnuncioGuardadoDto[];
+
+  /** Lo que pidió que le avisen a quien busca. */
+  @ApiProperty({ type: () => [MiBusquedaDto] })
+  busquedas!: MiBusquedaDto[];
+
+  /** Las de los anuncios, con lo que escribió y sus visitas. */
+  @ApiProperty({ type: () => [MiConversacionDto] })
+  conversaciones!: MiConversacionDto[];
+
+  /** Los anuncios que reportó quien busca. */
+  @ApiProperty({ type: () => [MiReporteHechoDto] })
+  reportes_que_hiciste!: MiReporteHechoDto[];
+
+  /** A quién bloqueó esta cuenta. Nunca dice si alguien la bloqueó. */
+  @ApiProperty({ type: () => [MiBloqueoDto] })
+  bloqueos!: MiBloqueoDto[];
 
   @ApiProperty({ type: () => [MiAvisoDto] })
   avisos!: MiAvisoDto[];
