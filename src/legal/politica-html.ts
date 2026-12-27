@@ -4,6 +4,7 @@ import {
   DATOS_POR_TABLA,
   POLITICA_ES_BORRADOR,
   POLITICA_VIGENTE_DESDE,
+  QUE_ES_PUBLICO,
   VERSION_POLITICA,
 } from './politica';
 
@@ -64,6 +65,14 @@ export function paginaPolitica(quien: ResponsableDatos): string {
     responsable(quien),
     '<h2>Qué guardamos, para qué y por cuánto tiempo</h2>',
     datos(),
+    '<h2>Qué ve cualquiera en un anuncio</h2>',
+    parrafo(
+      'Los anuncios de lugares en arriendo se ven sin cuenta. En un anuncio sale:',
+    ),
+    lista([...QUE_ES_PUBLICO.sale]),
+    parrafo('Nunca sale:'),
+    lista([...QUE_ES_PUBLICO.nunca_sale]),
+    parrafo(QUE_ES_PUBLICO.cuanto),
     '<h2>Con quién se comparte</h2>',
     lista(CON_QUIEN.map(({ quien, que }) => `${quien}. ${que}`)),
     parrafo('No vendemos tus datos ni los usamos para publicidad.'),
@@ -90,6 +99,9 @@ export function paginaPolitica(quien: ResponsableDatos): string {
     '<h2>Si cierras tu cuenta</h2>',
     parrafo(
       'Borramos tu nombre, correo, teléfono, cédula, contraseña, foto de la cédula y sesiones de tu cuenta. Los contratos, pagos, recibos, el registro de cambios y los PDF se conservan como se hicieron, con los nombres que llevan, porque también son de la otra parte.',
+    ),
+    parrafo(
+      'Si tienes anuncios, se quitan. Tus conversaciones se cierran, las visitas pendientes se cancelan y a la otra persona le avisamos que cerraste la cuenta, sin decir tu nombre. Se borran el texto de tus mensajes, lo que guardaste, tus búsquedas y tus bloqueos. Si arriendas, los mensajes que escribiste en una conversación que terminó en contrato se conservan con él.',
     ),
   ];
   return documento(

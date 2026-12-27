@@ -1,5 +1,10 @@
 import { Prisma } from '@prisma/client';
-import { DATOS_POR_TABLA, VERSION_POLITICA } from './politica';
+import {
+  DIAS_DE_UNA_COINCIDENCIA,
+  MESES_DE_UNA_CONVERSACION_CERRADA,
+} from '../alerta/limpieza-tecnica.service';
+import { DIAS_VISIBLE_SIN_CONFIRMAR } from '../anuncio/tipos';
+import { DATOS_POR_TABLA, QUE_ES_PUBLICO, VERSION_POLITICA } from './politica';
 import { paginaPolitica } from './politica-html';
 
 const SIN_RESPONSABLE = { nombre: null, correo: null };
@@ -13,6 +18,40 @@ describe('Política de datos personales', () => {
     for (const fila of Object.values(DATOS_POR_TABLA)) {
       if (fila) expect(pagina).toContain(fila.que);
     }
+  });
+
+  it('dice qué es público en un anuncio, qué nunca sale y los plazos que cumple la limpieza', () => {
+    const pagina = paginaPolitica(SIN_RESPONSABLE);
+    for (const texto of [
+      ...QUE_ES_PUBLICO.sale,
+      ...QUE_ES_PUBLICO.nunca_sale,
+      QUE_ES_PUBLICO.cuanto,
+    ]) {
+      expect(pagina).toContain(texto);
+    }
+    // R16, completo.
+    for (const privado of [
+      'dirección',
+      'matrícula inmobiliaria',
+      'avalúo',
+      'cédula',
+      'correo',
+      'celular',
+      'apellido',
+      'nombre que quien arrienda le puso',
+      'haya escrito quien vive o vivió',
+    ]) {
+      expect(QUE_ES_PUBLICO.nunca_sale.join(' ')).toContain(privado);
+    }
+    expect(QUE_ES_PUBLICO.cuanto).toContain(
+      `${DIAS_VISIBLE_SIN_CONFIRMAR} días`,
+    );
+    expect(DATOS_POR_TABLA.Conversacion?.cuanto).toContain(
+      `${MESES_DE_UNA_CONVERSACION_CERRADA} meses`,
+    );
+    expect(DATOS_POR_TABLA.CoincidenciaBusqueda?.cuanto).toContain(
+      `${DIAS_DE_UNA_COINCIDENCIA} días`,
+    );
   });
 
   it('sin responsable configurado lo dice y no inventa; con él, lo muestra escapado', () => {

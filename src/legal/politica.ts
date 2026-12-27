@@ -4,8 +4,8 @@ import type { Prisma } from '@prisma/client';
  * Política de tratamiento de datos personales (BK1 F5, B-46). Este archivo ES el texto: al cambiar lo que dice se
  * cambian `VERSION_POLITICA` y `POLITICA_VIGENTE_DESDE`, y la app vuelve a pedir la aceptación.
  */
-export const VERSION_POLITICA = '2026-12-25';
-export const POLITICA_VIGENTE_DESDE = '2026-12-25';
+export const VERSION_POLITICA = '2026-12-27';
+export const POLITICA_VIGENTE_DESDE = '2026-12-27';
 
 /** Mientras sea true, la página dice arriba que es un borrador para revisión. */
 export const POLITICA_ES_BORRADOR = true;
@@ -22,17 +22,18 @@ const MIENTRAS_LA_CUENTA = 'Mientras tengas la cuenta. Al cerrarla se borra.';
 
 /**
  * Lo que dice la política de cada tabla. `null`: la tabla no guarda datos de una persona. Una tabla nueva no compila
- * hasta que se decide aquí qué se le dice a la gente.
+ * hasta que se decide aquí qué se le dice a la gente. Lo que dice cada `cuanto` lo hacen la baja (`src/cuenta`) y la limpieza
+ * diaria (`src/alerta/limpieza-tecnica.service.ts`): se cambian juntos.
  */
 export const DATOS_POR_TABLA: Record<Prisma.ModelName, DatoGuardado | null> = {
   Arrendador: {
-    que: 'Cuenta de quien arrienda: nombre, correo, teléfono, cédula, foto de la cédula o el NIT, llave Bre-B y contraseña (cifrada: nadie la puede leer).',
+    que: 'Cuenta de quien arrienda: nombre, correo, teléfono, cédula, foto de la cédula o el NIT, llave Bre-B, matrícula de arrendador si la escribes, y contraseña (cifrada: nadie la puede leer).',
     para: 'Entrar a la app, hacer los contratos y recibos, y que te puedan pagar.',
     cuanto: MIENTRAS_LA_CUENTA,
   },
   Inquilino: {
-    que: 'Cuenta de quien vive en arriendo: nombre, correo, teléfono, cédula, foto de la cédula y contraseña (cifrada: nadie la puede leer).',
-    para: 'Entrar a la app y ver tus arriendos.',
+    que: 'Cuenta de quien vive en arriendo o busca dónde vivir: nombre, correo, teléfono, cédula, foto de la cédula y contraseña (cifrada: nadie la puede leer).',
+    para: 'Entrar a la app, ver tus arriendos y preguntar por un lugar.',
     cuanto: MIENTRAS_LA_CUENTA,
   },
   AceptacionPolitica: {
@@ -65,7 +66,7 @@ export const DATOS_POR_TABLA: Record<Prisma.ModelName, DatoGuardado | null> = {
   EnvioPush: null,
   FotoUnidad: {
     que: 'Las fotos de la ficha del lugar y el nombre de cada espacio.',
-    para: 'Llenarlas una sola vez y usarlas en la entrega.',
+    para: 'Llenarlas una sola vez, usarlas en la entrega y mostrarlas en el anuncio si lo publicas.',
     cuanto:
       'Hasta que las quites o cierres la cuenta. La copia que se usó en una entrega se conserva con ese contrato.',
   },
@@ -240,47 +241,51 @@ export const DATOS_POR_TABLA: Record<Prisma.ModelName, DatoGuardado | null> = {
   Anuncio: {
     que: 'Los anuncios de quien arrienda: título, descripción, cuándo se publicó y si sigue libre. Si alguien lo reportó, también tu explicación.',
     para: 'Que otras personas encuentren el lugar.',
-    cuanto: VALOR_LEGAL,
+    cuanto:
+      'Al cerrar la cuenta se quita el anuncio y se borra lo que escribiste. Se conserva qué unidad se publicó, cuándo y cómo se cerró.',
   },
   AnuncioGuardado: {
     que: 'Los anuncios que guardas.',
-    para: 'Que los vuelvas a encontrar.',
-    cuanto: MIENTRAS_LA_CUENTA,
+    para: 'Que los vuelvas a encontrar. Quien publicó no sabe que lo guardaste.',
+    cuanto: 'Hasta que los quites o cierres la cuenta.',
   },
   BusquedaGuardada: {
     que: 'Las búsquedas que guardas: tipo de lugar, zona, valor máximo y lo demás que escojas.',
-    para: 'Avisarte cuando salga algo así.',
-    cuanto: MIENTRAS_LA_CUENTA,
+    para: 'Avisarte cuando salga algo así. Quien publica ve cuántas personas buscan algo como lo suyo, nunca quiénes.',
+    cuanto: 'Hasta que las borres o cierres la cuenta.',
   },
   CoincidenciaBusqueda: {
     que: 'Qué anuncios ya te avisamos por cada búsqueda.',
     para: 'No avisarte dos veces lo mismo.',
-    cuanto: MIENTRAS_LA_CUENTA,
+    cuanto:
+      'Hasta 30 días después de que se cierre el anuncio. Antes, si borras la búsqueda o cierras la cuenta.',
   },
   Conversacion: {
     que: 'Las conversaciones por un anuncio: cuántas personas van a vivir, si hay mascota, si hay codeudor, desde cuándo y si compartiste tu WhatsApp.',
     para: 'Que quien busca y quien arrienda se entiendan antes del contrato.',
     cuanto:
-      'Hasta 12 meses después de cerrarse. Si terminó en contrato, se conserva con él.',
+      'Hasta 12 meses después de cerrarse, o hasta que se revise un reporte que esté pendiente. Si terminó en contrato, se conserva con él. Si buscas y cierras la cuenta, lo que contaste de ti se borra enseguida.',
   },
   MensajeConversacion: {
     que: 'Los mensajes que escribes en una conversación.',
     para: 'Que las dos partes los puedan leer.',
     cuanto:
-      'Lo mismo que la conversación. Si buscas y cierras tu cuenta, tus mensajes se borran.',
+      'Lo mismo que la conversación. Si cierras tu cuenta, el texto de los tuyos se borra y la otra persona ve «Mensaje borrado». Solo se conservan los de quien arrienda cuando la conversación terminó en contrato.',
   },
   Visita: {
     que: 'Las visitas: horarios propuestos, el escogido, quién recibe y si se canceló.',
     para: 'Ponerse de acuerdo para ver el lugar.',
-    cuanto: 'Lo mismo que la conversación.',
+    cuanto:
+      'Lo mismo que la conversación. El nombre de quien recibe se borra si quien arrienda cierra su cuenta.',
   },
   ReporteAnuncio: {
     que: 'Los reportes que haces de un anuncio: el motivo y lo que escribas. Quien publicó no se entera de quién fue.',
     para: 'Revisar anuncios que pueden ser un engaño.',
-    cuanto: 'Se conserva sin tu nombre ni tu correo.',
+    cuanto:
+      'El motivo se conserva. Al cerrar la cuenta se borra lo que escribiste, y queda sin tu nombre ni tu correo.',
   },
   Bloqueo: {
-    que: 'A quién bloqueaste.',
+    que: 'A quién bloqueaste. A esa persona no se le dice.',
     para: 'Que no te pueda escribir.',
     cuanto: 'Hasta que lo quites o cierres la cuenta.',
   },
@@ -323,6 +328,27 @@ export const DATOS_POR_TABLA: Record<Prisma.ModelName, DatoGuardado | null> = {
   ConfiguracionIpc: null,
 };
 
+/** Lo que ve cualquiera, sin cuenta, en un anuncio (R16). Sale de `anuncio-publico.ts` y de la historia del lugar. */
+export const QUE_ES_PUBLICO = {
+  sale: [
+    'Lo que quien arrienda escribe en el título y la descripción.',
+    'La ciudad, la localidad y el barrio.',
+    'Las fotos de la ficha que quien arrienda no haya escondido. Antes de publicarlas les quitamos los datos de ubicación. Las que se tomaron con alguien viviendo ahí no salen, salvo que quien arrienda las revise y lo decida.',
+    'Cómo es el lugar: tipo, medidas, habitaciones, baños, piso, ascensor, parqueadero, si está amoblado, si acepta mascotas y qué respaldo se pide.',
+    'Cuánto se paga al mes y desde cuándo está libre.',
+    'El primer nombre de quien arrienda y si comprobó su correo.',
+    'La historia del lugar: en qué mes terminó cada arriendo, cuánto duró y si hubo paz y salvo; de qué fue cada arreglo y cuánto se demoró. Nunca dice quién vivió ahí.',
+  ],
+  nunca_sale: [
+    'La dirección. Quien busca la ve solo cuando los dos confirman una visita, con el nombre del lugar y quién recibe.',
+    'La matrícula inmobiliaria, el avalúo y el nombre que quien arrienda le puso al lugar.',
+    'La cédula, el correo, el celular y el apellido de nadie. El celular lo ve la otra persona de una conversación solo si lo compartes ahí.',
+    'Nada de lo que haya escrito quien vive o vivió en el lugar.',
+  ],
+  cuanto:
+    'El anuncio se ve mientras esté publicado. Si en 15 días nadie confirma que el lugar sigue libre, deja de verse. Al pausarlo, quitarlo o cerrar la cuenta deja de verse enseguida; una foto que alguien ya tenía abierta puede seguir cargando hasta por una hora. Quien ya lo guardó o preguntó sigue viendo de qué lugar era, sin fotos ni precio. Lo que alguien haya copiado o compartido por su cuenta no lo podemos borrar.',
+} as const;
+
 /** Con quién se comparte. Cada fila es algo que el servidor hace hoy. */
 export const CON_QUIEN: ReadonlyArray<{ quien: string; que: string }> = [
   {
@@ -330,12 +356,20 @@ export const CON_QUIEN: ReadonlyArray<{ quien: string; que: string }> = [
     que: 'Quien arrienda y quien vive ahí ven el contrato, los pagos, los recibos, las fotos y los arreglos que tienen en común. Quien arrienda ve también el correo de quien ya unió su arriendo a la app. La foto de la cédula no se le muestra a la otra parte.',
   },
   {
+    quien: 'La otra persona de una conversación por un anuncio',
+    que: 'Quien arrienda ve tu primer nombre, cuántas personas van a vivir, si hay mascota, si hay codeudor y desde cuándo buscas. Los dos ven los mensajes y las visitas. El celular, solo si lo compartes en esa conversación.',
+  },
+  {
+    quien: 'Quien revisa los reportes en RentCheck',
+    que: 'Ve el anuncio, el motivo, lo que escribió quien reportó y la explicación de quien publicó. No le mostramos quién reportó ni los mensajes de la conversación.',
+  },
+  {
     quien: 'Quien tenga un enlace o el código de un recibo',
     que: 'El enlace privado muestra ese pago y deja descargar su recibo, que lleva los nombres y la dirección. La página para comprobar un recibo no muestra nombres.',
   },
   {
     quien: 'El proveedor de inteligencia artificial',
-    que: 'Solo si usas esas funciones: la foto del comprobante cuando pides leerlo; lo que le escribes al asistente, con los datos de tus arriendos que necesita para responder (pueden incluir nombres y direcciones); y la descripción del lugar cuando pides un precio sugerido. Antes de enviar un texto quitamos cédulas, teléfonos y correos. En la foto de un comprobante no podemos quitarlos.',
+    que: 'Solo si usas esas funciones: la foto del comprobante cuando pides leerlo; lo que le escribes al asistente, con los datos de tus arriendos que necesita para responder (pueden incluir nombres y direcciones); la descripción del lugar cuando pides un precio sugerido; y, cuando dices con tus palabras qué lugar buscas, los pedazos que no entendimos. Antes de enviar un texto quitamos cédulas, teléfonos y correos. En la foto de un comprobante no podemos quitarlos.',
   },
   {
     quien: 'Las empresas que nos prestan los servidores',
