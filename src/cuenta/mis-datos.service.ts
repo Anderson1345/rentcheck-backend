@@ -1,14 +1,17 @@
 import { Injectable } from '@nestjs/common';
 import {
   EstadoContrato,
+  EstadoVisita,
   Prisma,
   RolSolicitante,
   TipoDocumentoEmitido,
 } from '@prisma/client';
+import { laOtraParte } from '../conversacion/conversacion-propia';
 import { datosDeFicha, SELECT_DATOS_FICHA } from '../inmueble/ficha/ficha.util';
 import type { Titular } from '../legal/aceptacion-politica';
 import type { GruposPazYSalvoDto } from '../recibo/completo/completo.dto';
 import { PrismaService } from '../prisma/prisma.service';
+import { bloqueosDe } from '../reporte/bloqueos-propios';
 import { seguimientosQueVe } from '../solicitud-mantenimiento/vista-arreglo';
 import { textoDelMes } from '../servicio/al-dia.util';
 import { SELECT_SERVICIO } from '../servicio/servicio-unidad.service';
@@ -22,6 +25,9 @@ import {
 
 /** Un día de la base (`@db.Date`) como AAAA-MM-DD. */
 const dia = (fecha: Date) => fecha.toISOString().slice(0, 10);
+
+const numero = (valor: bigint | null) =>
+  valor === null ? null : Number(valor);
 
 const SELECT_FACTURA = {
   servicio: true,
@@ -325,6 +331,14 @@ export class MisDatosService {
       invitaciones_tomadas: esArrendador
         ? await this.invitacionesTomadas(id)
         : [],
+      anuncios: esArrendador ? await this.anuncios(id) : [],
+      guardados: esArrendador ? [] : await this.guardados(id),
+      busquedas: esArrendador ? [] : await this.busquedas(id),
+      conversaciones: await this.conversaciones({ rol, id }),
+      reportes_que_hiciste: esArrendador ? [] : await this.reportes(id),
+      bloqueos: (await bloqueosDe(this.prisma, { rol, id })).map(
+        ({ nombre, desde }) => ({ nombre, desde }),
+      ),
       avisos,
       celulares_con_avisos: await this.prisma.dispositivoPush.count({
         where: { ...dueno, activo: true },
@@ -348,6 +362,7 @@ export class MisDatosService {
           telefono: true,
           cedula: true,
           llave_breb: true,
+          matricula_arrendador: true,
           foto_cedula_nit_url: true,
           creado_en: true,
           aceptaciones: SELECT_ACEPTACIONES,
@@ -383,6 +398,7 @@ export class MisDatosService {
     const cuenta: MiCuentaDto = {
       ...datos,
       llave_breb: null,
+      matricula_arrendador: null,
       tiene_foto_de_cedula: foto_cedula_url !== null,
       creada_en: creado_en,
     };
@@ -483,6 +499,197 @@ export class MisDatosService {
     }));
   }
 
+  private async anuncios(
+    arrendadorId: string,
+  ): Promise<MisDatosDto['anuncios']> {
+    const anuncios = await this.prisma.anuncio.findMany({
+      where: { arrendador_id: arrendadorId },
+      orderBy: { creado_en: 'asc' },
+      select: {
+        codigo: true,
+        titulo: true,
+        descripcion: true,
+        estado: true,
+        creado_en: true,
+        confirmado_en: true,
+        cerrado_en: true,
+        motivo_cierre: true,
+        explicacion: true,
+        unidad: { select: { nombre: true } },
+      },
+    });
+    return anuncios.map(({ unidad, creado_en, ...anuncio }) => ({
+      ...anuncio,
+      unidad: unidad.nombre,
+      publicado_en: creado_en,
+    }));
+  }
+
+  private async guardados(
+    inquilinoId: string,
+  ): Promise<MisDatosDto['guardados']> {
+    const guardados = await this.prisma.anuncioGuardado.findMany({
+      where: { inquilino_id: inquilinoId },
+      orderBy: { creado_en: 'asc' },
+      select: { creado_en: true, anuncio: { select: { codigo: true } } },
+    });
+    return guardados.map(({ creado_en, anuncio }) => ({
+      codigo: anuncio.codigo,
+      guardado_en: creado_en,
+    }));
+  }
+
+  private async busquedas(
+    inquilinoId: string,
+  ): Promise<MisDatosDto['busquedas']> {
+    const busquedas = await this.prisma.busquedaGuardada.findMany({
+      where: { inquilino_id: inquilinoId },
+      orderBy: { creado_en: 'asc' },
+      select: {
+        tipo: true,
+        ciudad: true,
+        zonas: true,
+        maximo_centavos: true,
+        mascotas: true,
+        amoblado: true,
+        parqueadero: true,
+        sin_codeudor: true,
+        ascensor: true,
+        con_historia: true,
+        habitaciones_minimas: true,
+        frecuencia: true,
+        activa: true,
+        creado_en: true,
+        coincidencias: {
+          orderBy: { creado_en: 'asc' },
+          select: { creado_en: true, anuncio: { select: { codigo: true } } },
+        },
+      },
+    });
+    return busquedas.map(
+      ({ frecuencia, activa, creado_en, coincidencias, ...filtros }) => ({
+        filtros: {
+          ...filtros,
+          maximo_centavos: numero(filtros.maximo_centavos),
+        },
+        frecuencia,
+        activa,
+        creado_en,
+        anuncios_avisados: coincidencias.map((c) => ({
+          codigo: c.anuncio.codigo,
+          avisado_en: c.creado_en,
+        })),
+      }),
+    );
+  }
+
+  /** De la otra persona, solo cuántos mensajes escribió: lo que dicen es suyo. */
+  private async conversaciones({
+    rol,
+    id,
+  }: Titular): Promise<MisDatosDto['conversaciones']> {
+    const esArrendador = rol === RolSolicitante.ARRENDADOR;
+    const conversaciones = await this.prisma.conversacion.findMany({
+      where: esArrendador
+        ? { anuncio: { arrendador_id: id } }
+        : { inquilino_id: id },
+      orderBy: { creado_en: 'asc' },
+      select: {
+        estado: true,
+        motivo_cierre: true,
+        creado_en: true,
+        cerrada_en: true,
+        contrato: { select: { estado: true } },
+        personas: !esArrendador,
+        mascota: !esArrendador,
+        codeudor: !esArrendador,
+        mudanza_desde: !esArrendador,
+        whatsapp_arrendador_en: esArrendador,
+        whatsapp_inquilino_en: !esArrendador,
+        anuncio: {
+          select: {
+            codigo: true,
+            unidad: {
+              select: { inmueble: { select: { direccion: true } } },
+            },
+          },
+        },
+        mensajes: {
+          where: { autor: rol },
+          orderBy: { secuencia: 'asc' },
+          select: { texto: true, creado_en: true },
+        },
+        _count: {
+          select: { mensajes: { where: { autor: laOtraParte(rol) } } },
+        },
+        visitas: {
+          orderBy: { propuesta_en: 'asc' },
+          select: {
+            estado: true,
+            propuesta_en: true,
+            horarios: true,
+            escogido: true,
+            recibe: esArrendador,
+          },
+        },
+      },
+    });
+    return conversaciones.map((c) => ({
+      codigo: c.anuncio.codigo,
+      estado: c.estado,
+      motivo_cierre: c.motivo_cierre,
+      creado_en: c.creado_en,
+      cerrada_en: c.cerrada_en,
+      termino_en_contrato:
+        c.contrato !== null && c.contrato.estado !== EstadoContrato.CANCELADO,
+      presentacion: esArrendador
+        ? null
+        : {
+            personas: c.personas,
+            mascota: c.mascota,
+            codeudor: c.codeudor,
+            mudanza_desde: c.mudanza_desde && dia(c.mudanza_desde),
+          },
+      compartiste_whatsapp_en: esArrendador
+        ? c.whatsapp_arrendador_en
+        : c.whatsapp_inquilino_en,
+      // Con la cuenta abierta, ninguno de los suyos está borrado.
+      mensajes: c.mensajes.map(({ texto, creado_en }) => ({
+        texto: texto ?? '',
+        creado_en,
+      })),
+      mensajes_de_la_otra_persona: c._count.mensajes,
+      visitas: c.visitas.map(({ recibe = null, ...visita }) => ({
+        ...visita,
+        recibe,
+        direccion:
+          visita.estado === EstadoVisita.CONFIRMADA
+            ? c.anuncio.unidad.inmueble.direccion
+            : null,
+      })),
+    }));
+  }
+
+  /** Sin el resultado de la revisión ni la nota de quien revisa. */
+  private async reportes(
+    inquilinoId: string,
+  ): Promise<MisDatosDto['reportes_que_hiciste']> {
+    const reportes = await this.prisma.reporteAnuncio.findMany({
+      where: { inquilino_id: inquilinoId },
+      orderBy: { creado_en: 'asc' },
+      select: {
+        motivo: true,
+        texto: true,
+        creado_en: true,
+        anuncio: { select: { codigo: true } },
+      },
+    });
+    return reportes.map(({ anuncio, ...reporte }) => ({
+      ...reporte,
+      codigo: anuncio.codigo,
+    }));
+  }
+
   private async inmuebles(arrendadorId: string) {
     const inmuebles = await this.prisma.inmueble.findMany({
       where: { arrendador_id: arrendadorId },
@@ -518,8 +725,6 @@ export class MisDatosService {
         facturas_servicio: { ...FACTURAS, where: { contrato_id: null } },
       },
     });
-    const numero = (valor: bigint | null) =>
-      valor === null ? null : Number(valor);
     return inmuebles.map(({ facturas_servicio, ...inmueble }) => ({
       ...inmueble,
       avaluo_catastral_centavos: numero(inmueble.avaluo_catastral_centavos),

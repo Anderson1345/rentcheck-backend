@@ -30,7 +30,11 @@ import {
 } from '../contrato/aplicar-prorroga';
 import { DocumentoContratoService } from '../contrato/documento-contrato.service';
 import { avisarCuotas } from '../acuerdo/avisar-cuotas';
+import { avisarAnunciosPorConfirmar } from '../anuncio/por-confirmar';
+import { recordarVisitasDeHoy } from '../conversacion/visita/recordar-visitas';
 import { recordarEntregas } from '../entrega/recordar-entregas';
+import { avisarBusquedasDiarias } from '../portal/avisame/avisar';
+import { portalActivo } from '../portal/portal-activo';
 import { registrarHecho, SISTEMA } from '../hecho/registrar-hecho';
 import { alertarAlInquilinoDelContrato, crearAlerta } from './crear-alerta';
 import { LimpiezaTecnicaService } from './limpieza-tecnica.service';
@@ -166,6 +170,16 @@ export class AlertaSchedulerService {
         ['entrega_sin_responder', () => recordarEntregas(this.prisma, ahora)],
         ['cuotas_de_acuerdos', () => avisarCuotas(this.prisma, ahora)],
         ['ajuste_ipc_pendiente', () => this.ejecutarAjusteIpcPendiente(ahora)],
+        [
+          'anuncio_por_confirmar',
+          () => this.delPortal(avisarAnunciosPorConfirmar, ahora),
+        ],
+        // De noche no suena: al celular llega a las 7, con el despacho de la mañana.
+        ['visita_de_hoy', () => this.delPortal(recordarVisitasDeHoy, ahora)],
+        [
+          'avisame_una_vez_al_dia',
+          () => this.delPortal(avisarBusquedasDiarias, ahora),
+        ],
         ['purga_alertas_leidas', () => this.purgarAlertasLeidas(ahora)],
         ['limpieza', () => this.limpieza.limpiar(ahora)],
       ];
@@ -213,6 +227,14 @@ export class AlertaSchedulerService {
     } finally {
       this.corridaEnCurso = false;
     }
+  }
+
+  /** Cada una marca en la base lo que ya avisó: correrla otra vez no repite. Con el portal apagado no avisa nada. */
+  private async delPortal(
+    avisar: (prisma: PrismaService, ahora: Date) => Promise<number>,
+    ahora: Date,
+  ): Promise<{ avisos: number }> {
+    return { avisos: portalActivo() ? await avisar(this.prisma, ahora) : 0 };
   }
 
   /**

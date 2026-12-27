@@ -28,10 +28,20 @@ import type { Titular } from '../legal/aceptacion-politica';
 import { PrismaService } from '../prisma/prisma.service';
 import { duenoDe, quitarDispositivos } from '../push/dispositivos';
 import { ReciboService } from '../recibo/recibo.service';
+import {
+  olvidarLoPublicado,
+  olvidarLoQueBuscaba,
+  quedaEnElPortal,
+  quitarDelPortal,
+} from './baja-portal';
+import { cederElPaso, cuentaOcupada } from './ceder-el-paso';
 import { ContratoVigenteDto } from './dto/cuenta.dto';
 
 /** Lo que queda en lugar del nombre: la fila se conserva porque los contratos y pagos cuelgan de ella. */
 export const NOMBRE_CUENTA_CERRADA = 'Cuenta cerrada';
+
+/** Cuántas veces se vuelve a quitar lo que alguien publique justo mientras se cierra la cuenta. */
+const VUELTAS_DEL_PORTAL = 5;
 
 const VIGENTES = [EstadoContrato.ACTIVO, EstadoContrato.PROGRAMADO];
 
@@ -91,7 +101,10 @@ export class BajaService {
     }
   }
 
-  private async cerrarArrendador(id: string, contrasena: string) {
+  private async cerrarArrendador(
+    id: string,
+    contrasena: string,
+  ): Promise<void> {
     const cuenta = await this.prisma.arrendador.findUniqueOrThrow({
       where: { id },
       select: {
@@ -105,7 +118,40 @@ export class BajaService {
     // Los PDF llevan su nombre: lo que falte se hace ahora, con el nombre todavía puesto.
     await this.emitirLoQueFalta(id);
 
-    const fotos = await this.prisma.$transaction(async (tx) => {
+    let archivos: string[] | null = null;
+    for (let i = 0; archivos === null && i < VUELTAS_DEL_PORTAL; i += 1) {
+      await quitarDelPortal(this.prisma, id);
+      archivos = await this.anonimizarArrendador(id, cuenta);
+    }
+    if (archivos === null) throw cuentaOcupada();
+
+    await borrarFotoPropia(
+      this.almacenamiento,
+      cuenta.foto_cedula_nit_url,
+      `arrendadores/${id}/`,
+      this.logger,
+      'la foto de la cédula de una cuenta cerrada',
+    );
+    for (const archivo of archivos) {
+      await borrarFotoPropia(
+        this.almacenamiento,
+        archivo,
+        'inmuebles/',
+        this.logger,
+        'una foto de la ficha de una cuenta cerrada',
+      );
+    }
+  }
+
+  /**
+   * Devuelve los archivos que ya no son de nadie, o null, sin cambiar nada, si alcanzó a publicarse algo: hay que quitarlo
+   * primero.
+   */
+  private anonimizarArrendador(
+    id: string,
+    cuenta: { correo: string; contrasena_hash: string },
+  ): Promise<string[] | null> {
+    return cederElPaso(this.prisma, async (tx) => {
       // Un contrato nuevo de esta cuenta espera este bloqueo (su clave foránea lo pide).
       await tx.$queryRaw`SELECT id FROM "Arrendador" WHERE id = ${id}::uuid FOR UPDATE`;
       await this.exigirSinVigentes(tx, id);
@@ -115,6 +161,7 @@ export class BajaService {
       ) {
         throw faltanDocumentos();
       }
+      if (await quedaEnElPortal(tx, id)) return null;
       const ahora = new Date();
       const { count } = await tx.arrendador.updateMany({
         where: {
@@ -129,6 +176,7 @@ export class BajaService {
           telefono: '',
           cedula: null,
           llave_breb: null,
+          matricula_arrendador: null,
           contrasena_hash: '',
           foto_cedula_nit_url: null,
           correo_verificado_en: null,
@@ -164,33 +212,20 @@ export class BajaService {
           propuesta: Prisma.DbNull,
         },
       });
+      await olvidarLoPublicado(tx, id);
       // Las fotos de la ficha ya no le sirven a nadie; las de cada entrega son otra copia y se quedan.
-      return tx.fotoUnidad.updateManyAndReturn({
+      const fotos = await tx.fotoUnidad.updateManyAndReturn({
         where: {
           retirada_en: null,
           unidad: { inmueble: { arrendador_id: id } },
         },
         data: { retirada_en: ahora },
-        select: { ruta: true },
+        select: { ruta: true, miniatura_ruta: true },
       });
-    });
-
-    await borrarFotoPropia(
-      this.almacenamiento,
-      cuenta.foto_cedula_nit_url,
-      `arrendadores/${id}/`,
-      this.logger,
-      'la foto de la cédula de una cuenta cerrada',
-    );
-    for (const { ruta } of fotos) {
-      await borrarFotoPropia(
-        this.almacenamiento,
-        ruta,
-        'inmuebles/',
-        this.logger,
-        'una foto de la ficha de una cuenta cerrada',
+      return fotos.flatMap(({ ruta, miniatura_ruta }) =>
+        miniatura_ruta ? [ruta, miniatura_ruta] : [ruta],
       );
-    }
+    });
   }
 
   private async exigirSinVigentes(
@@ -290,7 +325,10 @@ export class BajaService {
     });
     await this.exigirContrasena(contrasena, cuenta.contrasena_hash);
 
-    const archivos = await this.prisma.$transaction(async (tx) => {
+    const archivos = await cederElPaso(this.prisma, async (tx) => {
+      // Lo que esté preguntando, escribiendo o guardando termina antes; lo que llegue después ya la ve cerrada.
+      await tx.$queryRaw`SELECT id FROM "Inquilino" WHERE id = ${id}::uuid FOR UPDATE`;
+      await olvidarLoQueBuscaba(tx, id);
       const ahora = new Date();
       const { count } = await tx.inquilino.updateMany({
         where: {

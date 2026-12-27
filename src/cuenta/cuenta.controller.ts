@@ -111,7 +111,7 @@ export class CuentaController {
   @ApiOperation({
     summary: 'Cerrar la cuenta y borrar los datos personales',
     description:
-      'Borra nombre, correo, teléfono, cédula, contraseña y foto de la cédula de la cuenta. Conserva contratos, pagos, recibos, el registro de cambios y los PDF. No se puede deshacer. Quien vive en arriendo puede hacerlo con un contrato activo (se le avisa a quien arrienda); quien arrienda, no.',
+      'Borra nombre, correo, teléfono, cédula, contraseña y foto de la cédula de la cuenta. Conserva contratos, pagos, recibos, el registro de cambios y los PDF. No se puede deshacer. Quien vive en arriendo puede hacerlo con un contrato activo (se le avisa a quien arrienda); quien arrienda, no. Lo del portal se cierra primero: los anuncios se quitan, las conversaciones se cierran, las visitas se cancelan y se borran los mensajes que escribió, lo que guardó y a quién bloqueó.',
   })
   @ApiOkResponse({ type: CuentaCerradaDto })
   @ApiBadRequestResponse({
@@ -127,7 +127,7 @@ export class CuentaController {
   })
   @ApiServiceUnavailableResponse({
     description:
-      'DOCUMENTOS_SIN_GENERAR: no se pudo hacer un recibo o documento que faltaba. La cuenta sigue abierta.',
+      'DOCUMENTOS_SIN_GENERAR: no se pudo hacer un recibo o documento que faltaba. La cuenta sigue abierta. CUENTA_OCUPADA: algo se estaba guardando a la vez; se puede intentar de nuevo.',
   })
   darDeBaja(
     @TitularActual() titular: Titular,
