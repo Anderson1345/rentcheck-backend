@@ -65,8 +65,20 @@ const Listar = () =>
     ApiNotFoundResponse({ description: 'El portal está apagado.' }),
   );
 
-const SIN_BLOQUEO =
-  'El bloqueo no existe, ya se quitó o no lo pusiste tú, o el portal está apagado.';
+const QuitarDeLaLista = () =>
+  applyDecorators(
+    ApiOperation({
+      summary: 'Quitar uno de la lista de quienes bloqueaste',
+      description:
+        'Si la otra persona también bloqueó, siguen sin poder escribirse.',
+    }),
+    ApiOkResponse({ type: BloqueoDto, example: { bloqueado: false } }),
+    ApiNotFoundResponse({
+      description:
+        'El bloqueo no existe, ya se quitó o no lo pusiste tú, o el portal está apagado.',
+    }),
+  );
+
 const SIN_CONVERSACION =
   'La conversación no existe o es de otras personas, o el portal está apagado.';
 const SIN_ANUNCIO =
@@ -104,7 +116,7 @@ export class BloqueoArrendadorController {
   }
 
   @Delete('bloqueos/:id')
-  @Quitar(SIN_BLOQUEO)
+  @QuitarDeLaLista()
   quitarUno(
     @Param('id', ParseIdPipe) id: string,
     @ArrendadorActual() yo: string,
@@ -145,7 +157,7 @@ export class BloqueoInquilinoController {
   }
 
   @Delete('bloqueos/:id')
-  @Quitar(SIN_BLOQUEO)
+  @QuitarDeLaLista()
   quitarUno(
     @Param('id', ParseIdPipe) id: string,
     @InquilinoActual() yo: string,
