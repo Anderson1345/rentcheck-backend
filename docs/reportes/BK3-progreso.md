@@ -1,9 +1,9 @@
 # BK3 — progreso
 
-Estado: EN CURSO
+Estado: TERMINADO
 
 - Inicio: 2026-12-26 16:53 UTC
-- Fase actual: H9 (cierre)
+- Fase actual: ninguna. El reporte es docs/reportes/BK3.md
 - Retomado: 2026-12-26 19:52 UTC, 2026-12-27 00:53 UTC, 2026-12-27 05:53 UTC
 
 | Fase | Estado | Commit |
@@ -17,7 +17,7 @@ Estado: EN CURSO
 | H6 | hecha y revisada | `14f6f7f`, `fcffaeb`, `99bbd69`, `420edb9`, `test/avisame*`, `entender`, `historia-lugar` |
 | H7 | hecha y revisada | `0252e79`, `92db232`, `test/conversacion-contrato`, `anuncio-contrato` |
 | H8 | hecha y revisada | `a6595fd`…`17fa409`, `d9d4adc`, `test/cuenta-portal*`, `tareas-portal`, `limpieza-portal` |
-| H9 | en curso | |
+| H9 | hecha | `1ae8b73`…`63cc3e1`, `test/cruces-portal`, `cruce-contrato`, `cuenta-cerrada-en-camino`, `portal-hechos`, `documentos-a-la-vez` |
 
 ## Decisiones y pendientes para el reporte
 
