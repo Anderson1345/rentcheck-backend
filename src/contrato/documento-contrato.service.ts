@@ -12,6 +12,7 @@ import { AlmacenamientoService } from '../almacenamiento/almacenamiento.service'
 import { extensionDeComprobante } from '../common/comprobante-tipo.util';
 import { elArrendador, registrarHecho } from '../hecho/registrar-hecho';
 import { PrismaService } from '../prisma/prisma.service';
+import { ColaPorClave } from '../recibo/cola-por-clave';
 import { construirTextoContrato } from './plantillas-contrato';
 import { construirTextoOtrosi } from './plantillas-otrosi';
 import { generarPdfContrato } from './pdf-contrato';
@@ -143,6 +144,7 @@ function esRutaYaExistente(error: unknown): boolean {
 @Injectable()
 export class DocumentoContratoService {
   private readonly logger = new Logger(DocumentoContratoService.name);
+  private readonly cola = new ColaPorClave();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -457,6 +459,28 @@ export class DocumentoContratoService {
   }
 
   /**
+   * La fila y, si es el original, su ruta en el contrato. De a uno por contrato: entre las dos el contrato parece corregido, y
+   * quien leyó en ese momento haría otro original igual. Al esperar, ve que ya está (BK3 H9).
+   */
+  private async guardar(
+    contrato: ContratoParaDocumentos,
+    { tipo, vinculo, correccion }: DocumentoPendiente,
+    buffer: Buffer,
+  ) {
+    const registrado = await this.registrarDocumento(
+      contrato.id,
+      tipo,
+      buffer,
+      vinculo,
+      correccion,
+    );
+    if (registrado.creado && tipo === TipoDocumentoContrato.CONTRATO_ORIGINAL) {
+      await this.asegurarRutaDelContrato(contrato, registrado.documento.ruta);
+    }
+    return registrado;
+  }
+
+  /**
    * Genera SOLO lo que falta: el contrato original si no existe y un otrosí
    * por cada incremento o prórroga sin documento. Nunca sobrescribe ni borra.
    * Se detiene en el primer fallo para no romper el orden de las versiones.
@@ -487,21 +511,15 @@ export class DocumentoContratoService {
         const buffer = await this.generarPdf(
           pendiente.construirTexto(new Date()),
         );
-        const { documento, creado } = await this.registrarDocumento(
+        const { documento, creado } = await this.cola.ejecutar(
           contrato.id,
-          pendiente.tipo,
-          buffer,
-          pendiente.vinculo,
-          pendiente.correccion ?? false,
+          () => this.guardar(contrato, pendiente, buffer),
         );
         if (!creado) {
           yaExistian += 1;
           continue;
         }
         generados.push({ tipo: documento.tipo, version: documento.version });
-        if (documento.tipo === TipoDocumentoContrato.CONTRATO_ORIGINAL) {
-          await this.asegurarRutaDelContrato(contrato, documento.ruta);
-        }
       } catch (error) {
         fallo = error;
         this.logger.error(

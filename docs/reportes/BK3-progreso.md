@@ -29,3 +29,5 @@ Estado: EN CURSO
 - «Con paz y salvo» en la historia es `true` o `null`, nunca `false`: no se da a entender que hubo una deuda.
 - `test/idempotencia` («un error de validación de negocio…») falla entre las 7 p. m. y la medianoche de Bogotá si la máquina está en UTC: su `ayerLocal()` usa la hora de la máquina. Ya pasaba en `main`; no se cambió porque el encargo no lo pide.
 - Hueco cerrado al unir H8: un reporte en camino guardaba su texto después de cerrarse la cuenta.
+- H9: la segunda corrida completa encontró dos «originales» del mismo contrato si se pedían a la vez (ya pasaba en `main`). Arreglado, con `test/documentos-a-la-vez`.
+- H9: faltaba `test/portal-hechos`, que `test/hechos` daba por hecha. Escrita.
