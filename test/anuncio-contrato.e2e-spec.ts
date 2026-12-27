@@ -1,5 +1,6 @@
 import { SELECT_LUGAR, visibilidadDe } from '../src/anuncio/visibilidad';
 import { Conversando, enHoras, pregunta } from './conversacion.datos';
+import { enFila, esperandoBloqueo } from './conversacion-contrato.datos';
 import {
   type AnuncioDePrueba,
   anuncioPublicado,
@@ -225,6 +226,29 @@ describe('Todo contrato nuevo cierra el anuncio de su unidad (BK3 H7)', () => {
     expect(otro.se_ve).toBe(true);
   });
 
+  it('si quien vive ahí decide quedarse, el anuncio que ya estaba no se ve ni se puede activar', async () => {
+    const { ruta, unidadId } = await unidadConFicha(e);
+    const contrato = idDe(await nuevo(unidadId).expect(201));
+    // La foto es de antes de que viviera alguien ahí.
+    await prueba.prisma.fotoUnidad.updateMany({
+      where: { unidad_id: unidadId },
+      data: { tomada_en: new Date(enDias(-60)) },
+    });
+    await e.post(`/contratos/${contrato}/aviso-no-renovacion`).expect(201);
+    const anuncio = idDe(await e.post(`${ruta}/anuncio`).expect(201));
+    await e
+      .post(`/contratos/${contrato}/cancelar-aviso-no-renovacion`)
+      .expect(201);
+    expect(cuerpo(await e.get(`${ruta}/anuncio`)).anuncio).toMatchObject({
+      se_ve: false,
+      no_se_ve_por: ['UNIDAD_OCUPADA'],
+    });
+    await e.post(`/anuncios/${anuncio}/pausar`).expect(200);
+    expect(
+      cuerpo(await e.post(`/anuncios/${anuncio}/activar`).expect(409)).codigo,
+    ).toBe('UNIDAD_OCUPADA');
+  });
+
   describe('a la vez', () => {
     const seVen = async () => {
       const filas = await prueba.prisma.anuncio.findMany({
@@ -241,48 +265,102 @@ describe('Todo contrato nuevo cierra el anuncio de su unidad (BK3 H7)', () => {
         se_ve: visibilidadDe(fila, new Date()).se_ve,
       }));
     };
-    const espera = (ms: number) =>
-      new Promise<void>((resolve) => setTimeout(resolve, ms));
-
-    it.each([
+    const CAMINOS = [
       ['uno nuevo', (id: string) => nuevo(id)],
       ['uno que ya existía', (id: string) => existente(id)],
-    ])(
-      'publicar y crear %s: nunca queda abierto el de una unidad ocupada',
+    ] as const;
+    const unidadOcupada = async (contratos = 1) => {
+      expect(await prueba.prisma.contrato.count()).toBe(contratos);
+      for (const { sinCerrar, se_ve } of await seVen()) {
+        expect([sinCerrar, se_ve]).toEqual([false, false]);
+      }
+    };
+
+    it.each(CAMINOS)(
+      'publicar justo antes de crear %s: se alcanza a publicar y se cierra',
       async (_caso, crear) => {
-        const gano = new Set<string>();
-        for (let i = 0; i < 12; i += 1) {
-          // Otra cuenta cada vez: desde la sexta vivienda piden una matrícula.
-          e = await Escenario.crear(prueba.app);
-          const { unidadId, ruta } = await unidadConFicha(e);
-          // Publicar limpia las fotos y crear arma lo suyo: se corre el que empieza para que gane cada uno alguna vez.
-          const publicar = async () => {
-            await espera(i % 3 === 0 ? 0 : i * 3);
-            return e.post(`${ruta}/anuncio`);
-          };
-          const arrendar = async () => {
-            await espera(i % 3 === 0 ? i * 10 : 0);
-            return crear(unidadId);
-          };
-          const [publicado, contrato] = await Promise.all(
-            i % 2 === 0
-              ? [publicar(), arrendar()]
-              : [arrendar(), publicar()].reverse(),
-          );
-          expect(contrato.status).toBe(201);
-          expect([201, 409]).toContain(publicado.status);
-          if (publicado.status === 409) {
-            expect(cuerpo(publicado).codigo).toBe('UNIDAD_OCUPADA');
-          }
-          gano.add(publicado.status === 201 ? 'publicar' : 'contrato');
-          for (const { sinCerrar, se_ve } of await seVen()) {
-            expect([sinCerrar, se_ve]).toEqual([false, false]);
-          }
-        }
-        expect([...gano].sort()).toEqual(['contrato', 'publicar']);
+        const { unidadId, ruta } = await unidadConFicha(e);
+        const [publicado, contrato] = await enFila(
+          prueba.prisma,
+          { tabla: 'Unidad', id: unidadId },
+          () => e.post(`${ruta}/anuncio`),
+          () => crear(unidadId),
+        );
+        expect([publicado.status, contrato.status]).toEqual([201, 201]);
+        await unidadOcupada();
+        expect(await prueba.prisma.anuncio.count()).toBe(1);
       },
-      120_000,
     );
+
+    it.each(CAMINOS)(
+      'crear %s justo antes de publicar: ya no se puede publicar',
+      async (_caso, crear) => {
+        const { unidadId, ruta } = await unidadConFicha(e);
+        const [contrato, publicado] = await enFila(
+          prueba.prisma,
+          { tabla: 'Unidad', id: unidadId },
+          () => crear(unidadId),
+          () => e.post(`${ruta}/anuncio`),
+        );
+        expect(contrato.status).toBe(201);
+        expect([publicado.status, cuerpo(publicado).codigo]).toEqual([
+          409,
+          'UNIDAD_OCUPADA',
+        ]);
+        expect(await prueba.prisma.anuncio.count()).toBe(0);
+      },
+    );
+
+    it('aceptar una invitación mientras se publica, en los dos órdenes', async () => {
+      for (const publicaPrimero of [true, false]) {
+        e = await Escenario.crear(prueba.app);
+        const { unidadId, ruta } = await unidadConFicha(e);
+        const responder = await invitacionTomada(unidadId);
+        const publicar = () => e.post(`${ruta}/anuncio`);
+        const aceptar = () => responder('ES_QUIEN_ME_ARRIENDA');
+        const r = await enFila(
+          prueba.prisma,
+          { tabla: 'Unidad', id: unidadId },
+          publicaPrimero ? publicar : aceptar,
+          publicaPrimero ? aceptar : publicar,
+        );
+        expect(r.map(({ status }) => status)).toEqual(
+          publicaPrimero ? [201, 200] : [200, 409],
+        );
+        await unidadOcupada(publicaPrimero ? 1 : 2);
+      }
+    });
+
+    it('sin nada que las ordene, muchas veces', async () => {
+      for (let i = 0; i < 10; i += 1) {
+        // Otra cuenta cada vez: desde la sexta vivienda piden una matrícula.
+        e = await Escenario.crear(prueba.app);
+        const { unidadId, ruta } = await unidadConFicha(e);
+        const [publicado, contrato] = await Promise.all([
+          e.post(`${ruta}/anuncio`),
+          i % 2 ? nuevo(unidadId) : existente(unidadId),
+        ]);
+        expect(contrato.status).toBe(201);
+        expect([201, 409]).toContain(publicado.status);
+        await unidadOcupada(i + 1);
+      }
+    }, 60_000);
+
+    it('quien guarda el anuncio justo cuando le hacen el contrato no se traba con él', async () => {
+      const c = await Conversando.crear(prueba, e);
+      let creando!: Promise<{ status: number }>;
+      // Los mismos dos bloqueos de guardar, en su orden: la cuenta y después el anuncio.
+      await prueba.prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "Inquilino" WHERE id = ${c.persona.id}::uuid FOR NO KEY UPDATE`;
+        creando = Promise.resolve(
+          nuevo(c.anuncio.unidadId, { conversacion_id: c.id }),
+        );
+        await esperandoBloqueo(prueba.prisma, 1);
+        await tx.$queryRaw`SELECT id FROM "Anuncio" WHERE id = ${c.anuncio.id}::uuid FOR KEY SHARE`;
+      });
+      expect((await creando).status).toBe(201);
+      expect((await anuncioDe(c.anuncio.id)).estado).toBe('CERRADO');
+    });
 
     it('con quien escribe, visita, guarda, pregunta o quita el anuncio: nadie se traba y todo queda cerrado una vez', async () => {
       for (let i = 0; i < 6; i += 1) {

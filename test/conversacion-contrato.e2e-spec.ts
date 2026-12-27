@@ -1,4 +1,5 @@
 import { DocumentoContratoService } from '../src/contrato/documento-contrato.service';
+import { enFila } from './conversacion-contrato.datos';
 import {
   CELULAR_DE_QUIEN_BUSCA,
   Conversando,
@@ -262,21 +263,7 @@ describe('De la conversación al contrato (BK3 H7)', () => {
           ),
         ),
       ).toBe('CONVERSACION_DE_OTRA_UNIDAD');
-      await e.post(
-        `/inquilino/conversaciones/${c.id}/bloqueo`,
-        {},
-        c.persona.token,
-      );
-      await prueba.prisma.bloqueo.createMany({
-        data: [
-          {
-            arrendador_id: e.arrendadorId,
-            inquilino_id: c.persona.id,
-            bloqueado_por: 'INQUILINO',
-          },
-        ],
-        skipDuplicates: true,
-      });
+      await c.post('busca', '/bloqueo').expect(200);
       expect(
         codigo(await intentar({ conversacion_id: c.id }).expect(409)),
       ).toBe('NO_PUEDES_ESCRIBIR');
@@ -374,7 +361,14 @@ describe('De la conversación al contrato (BK3 H7)', () => {
         },
       });
       const texto = JSON.stringify(r.body);
-      for (const dato of [RECAUDO, cedula, `contratos/${contratoId}`]) {
+      for (const dato of [
+        RECAUDO,
+        cedula,
+        `contratos/${contratoId}`,
+        LUGAR_PRIVADO.direccion,
+        LUGAR_PRIVADO.unidad,
+        'Quintanilla',
+      ]) {
         expect(texto).not.toContain(dato);
       }
       // Antes de aceptar, por ningún otro lado.
@@ -619,44 +613,103 @@ describe('De la conversación al contrato (BK3 H7)', () => {
       expect((await enLaBase(contratoId)).inquilino_id).toBe(c.persona.id);
     });
 
-    it('aceptar mientras se corrige: nunca queda aceptado lo que no vio', async () => {
-      const gano = new Set<string>();
-      for (let i = 0; i < 10; i += 1) {
-        const { c, cedula, contratoId } = await conContrato();
-        const espera = (ms: number) =>
-          new Promise<void>((resolve) => setTimeout(resolve, ms));
-        const [aceptada, corregida] = await Promise.all([
-          espera(i % 2 ? 6 : 0).then(() =>
-            aceptar(c, cedula, { documento_version: 1 }),
-          ),
-          espera(i % 2 ? 0 : 6).then(() =>
-            i % 3
-              ? e.patch(`/contratos/${contratoId}/inquilino`, {
-                  cedula: cedulaNueva(),
-                })
-              : e.patch(`/contratos/${contratoId}`, {
-                  canon_centavos: 2_000_000,
-                }),
-          ),
-        ]);
-        const contrato = await enLaBase(contratoId);
-        if (aceptada.status === 200) {
-          gano.add('aceptar');
+    describe('mientras quien arrienda lo corrige', () => {
+      const CORRECCIONES = [
+        [
+          'la cédula',
+          (id: string) =>
+            e.patch(`/contratos/${id}/inquilino`, { cedula: cedulaNueva() }),
+        ],
+        [
+          'el arriendo',
+          (id: string) =>
+            e.patch(`/contratos/${id}`, { canon_centavos: 2_000_000 }),
+        ],
+      ] as const;
+
+      it.each(CORRECCIONES)(
+        'si %s se corrige primero, no se acepta lo que no vio',
+        async (_que, corregir) => {
+          const { c, cedula, contratoId } = await conContrato();
+          const [corregida, aceptada] = await enFila(
+            prueba.prisma,
+            { tabla: 'Contrato', id: contratoId },
+            () => corregir(contratoId),
+            () => aceptar(c, cedula, { documento_version: 1 }),
+          );
+          expect(corregida.status).toBe(200);
+          expect([404, 409]).toContain(aceptada.status);
+          expect((await enLaBase(contratoId)).vinculado_en).toBeNull();
+        },
+      );
+
+      it.each(CORRECCIONES)(
+        'si se acepta primero, %s ya no se corrige',
+        async (_que, corregir) => {
+          const { c, cedula, contratoId } = await conContrato();
+          const [aceptada, corregida] = await enFila(
+            prueba.prisma,
+            { tabla: 'Contrato', id: contratoId },
+            () => aceptar(c, cedula, { documento_version: 1 }),
+            () => corregir(contratoId),
+          );
+          expect(aceptada.status).toBe(200);
           expect(codigo(corregida)).toBe('CONTRATO_YA_VINCULADO');
-          expect(contrato).toMatchObject({
+          expect(await enLaBase(contratoId)).toMatchObject({
             inquilino_id: c.persona.id,
             inquilino_cedula: cedula,
             canon_centavos: 1_000_000,
           });
-        } else {
-          gano.add('corregir');
-          expect(corregida.status).toBe(200);
-          expect([404, 409]).toContain(aceptada.status);
-          expect(contrato.vinculado_en).toBeNull();
+        },
+      );
+
+      it('un PDF que se estaba haciendo con lo de antes no cuenta como el vigente', async () => {
+        const c = await Conversando.crear(prueba, e);
+        const cedula = cedulaNueva();
+        const servicio = prueba.app.get<DocumentoContratoService>(
+          DocumentoContratoService,
+          { strict: false },
+        );
+        const generar = servicio.generarPdf.bind(servicio) as (
+          texto: string,
+        ) => Promise<Buffer>;
+        let corregido: Promise<unknown> | undefined;
+        const espia = jest
+          .spyOn(servicio, 'generarPdf')
+          .mockImplementationOnce(async (texto) => {
+            // Lo corrigen justo mientras se hace el primero, y el PDF de la corrección falla.
+            const { id } = await prueba.prisma.contrato.findFirstOrThrow({
+              where: { unidad_id: c.anuncio.unidadId },
+            });
+            corregido = e
+              .patch(`/contratos/${id}`, { canon_centavos: 1_300_000 })
+              .expect(200);
+            await corregido;
+            return generar(texto);
+          })
+          .mockRejectedValueOnce(new Error('sin PDF'));
+        try {
+          const contratoId = idDe(
+            await crear(c.anuncio.unidadId, cedula, {
+              conversacion_id: c.id,
+            }).expect(201),
+          );
+          expect(await visto(c)).toMatchObject({
+            canon_centavos: 1_300_000,
+            documento: null,
+          });
+          expect(codigo(await aceptar(c, cedula).expect(409))).toBe(
+            'CONTRATO_SIN_DOCUMENTO',
+          );
+          await e
+            .post(`/contratos/${contratoId}/documentos/regenerar`)
+            .expect(201);
+          await aceptar(c, cedula, { documento_version: 2 }).expect(200);
+        } finally {
+          espia.mockRestore();
         }
-      }
-      expect([...gano].sort()).toEqual(['aceptar', 'corregir']);
-    }, 60_000);
+      });
+    });
 
     it('aceptar mientras escriben, cancelan la visita o cierran la conversación: nadie se traba', async () => {
       for (let i = 0; i < 6; i += 1) {
