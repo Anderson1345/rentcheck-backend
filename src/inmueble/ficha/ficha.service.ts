@@ -35,6 +35,7 @@ import {
   type AlCrear,
   IdempotenciaService,
 } from '../../idempotencia/idempotencia.service';
+import { bloquearQuienArrienda } from '../../mi-arriendo/bloquear-arriendo-propio';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
   ActualizarFichaDto,
@@ -454,7 +455,10 @@ export class FichaService {
     return { id, unidad_id: unidadId, retirada_en: null };
   }
 
-  /** Transacción con la unidad bloqueada (el mismo bloqueo que toma crear un contrato) y comprobada como propia. */
+  /**
+   * Transacción con la unidad bloqueada (el mismo bloqueo que toma crear un contrato) y comprobada como propia. Si la cuenta
+   * se cerró mientras llegaba, no queda nada: la baja ya borró sus fotos.
+   */
   private enLaUnidad<R>(
     donde: UnidadDe,
     hacer: (
@@ -468,7 +472,9 @@ export class FichaService {
         where: this.propia(donde),
         select: SELECT_BLOQUEADA,
       });
-      if (!unidad) throw noEsta('Unidad');
+      if (!unidad || !(await bloquearQuienArrienda(tx, donde.arrendadorId))) {
+        throw noEsta('Unidad');
+      }
       return hacer(tx, unidad);
     });
   }
