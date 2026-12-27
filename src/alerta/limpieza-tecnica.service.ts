@@ -125,7 +125,8 @@ export class LimpiezaTecnicaService {
 
   /**
    * Las que se cerraron antes de `corte` sin llegar a un contrato, con sus mensajes y visitas. Una con un reporte por revisar
-   * espera: es lo único que tiene quien revisa. La que alguien esté usando se deja para mañana.
+   * espera: es lo único que tiene quien revisa. La que alguien esté usando, o el anuncio que estén reportando, se deja para
+   * mañana.
    */
   private async conversacionesViejas(corte: Date): Promise<number> {
     let borradas = 0;
@@ -133,6 +134,7 @@ export class LimpiezaTecnicaService {
       const { lote, count } = await this.prisma.$transaction(async (tx) => {
         const lote = await tx.$queryRaw<{ id: string }[]>`
           SELECT c.id FROM "Conversacion" c
+          JOIN "Anuncio" a ON a.id = c.anuncio_id
           WHERE c.estado = ${EstadoConversacion.CERRADA}::"EstadoConversacion"
             AND c.cerrada_en < ${corte}
             AND c.contrato_id IS NULL
@@ -142,8 +144,9 @@ export class LimpiezaTecnicaService {
                 AND r.anuncio_id = c.anuncio_id AND r.inquilino_id = c.inquilino_id)
           ORDER BY c.cerrada_en
           LIMIT ${LOTE_DE_CONVERSACIONES}
-          FOR UPDATE OF c SKIP LOCKED`;
-        // Un reporte nuevo que nombre la conversación espera por ella; uno que ya entró se ve aquí.
+          FOR UPDATE OF c SKIP LOCKED
+          FOR KEY SHARE OF a SKIP LOCKED`;
+        // Un reporte nuevo espera por el anuncio, y ya no encuentra la conversación; uno que ya entró se ve aquí.
         const { count } = await tx.conversacion.deleteMany({
           where: {
             id: { in: lote.map(({ id }) => id) },
