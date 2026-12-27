@@ -83,7 +83,7 @@ export class ArrendadorService {
     }
 
     const arrendador = await this.prisma.arrendador.update({
-      where: { id: arrendadorId },
+      where: { id: arrendadorId, baja_en: null },
       data,
       select: CAMPOS_PERFIL,
     });
@@ -118,7 +118,7 @@ export class ArrendadorService {
       guardar: async (rutaNueva) =>
         (
           await this.prisma.arrendador.updateMany({
-            where: { id: arrendadorId },
+            where: { id: arrendadorId, baja_en: null },
             data: { foto_cedula_nit_url: rutaNueva },
           })
         ).count > 0

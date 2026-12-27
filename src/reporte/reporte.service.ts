@@ -50,7 +50,7 @@ export class ReporteService {
       const [yo] = await tx.$queryRaw<{ baja_en: Date | null }[]>`
         SELECT baja_en FROM "Inquilino" WHERE id = ${inquilinoId}::uuid FOR KEY SHARE`;
       if (yo?.baja_en !== null) throw anuncioNoEsta();
-      await bloquearAnuncio(tx, anuncio.id);
+      if (!(await bloquearAnuncio(tx, anuncio.id))) throw anuncioNoEsta();
       const conversacion = await tx.conversacion.findUnique({
         where: { anuncio_id_inquilino_id: quienYCual },
         select: { id: true },

@@ -70,7 +70,7 @@ export class InquilinoPerfilService {
     if (dto.telefono !== undefined) data.telefono = dto.telefono;
 
     const resultado = await this.prisma.inquilino.updateMany({
-      where: { id: inquilinoId },
+      where: { id: inquilinoId, baja_en: null },
       data,
     });
     if (resultado.count === 0) {
@@ -99,7 +99,7 @@ export class InquilinoPerfilService {
       guardar: async (rutaNueva) =>
         (
           await this.prisma.inquilino.updateMany({
-            where: { id: inquilinoId },
+            where: { id: inquilinoId, baja_en: null },
             data: { foto_cedula_url: rutaNueva },
           })
         ).count > 0

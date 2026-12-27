@@ -69,6 +69,12 @@ export class VinculacionContratoService {
     if (contrato.estado === EstadoContrato.CANCELADO) {
       throw errorCodigoNoValido();
     }
+    // Si la cuenta se está cerrando, el contrato no puede quedar en ella: nadie más lo podría volver a unir.
+    const [cuentaAbierta] = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM "Inquilino" WHERE id = ${inquilinoId}::uuid AND baja_en IS NULL FOR KEY SHARE`;
+    if (!cuentaAbierta) {
+      throw errorCodigoNoValido();
+    }
     if (deQuien.id !== inquilinoId) {
       const cuenta = await tx.inquilino.findUniqueOrThrow({
         where: { id: inquilinoId },

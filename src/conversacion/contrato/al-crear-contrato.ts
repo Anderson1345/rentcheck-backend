@@ -12,6 +12,7 @@ import {
   type ClienteDeTransaccion,
   elArrendador,
 } from '../../hecho/registrar-hecho';
+import { bloquearQuienArrienda } from '../../mi-arriendo/bloquear-arriendo-propio';
 import { avisarSiempre } from '../avisar';
 import {
   bloquearCuentas,
@@ -39,11 +40,10 @@ export async function alCrearContrato(
   conversacionId?: string,
 ): Promise<void> {
   const { id, unidad_id, arrendador_id } = contrato;
-  // Crearlo ya esperó a quien estuviera cerrando la cuenta, y desde aquí nadie más la cierra: basta con mirar cómo quedó.
-  const abierta = await tx.arrendador.count({
-    where: { id: arrendador_id, baja_en: null },
-  });
-  if (abierta === 0) throw new NotFoundException('Unidad no encontrada');
+  // La baja de quien arrienda pudo terminar mientras este contrato esperaba: una cuenta cerrada no arrienda.
+  if (!(await bloquearQuienArrienda(tx, arrendador_id))) {
+    throw new NotFoundException('Unidad no encontrada');
+  }
   if (conversacionId) {
     // Las cuentas antes que el anuncio, como quien pregunta o guarda: al revés se trabarían.
     await bloquearCuentas(

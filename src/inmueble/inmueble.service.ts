@@ -499,17 +499,6 @@ export class InmuebleService {
 
     const { eliminada, fotos } = await this.prisma.$transaction(async (tx) => {
       await bloquearUnidad(tx, unidadId);
-      // Con la unidad quieta: un contrato que se estaba creando ya se ve.
-      const contratosAsociados = await tx.contrato.count({
-        where: { unidad_id: unidadId },
-      });
-      if (contratosAsociados > 0) {
-        throw new ConflictException(
-          'No se puede eliminar: esta unidad tiene contratos asociados',
-        );
-      }
-      // Quien esté preguntando o reportando termina antes, y también se ve.
-      await tx.$queryRaw`SELECT id FROM "Anuncio" WHERE unidad_id = ${unidadId}::uuid ORDER BY id FOR UPDATE`;
       await quitarAnunciosDeUnidad(tx, unidadId);
       const fotos = await tx.fotoUnidad.findMany({
         where: { unidad_id: unidadId, retirada_en: null },
