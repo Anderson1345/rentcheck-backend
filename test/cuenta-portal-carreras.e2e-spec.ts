@@ -258,45 +258,97 @@ describe('Cerrar la cuenta mientras pasa algo en el portal (BK3 H8)', () => {
     }
   }, 90_000);
 
+  /**
+   * El cruce exacto, sin depender de la suerte: la otra petición tiene una fila suya y ya espera la cuenta, y la baja, con la
+   * cuenta, llega a esa fila. PostgreSQL cancelaría a la que esperó primero: tiene que soltar la baja antes.
+   */
   it.each([
-    ['ARRENDADOR', 'Arrendador', 'Anuncio'],
-    ['INQUILINO', 'Inquilino', 'Conversacion'],
+    ['ARRENDADOR', 'Arrendador', 'Anuncio', 'CodigoCorreo'],
+    ['INQUILINO', 'Inquilino', 'Conversacion', 'Conversacion'],
   ] as const)(
-    '%s: si otra petición tiene bloqueado lo suyo y después necesita la cuenta, la que espera y repite es la baja',
-    async (rol, cuenta, tabla) => {
-      const c = await Conversando.crear(prueba, e);
+    '%s: si se traba con otra petición, la que suelta y repite es la baja; la otra termina bien',
+    async (rol, cuenta, tabla, freno) => {
+      const { prisma } = prueba;
+      const persona = await quienBusca(e);
+      const suyas = [
+        await Conversando.crear(prueba, e, { persona }),
+        await Conversando.crear(prueba, e, { persona }),
+      ].sort((a, b) => a.id.localeCompare(b.id));
       const quien =
-        rol === 'ARRENDADOR'
-          ? { id: e.arrendadorId, token: e.token }
-          : c.persona;
-      const fila = rol === 'ARRENDADOR' ? c.anuncio.id : c.id;
+        rol === 'ARRENDADOR' ? { id: e.arrendadorId, token: e.token } : persona;
+      let fila = suyas[1].id;
+      let filaDelFreno = suyas[0].id;
       if (rol === 'ARRENDADOR') {
         // Ya cerrado: la baja no lo toca hasta tener la cuenta bloqueada.
+        fila = suyas[0].anuncio.id;
         await e.post(`/anuncios/${fila}/quitar`).expect(200);
+        const { correo } = await prisma.arrendador.findUniqueOrThrow({
+          where: { id: quien.id },
+        });
+        ({ id: filaDelFreno } = await prisma.codigoCorreo.create({
+          data: {
+            correo,
+            proposito: 'RECUPERACION',
+            codigo_hash: 'x',
+            expira_en: new Date(),
+          },
+        }));
       }
-      let tomada = () => {};
-      const yaTomada = new Promise<void>((listo) => (tomada = listo));
-      const otra = prueba.prisma.$transaction(
-        async (tx) => {
-          await tx.$queryRawUnsafe(
-            `SELECT id FROM "${tabla}" WHERE id = $1::uuid FOR UPDATE`,
-            fila,
-          );
-          tomada();
-          await pausa(700);
-          await tx.$queryRawUnsafe(
-            `SELECT id FROM "${cuenta}" WHERE id = $1::uuid FOR KEY SHARE`,
+      /** Toma una fila, espera lo que se le diga y, si le toca, pide la cuenta. */
+      const tomar = (
+        de: string,
+        id: string,
+        hasta: Promise<unknown>,
+        pideLaCuenta: boolean,
+      ) => {
+        let lista = () => {};
+        const tomada = new Promise<void>((listo) => (lista = listo));
+        const termina = prisma.$transaction(
+          async (tx) => {
+            await tx.$queryRawUnsafe(
+              `SELECT id FROM "${de}" WHERE id = $1::uuid FOR UPDATE`,
+              id,
+            );
+            lista();
+            await hasta;
+            if (pideLaCuenta) {
+              await tx.$queryRawUnsafe(
+                `SELECT id FROM "${cuenta}" WHERE id = $1::uuid FOR KEY SHARE`,
+                quien.id,
+              );
+            }
+            return 'termino bien';
+          },
+          { timeout: 10_000 },
+        );
+        return { tomada, termina };
+      };
+      const laBajaTieneLaCuenta = async () => {
+        for (;;) {
+          const libres = await prisma.$queryRawUnsafe<unknown[]>(
+            `SELECT id FROM "${cuenta}" WHERE id = $1::uuid FOR KEY SHARE SKIP LOCKED`,
             quien.id,
           );
-          return 'termino';
-        },
-        { timeout: 10_000 },
+          if (libres.length === 0) return;
+          await pausa(5);
+        }
+      };
+      let bloqueada = () => {};
+      const conLaCuenta = new Promise<void>((listo) => (bloqueada = listo));
+      const otra = tomar(tabla, fila, conLaCuenta, true);
+      const frena = tomar(
+        freno,
+        filaDelFreno,
+        conLaCuenta.then(() => pausa(80)),
+        false,
       );
-      await yaTomada;
-      expect(await Promise.all([otra, baja(rol, quien.token)])).toEqual([
-        'termino',
-        200,
-      ]);
+      await Promise.all([otra.tomada, frena.tomada]);
+      const cerrada = baja(rol, quien.token);
+      await laBajaTieneLaCuenta();
+      bloqueada();
+      expect(await Promise.all([otra.termina, frena.termina, cerrada])).toEqual(
+        ['termino bien', 'termino bien', 200],
+      );
       await nadaQueda(rol, quien.id);
     },
     30_000,
