@@ -24,10 +24,10 @@ El anuncio de una unidad, si lo hay, y qué falta para publicar.
 ```json
 {
  "anuncio": {
-  "id": "2dbeeba3-…",
-  "codigo": "UCB384M2",
-  "inmueble_id": "2e13dd62-…",
-  "unidad_id": "605eff26-…",
+  "id": "aec91edd-…",
+  "codigo": "GV2EN5RN",
+  "inmueble_id": "3c362a9c-…",
+  "unidad_id": "7ca0d359-…",
   "unidad_nombre": "El de Gertrudis 8",
   "situacion": "POR_CONFIRMAR",
   "se_ve": false,
@@ -36,8 +36,8 @@ El anuncio de una unidad, si lo hay, y qué falta para publicar.
   "titulo_escrito": null,
   "descripcion": null,
   "foto": {
-   "url": "https://…/foto (vence en 1 hora)",
-   "miniatura_url": "https://…/foto (vence en 1 hora)"
+   "url": "https://… (vence en 1 hora)",
+   "miniatura_url": "https://… (vence en 1 hora)"
   },
   "fotos_que_no_salen": [],
   "al_mes": {
@@ -58,9 +58,9 @@ El anuncio de una unidad, si lo hay, y qué falta para publicar.
    ]
   },
   "libre_desde": null,
-  "publicado_en": "2026-12-27T01:36:16.806Z",
-  "confirmado_en": "2026-12-11T01:36:16.826Z",
-  "vence_en": "2026-12-26T01:36:16.826Z",
+  "publicado_en": "2026-12-27T01:59:58.374Z",
+  "confirmado_en": "2026-12-11T01:59:58.393Z",
+  "vence_en": "2026-12-26T01:59:58.393Z",
   "cerrado_en": null,
   "motivo_cierre": null,
   "revision": null,
@@ -95,8 +95,8 @@ El anuncio tal como lo ve quien busca, aunque no esté publicado. El mismo cuerp
  "barrio": "Niza",
  "fotos": [
   {
-   "url": "https://…/foto (vence en 1 hora)",
-   "miniatura_url": "https://…/foto (vence en 1 hora)"
+   "url": "https://… (vence en 1 hora)",
+   "miniatura_url": "https://… (vence en 1 hora)"
   }
  ],
  "metros_cuadrados": 54,
@@ -151,10 +151,10 @@ Publicar la unidad. El precio, las fotos y los datos salen siempre de la ficha. 
 
 ```json
 {
- "id": "fa0436a8-…",
- "codigo": "SPKG2ET4",
- "inmueble_id": "adf901b6-…",
- "unidad_id": "f2801815-…",
+ "id": "d39d3ea1-…",
+ "codigo": "VKHW5JGB",
+ "inmueble_id": "160041c6-…",
+ "unidad_id": "370908b1-…",
  "unidad_nombre": "El de Gertrudis 2",
  "situacion": "VISIBLE",
  "se_ve": true,
@@ -163,8 +163,8 @@ Publicar la unidad. El precio, las fotos y los datos salen siempre de la ficha. 
  "titulo_escrito": null,
  "descripcion": "Muy iluminado, a dos cuadras de la carrera 15.",
  "foto": {
-  "url": "https://…/foto (vence en 1 hora)",
-  "miniatura_url": "https://…/foto (vence en 1 hora)"
+  "url": "https://… (vence en 1 hora)",
+  "miniatura_url": "https://… (vence en 1 hora)"
  },
  "fotos_que_no_salen": [],
  "al_mes": {
@@ -185,9 +185,9 @@ Publicar la unidad. El precio, las fotos y los datos salen siempre de la ficha. 
   ]
  },
  "libre_desde": null,
- "publicado_en": "2026-12-27T01:36:15.146Z",
- "confirmado_en": "2026-12-27T01:36:15.146Z",
- "vence_en": "2027-01-11T01:36:15.146Z",
+ "publicado_en": "2026-12-27T01:59:56.925Z",
+ "confirmado_en": "2026-12-27T01:59:56.925Z",
+ "vence_en": "2027-01-11T01:59:56.925Z",
  "cerrado_en": null,
  "motivo_cierre": null,
  "revision": null,
@@ -211,10 +211,10 @@ Mis anuncios, con cuántas personas preguntaron y cuántas esperan respuesta. Pr
 ```json
 [
  {
-  "id": "fd9fad98-…",
-  "codigo": "NTLQQT5E",
-  "inmueble_id": "1dca0b07-…",
-  "unidad_id": "dd588edd-…",
+  "id": "05b18e11-…",
+  "codigo": "AYM4XNHS",
+  "inmueble_id": "ba23473e-…",
+  "unidad_id": "8f2d7e98-…",
   "unidad_nombre": "El de Gertrudis 14",
   "situacion": "VISIBLE",
   "se_ve": true,
@@ -223,8 +223,8 @@ Mis anuncios, con cuántas personas preguntaron y cuántas esperan respuesta. Pr
   "titulo_escrito": "Apartamento con buena luz",
   "descripcion": null,
   "foto": {
-   "url": "https://…/foto (vence en 1 hora)",
-   "miniatura_url": "https://…/foto (vence en 1 hora)"
+   "url": "https://… (vence en 1 hora)",
+   "miniatura_url": "https://… (vence en 1 hora)"
   },
   "fotos_que_no_salen": [],
   "al_mes": {
@@ -245,9 +245,9 @@ Mis anuncios, con cuántas personas preguntaron y cuántas esperan respuesta. Pr
    ]
   },
   "libre_desde": null,
-  "publicado_en": "2026-12-27T01:36:19.031Z",
-  "confirmado_en": "2026-12-27T01:36:19.100Z",
-  "vence_en": "2027-01-11T01:36:19.100Z",
+  "publicado_en": "2026-12-27T02:00:00.469Z",
+  "confirmado_en": "2026-12-27T02:00:00.548Z",
+  "vence_en": "2027-01-11T02:00:00.548Z",
   "cerrado_en": null,
   "motivo_cierre": null,
   "revision": null,
@@ -273,10 +273,10 @@ Cambiar el título o la descripción. Solo cambia lo que viene; `null` o vacío 
 
 ```json
 {
- "id": "fd9fad98-…",
- "codigo": "NTLQQT5E",
- "inmueble_id": "1dca0b07-…",
- "unidad_id": "dd588edd-…",
+ "id": "05b18e11-…",
+ "codigo": "AYM4XNHS",
+ "inmueble_id": "ba23473e-…",
+ "unidad_id": "8f2d7e98-…",
  "unidad_nombre": "El de Gertrudis 14",
  "situacion": "VISIBLE",
  "se_ve": true,
@@ -285,8 +285,8 @@ Cambiar el título o la descripción. Solo cambia lo que viene; `null` o vacío 
  "titulo_escrito": "Apartamento con buena luz",
  "descripcion": null,
  "foto": {
-  "url": "https://…/foto (vence en 1 hora)",
-  "miniatura_url": "https://…/foto (vence en 1 hora)"
+  "url": "https://… (vence en 1 hora)",
+  "miniatura_url": "https://… (vence en 1 hora)"
  },
  "fotos_que_no_salen": [],
  "al_mes": {
@@ -307,9 +307,9 @@ Cambiar el título o la descripción. Solo cambia lo que viene; `null` o vacío 
   ]
  },
  "libre_desde": null,
- "publicado_en": "2026-12-27T01:36:19.031Z",
- "confirmado_en": "2026-12-27T01:36:19.031Z",
- "vence_en": "2027-01-11T01:36:19.031Z",
+ "publicado_en": "2026-12-27T02:00:00.469Z",
+ "confirmado_en": "2026-12-27T02:00:00.469Z",
+ "vence_en": "2027-01-11T02:00:00.469Z",
  "cerrado_en": null,
  "motivo_cierre": null,
  "revision": null,
@@ -331,10 +331,10 @@ Dejar de mostrarlo por ahora.
 
 ```json
 {
- "id": "fd9fad98-…",
- "codigo": "NTLQQT5E",
- "inmueble_id": "1dca0b07-…",
- "unidad_id": "dd588edd-…",
+ "id": "05b18e11-…",
+ "codigo": "AYM4XNHS",
+ "inmueble_id": "ba23473e-…",
+ "unidad_id": "8f2d7e98-…",
  "unidad_nombre": "El de Gertrudis 14",
  "situacion": "PAUSADO",
  "se_ve": false,
@@ -343,8 +343,8 @@ Dejar de mostrarlo por ahora.
  "titulo_escrito": "Apartamento con buena luz",
  "descripcion": null,
  "foto": {
-  "url": "https://…/foto (vence en 1 hora)",
-  "miniatura_url": "https://…/foto (vence en 1 hora)"
+  "url": "https://… (vence en 1 hora)",
+  "miniatura_url": "https://… (vence en 1 hora)"
  },
  "fotos_que_no_salen": [],
  "al_mes": {
@@ -365,8 +365,8 @@ Dejar de mostrarlo por ahora.
   ]
  },
  "libre_desde": null,
- "publicado_en": "2026-12-27T01:36:19.031Z",
- "confirmado_en": "2026-12-27T01:36:19.031Z",
+ "publicado_en": "2026-12-27T02:00:00.469Z",
+ "confirmado_en": "2026-12-27T02:00:00.469Z",
  "vence_en": null,
  "cerrado_en": null,
  "motivo_cierre": null,
@@ -388,10 +388,10 @@ Volver a mostrar uno pausado. También dice que sigue libre: empieza otra vez lo
 
 ```json
 {
- "id": "fd9fad98-…",
- "codigo": "NTLQQT5E",
- "inmueble_id": "1dca0b07-…",
- "unidad_id": "dd588edd-…",
+ "id": "05b18e11-…",
+ "codigo": "AYM4XNHS",
+ "inmueble_id": "ba23473e-…",
+ "unidad_id": "8f2d7e98-…",
  "unidad_nombre": "El de Gertrudis 14",
  "situacion": "VISIBLE",
  "se_ve": true,
@@ -400,8 +400,8 @@ Volver a mostrar uno pausado. También dice que sigue libre: empieza otra vez lo
  "titulo_escrito": "Apartamento con buena luz",
  "descripcion": null,
  "foto": {
-  "url": "https://…/foto (vence en 1 hora)",
-  "miniatura_url": "https://…/foto (vence en 1 hora)"
+  "url": "https://… (vence en 1 hora)",
+  "miniatura_url": "https://… (vence en 1 hora)"
  },
  "fotos_que_no_salen": [],
  "al_mes": {
@@ -422,9 +422,9 @@ Volver a mostrar uno pausado. También dice que sigue libre: empieza otra vez lo
   ]
  },
  "libre_desde": null,
- "publicado_en": "2026-12-27T01:36:19.031Z",
- "confirmado_en": "2026-12-27T01:36:19.100Z",
- "vence_en": "2027-01-11T01:36:19.100Z",
+ "publicado_en": "2026-12-27T02:00:00.469Z",
+ "confirmado_en": "2026-12-27T02:00:00.548Z",
+ "vence_en": "2027-01-11T02:00:00.548Z",
  "cerrado_en": null,
  "motivo_cierre": null,
  "revision": null,
@@ -445,10 +445,10 @@ Confirmar que sigue libre. Empieza otra vez los 15 días que se ve sin confirmar
 
 ```json
 {
- "id": "2dbeeba3-…",
- "codigo": "UCB384M2",
- "inmueble_id": "2e13dd62-…",
- "unidad_id": "605eff26-…",
+ "id": "aec91edd-…",
+ "codigo": "GV2EN5RN",
+ "inmueble_id": "3c362a9c-…",
+ "unidad_id": "7ca0d359-…",
  "unidad_nombre": "El de Gertrudis 8",
  "situacion": "VISIBLE",
  "se_ve": true,
@@ -457,8 +457,8 @@ Confirmar que sigue libre. Empieza otra vez los 15 días que se ve sin confirmar
  "titulo_escrito": null,
  "descripcion": null,
  "foto": {
-  "url": "https://…/foto (vence en 1 hora)",
-  "miniatura_url": "https://…/foto (vence en 1 hora)"
+  "url": "https://… (vence en 1 hora)",
+  "miniatura_url": "https://… (vence en 1 hora)"
  },
  "fotos_que_no_salen": [],
  "al_mes": {
@@ -479,9 +479,9 @@ Confirmar que sigue libre. Empieza otra vez los 15 días que se ve sin confirmar
   ]
  },
  "libre_desde": null,
- "publicado_en": "2026-12-27T01:36:16.806Z",
- "confirmado_en": "2026-12-27T01:36:17.033Z",
- "vence_en": "2027-01-11T01:36:17.033Z",
+ "publicado_en": "2026-12-27T01:59:58.374Z",
+ "confirmado_en": "2026-12-27T01:59:58.573Z",
+ "vence_en": "2027-01-11T01:59:58.573Z",
  "cerrado_en": null,
  "motivo_cierre": null,
  "revision": null,
@@ -502,10 +502,10 @@ Quitar el anuncio. No se deshace. Cierra sus conversaciones, cancela las visitas
 
 ```json
 {
- "id": "fd9fad98-…",
- "codigo": "NTLQQT5E",
- "inmueble_id": "1dca0b07-…",
- "unidad_id": "dd588edd-…",
+ "id": "05b18e11-…",
+ "codigo": "AYM4XNHS",
+ "inmueble_id": "ba23473e-…",
+ "unidad_id": "8f2d7e98-…",
  "unidad_nombre": "El de Gertrudis 14",
  "situacion": "CERRADO",
  "se_ve": false,
@@ -514,8 +514,8 @@ Quitar el anuncio. No se deshace. Cierra sus conversaciones, cancela las visitas
  "titulo_escrito": "Apartamento con buena luz",
  "descripcion": null,
  "foto": {
-  "url": "https://…/foto (vence en 1 hora)",
-  "miniatura_url": "https://…/foto (vence en 1 hora)"
+  "url": "https://… (vence en 1 hora)",
+  "miniatura_url": "https://… (vence en 1 hora)"
  },
  "fotos_que_no_salen": [],
  "al_mes": {
@@ -536,10 +536,10 @@ Quitar el anuncio. No se deshace. Cierra sus conversaciones, cancela las visitas
   ]
  },
  "libre_desde": null,
- "publicado_en": "2026-12-27T01:36:19.031Z",
- "confirmado_en": "2026-12-27T01:36:19.100Z",
+ "publicado_en": "2026-12-27T02:00:00.469Z",
+ "confirmado_en": "2026-12-27T02:00:00.548Z",
  "vence_en": null,
- "cerrado_en": "2026-12-27T01:36:19.894Z",
+ "cerrado_en": "2026-12-27T02:00:01.345Z",
  "motivo_cierre": "LO_QUITO",
  "revision": null,
  "preguntaron": 1,
@@ -592,7 +592,7 @@ Contar tu versión de un anuncio en revisión. Una sola vez en cada revisión; `
 
 ```json
 {
- "desde": "2026-12-27T01:36:17.204Z",
+ "desde": "2026-12-27T01:59:58.738Z",
  "explicacion": "El lugar es mío y nunca pido plata.",
  "puede_explicar": false
 }
@@ -619,7 +619,7 @@ Buscar anuncios, sin cuenta. De a 20, cada uno con una sola foto. Si alguien pub
 {
  "items": [
   {
-   "codigo": "SPKG2ET4",
+   "codigo": "VKHW5JGB",
    "titulo": "Apartamento de 2 habitaciones",
    "descripcion": "Muy iluminado, a dos cuadras de la carrera 15.",
    "tipo": "APARTAMENTO",
@@ -628,8 +628,8 @@ Buscar anuncios, sin cuenta. De a 20, cada uno con una sola foto. Si alguien pub
    "barrio": "Niza",
    "fotos": [
     {
-     "url": "https://…/foto (vence en 1 hora)",
-     "miniatura_url": "https://…/foto (vence en 1 hora)"
+     "url": "https://… (vence en 1 hora)",
+     "miniatura_url": "https://… (vence en 1 hora)"
     }
    ],
    "metros_cuadrados": 54,
@@ -724,7 +724,7 @@ Un anuncio con todas sus fotos. La sesión es opcional (el mismo encabezado `Aut
 
 ```json
 {
- "codigo": "SPKG2ET4",
+ "codigo": "VKHW5JGB",
  "titulo": "Apartamento de 2 habitaciones",
  "descripcion": "Muy iluminado, a dos cuadras de la carrera 15.",
  "tipo": "APARTAMENTO",
@@ -733,8 +733,8 @@ Un anuncio con todas sus fotos. La sesión es opcional (el mismo encabezado `Aut
  "barrio": "Niza",
  "fotos": [
   {
-   "url": "https://…/foto (vence en 1 hora)",
-   "miniatura_url": "https://…/foto (vence en 1 hora)"
+   "url": "https://… (vence en 1 hora)",
+   "miniatura_url": "https://… (vence en 1 hora)"
   }
  ],
  "metros_cuadrados": 54,
@@ -811,7 +811,7 @@ Dos anuncios y cuánto cambia el total al mes. Cada uno con una sola foto. No di
 ```json
 {
  "a": {
-  "codigo": "4DMRJP5Z",
+  "codigo": "DBV6LLBW",
   "titulo": "Apartamento de 2 habitaciones",
   "descripcion": null,
   "tipo": "APARTAMENTO",
@@ -820,8 +820,8 @@ Dos anuncios y cuánto cambia el total al mes. Cada uno con una sola foto. No di
   "barrio": "Pasadena",
   "fotos": [
    {
-    "url": "https://…/foto (vence en 1 hora)",
-    "miniatura_url": "https://…/foto (vence en 1 hora)"
+    "url": "https://… (vence en 1 hora)",
+    "miniatura_url": "https://… (vence en 1 hora)"
    }
   ],
   "metros_cuadrados": 54,
@@ -857,7 +857,7 @@ Dos anuncios y cuánto cambia el total al mes. Cada uno con una sola foto. No di
   "arrienda": "Rosalba"
  },
  "b": {
-  "codigo": "TL9B8SFW",
+  "codigo": "WWUM2FER",
   "titulo": "Apartamento de 2 habitaciones",
   "descripcion": null,
   "tipo": "APARTAMENTO",
@@ -866,8 +866,8 @@ Dos anuncios y cuánto cambia el total al mes. Cada uno con una sola foto. No di
   "barrio": "Pasadena",
   "fotos": [
    {
-    "url": "https://…/foto (vence en 1 hora)",
-    "miniatura_url": "https://…/foto (vence en 1 hora)"
+    "url": "https://… (vence en 1 hora)",
+    "miniatura_url": "https://… (vence en 1 hora)"
    }
   ],
   "metros_cuadrados": 54,
@@ -923,8 +923,8 @@ Los anuncios que guardé, el último primero. Uno que ya no se ve sigue en la li
 ```json
 [
  {
-  "codigo": "SPKG2ET4",
-  "guardado_en": "2026-12-27T01:36:15.740Z",
+  "codigo": "VKHW5JGB",
+  "guardado_en": "2026-12-27T01:59:57.381Z",
   "estado": "YA_SE_ARRENDO",
   "aviso": "Ya se arrendó",
   "titulo": "Apartamento de 2 habitaciones",
@@ -944,7 +944,7 @@ Guardar un anuncio. Guardarlo dos veces no hace nada.
 
 ```json
 {
- "codigo": "SPKG2ET4",
+ "codigo": "VKHW5JGB",
  "guardado": true
 }
 ```
@@ -961,7 +961,7 @@ Quitar un anuncio de los guardados. Quitar uno que no estaba no hace nada.
 
 ```json
 {
- "codigo": "SPKG2ET4",
+ "codigo": "VKHW5JGB",
  "guardado": false
 }
 ```
@@ -974,7 +974,7 @@ Mis búsquedas guardadas, la primera primero.
 ```json
 [
  {
-  "id": "3bc6ff1c-…",
+  "id": "7109c15f-…",
   "filtros": {
    "tipo": null,
    "ciudad": "Bogotá",
@@ -992,13 +992,13 @@ Mis búsquedas guardadas, la primera primero.
   },
   "frecuencia": "APENAS_SALGA",
   "activa": true,
-  "desde": "2026-12-27T01:36:17.551Z",
-  "creado_en": "2026-12-27T01:36:17.551Z",
+  "desde": "2026-12-27T01:59:59.042Z",
+  "creado_en": "2026-12-27T01:59:59.042Z",
   "avisados": [
    {
-    "anuncio_id": "e6159d4b-…",
-    "codigo": "4DMRJP5Z",
-    "avisado_en": "2026-12-27T01:36:17.601Z"
+    "anuncio_id": "ad4b5ded-…",
+    "codigo": "DBV6LLBW",
+    "avisado_en": "2026-12-27T01:59:59.081Z"
    }
   ]
  }
@@ -1027,7 +1027,7 @@ Mis búsquedas guardadas, la primera primero.
 
 ```json
 {
- "id": "3bc6ff1c-…",
+ "id": "7109c15f-…",
  "filtros": {
   "tipo": null,
   "ciudad": "Bogotá",
@@ -1045,8 +1045,8 @@ Mis búsquedas guardadas, la primera primero.
  },
  "frecuencia": "APENAS_SALGA",
  "activa": true,
- "desde": "2026-12-27T01:36:17.551Z",
- "creado_en": "2026-12-27T01:36:17.551Z",
+ "desde": "2026-12-27T01:59:59.042Z",
+ "creado_en": "2026-12-27T01:59:59.042Z",
  "avisados": []
 }
 ```
@@ -1079,7 +1079,7 @@ Cambiar una búsqueda, apagarla o encenderla. Lo que no llega queda como estaba 
 
 ```json
 {
- "id": "3bc6ff1c-…",
+ "id": "7109c15f-…",
  "filtros": {
   "tipo": null,
   "ciudad": "Bogotá",
@@ -1097,13 +1097,13 @@ Cambiar una búsqueda, apagarla o encenderla. Lo que no llega queda como estaba 
  },
  "frecuencia": "APENAS_SALGA",
  "activa": false,
- "desde": "2026-12-27T01:36:17.551Z",
- "creado_en": "2026-12-27T01:36:17.551Z",
+ "desde": "2026-12-27T01:59:59.042Z",
+ "creado_en": "2026-12-27T01:59:59.042Z",
  "avisados": [
   {
-   "anuncio_id": "e6159d4b-…",
-   "codigo": "4DMRJP5Z",
-   "avisado_en": "2026-12-27T01:36:17.601Z"
+   "anuncio_id": "ad4b5ded-…",
+   "codigo": "DBV6LLBW",
+   "avisado_en": "2026-12-27T01:59:59.081Z"
   }
  ]
 }
@@ -1175,17 +1175,17 @@ Preguntar por un anuncio. Abre la conversación con quien arrienda, que ve el pr
 
 ```json
 {
- "id": "0db0ad1d-…",
+ "id": "514a11a7-…",
  "estado": "ABIERTA",
  "motivo_cierre": null,
  "cerrada_en": null,
- "creado_en": "2026-12-27T01:36:15.760Z",
+ "creado_en": "2026-12-27T01:59:57.410Z",
  "ultimo_mensaje": {
-  "id": "d69d2f9f-…",
+  "id": "d53aba3e-…",
   "mio": true,
   "texto": "Hola, ¿todavía está libre?",
   "borrado": false,
-  "creado_en": "2026-12-27T01:36:15.760Z"
+  "creado_en": "2026-12-27T01:59:57.410Z"
  },
  "sin_leer": 0,
  "toca": "ESPERAR",
@@ -1194,7 +1194,7 @@ Preguntar por un anuncio. Abre la conversación con quien arrienda, que ve el pr
  "compartiste_whatsapp": false,
  "whatsapp": null,
  "anuncio": {
-  "codigo": "SPKG2ET4",
+  "codigo": "VKHW5JGB",
   "estado": "VISIBLE",
   "aviso": null,
   "titulo": "Apartamento de 2 habitaciones",
@@ -1202,7 +1202,7 @@ Preguntar por un anuncio. Abre la conversación con quien arrienda, que ve el pr
   "ciudad": "Bogotá",
   "localidad": "Suba",
   "barrio": "Niza",
-  "foto_url": "https://…/foto (vence en 1 hora)",
+  "foto_url": "https://… (vence en 1 hora)",
   "total_centavos": 153000000,
   "arrienda": "Rosalba"
  },
@@ -1235,17 +1235,17 @@ Mis conversaciones. Quienes preguntaron por tus anuncios: por anuncio, el más n
 {
  "items": [
   {
-   "id": "0db0ad1d-…",
+   "id": "514a11a7-…",
    "estado": "ABIERTA",
    "motivo_cierre": null,
    "cerrada_en": null,
-   "creado_en": "2026-12-27T01:36:15.760Z",
+   "creado_en": "2026-12-27T01:59:57.410Z",
    "ultimo_mensaje": {
-    "id": "d69d2f9f-…",
+    "id": "d53aba3e-…",
     "mio": false,
     "texto": "Hola, ¿todavía está libre?",
     "borrado": false,
-    "creado_en": "2026-12-27T01:36:15.760Z"
+    "creado_en": "2026-12-27T01:59:57.410Z"
    },
    "sin_leer": 1,
    "toca": "RESPONDER",
@@ -1254,10 +1254,10 @@ Mis conversaciones. Quienes preguntaron por tus anuncios: por anuncio, el más n
    "compartiste_whatsapp": false,
    "whatsapp": null,
    "anuncio": {
-    "id": "fa0436a8-…",
-    "codigo": "SPKG2ET4",
+    "id": "d39d3ea1-…",
+    "codigo": "VKHW5JGB",
     "titulo": "Apartamento de 2 habitaciones",
-    "unidad_id": "f2801815-…",
+    "unidad_id": "370908b1-…",
     "unidad": "El de Gertrudis 2"
    },
    "quien_busca": {
@@ -1270,17 +1270,17 @@ Mis conversaciones. Quienes preguntaron por tus anuncios: por anuncio, el más n
    "visita": null
   },
   {
-   "id": "e1b23322-…",
+   "id": "a3686441-…",
    "estado": "ABIERTA",
    "motivo_cierre": null,
    "cerrada_en": null,
-   "creado_en": "2026-12-27T01:36:15.815Z",
+   "creado_en": "2026-12-27T01:59:57.476Z",
    "ultimo_mensaje": {
-    "id": "61529a1c-…",
+    "id": "bda95b39-…",
     "mio": false,
     "texto": "Hola, ¿todavía está libre?",
     "borrado": false,
-    "creado_en": "2026-12-27T01:36:15.815Z"
+    "creado_en": "2026-12-27T01:59:57.476Z"
    },
    "sin_leer": 1,
    "toca": "RESPONDER",
@@ -1289,10 +1289,10 @@ Mis conversaciones. Quienes preguntaron por tus anuncios: por anuncio, el más n
    "compartiste_whatsapp": false,
    "whatsapp": null,
    "anuncio": {
-    "id": "fa0436a8-…",
-    "codigo": "SPKG2ET4",
+    "id": "d39d3ea1-…",
+    "codigo": "VKHW5JGB",
     "titulo": "Apartamento de 2 habitaciones",
-    "unidad_id": "f2801815-…",
+    "unidad_id": "370908b1-…",
     "unidad": "El de Gertrudis 2"
    },
    "quien_busca": {
@@ -1323,17 +1323,17 @@ Una conversación con sus mensajes. Sin parámetros, los últimos 30. Con `curso
 
 ```json
 {
- "id": "1c8483cd-…",
+ "id": "04f37a57-…",
  "estado": "CERRADA",
  "motivo_cierre": "SE_ARRENDO",
- "cerrada_en": "2026-12-27T01:36:18.810Z",
- "creado_en": "2026-12-27T01:36:18.757Z",
+ "cerrada_en": "2026-12-27T02:00:00.265Z",
+ "creado_en": "2026-12-27T02:00:00.229Z",
  "ultimo_mensaje": {
-  "id": "f2b7b66b-…",
+  "id": "c3fa08ce-…",
   "mio": false,
   "texto": "Mensaje borrado",
   "borrado": true,
-  "creado_en": "2026-12-27T01:36:18.757Z"
+  "creado_en": "2026-12-27T02:00:00.229Z"
  },
  "sin_leer": 1,
  "toca": "NADA",
@@ -1342,10 +1342,10 @@ Una conversación con sus mensajes. Sin parámetros, los últimos 30. Con `curso
  "compartiste_whatsapp": false,
  "whatsapp": null,
  "anuncio": {
-  "id": "e6159d4b-…",
-  "codigo": "4DMRJP5Z",
+  "id": "ad4b5ded-…",
+  "codigo": "DBV6LLBW",
   "titulo": "Apartamento de 2 habitaciones",
-  "unidad_id": "50973134-…",
+  "unidad_id": "f83a365b-…",
   "unidad": "El de Gertrudis 11"
  },
  "quien_busca": {
@@ -1358,11 +1358,11 @@ Una conversación con sus mensajes. Sin parámetros, los últimos 30. Con `curso
  "visita": null,
  "mensajes": [
   {
-   "id": "f2b7b66b-…",
+   "id": "c3fa08ce-…",
    "mio": false,
    "texto": "Mensaje borrado",
    "borrado": true,
-   "creado_en": "2026-12-27T01:36:18.757Z"
+   "creado_en": "2026-12-27T02:00:00.229Z"
   }
  ],
  "siguiente_cursor": null,
@@ -1389,11 +1389,11 @@ Escribir un mensaje. No se puede cambiar ni borrar después. A la otra persona l
 
 ```json
 {
- "id": "ddad9906-…",
+ "id": "88599ca7-…",
  "mio": true,
  "texto": "Sí, está libre. ¿Cuándo quieres verlo?",
  "borrado": false,
- "creado_en": "2026-12-27T01:36:15.971Z"
+ "creado_en": "2026-12-27T01:59:57.628Z"
 }
 ```
 
@@ -1416,17 +1416,17 @@ Marcar leída. Si no queda nada por leer, los avisos de esta conversación tambi
 
 ```json
 {
- "id": "80400826-…",
+ "id": "f424c53a-…",
  "estado": "ABIERTA",
  "motivo_cierre": null,
  "cerrada_en": null,
- "creado_en": "2026-12-27T01:36:19.237Z",
+ "creado_en": "2026-12-27T02:00:00.679Z",
  "ultimo_mensaje": {
-  "id": "b851dfd3-…",
+  "id": "dc797415-…",
   "mio": false,
   "texto": "Hola, ¿todavía está libre?",
   "borrado": false,
-  "creado_en": "2026-12-27T01:36:19.237Z"
+  "creado_en": "2026-12-27T02:00:00.679Z"
  },
  "sin_leer": 0,
  "toca": "RESPONDER",
@@ -1435,10 +1435,10 @@ Marcar leída. Si no queda nada por leer, los avisos de esta conversación tambi
  "compartiste_whatsapp": false,
  "whatsapp": null,
  "anuncio": {
-  "id": "fd9fad98-…",
-  "codigo": "NTLQQT5E",
+  "id": "05b18e11-…",
+  "codigo": "AYM4XNHS",
   "titulo": "Apartamento con buena luz",
-  "unidad_id": "dd588edd-…",
+  "unidad_id": "8f2d7e98-…",
   "unidad": "El de Gertrudis 14"
  },
  "quien_busca": {
@@ -1464,17 +1464,17 @@ Compartir mi WhatsApp en esta conversación. La otra persona ve el celular que t
 
 ```json
 {
- "id": "80400826-…",
+ "id": "f424c53a-…",
  "estado": "ABIERTA",
  "motivo_cierre": null,
  "cerrada_en": null,
- "creado_en": "2026-12-27T01:36:19.237Z",
+ "creado_en": "2026-12-27T02:00:00.679Z",
  "ultimo_mensaje": {
-  "id": "3aae5ab5-…",
+  "id": "6610d7b4-…",
   "mio": false,
   "texto": "Prefiero verlo primero.",
   "borrado": false,
-  "creado_en": "2026-12-27T01:36:19.381Z"
+  "creado_en": "2026-12-27T02:00:00.811Z"
  },
  "sin_leer": 1,
  "toca": "RESPONDER",
@@ -1483,10 +1483,10 @@ Compartir mi WhatsApp en esta conversación. La otra persona ve el celular que t
  "compartiste_whatsapp": true,
  "whatsapp": null,
  "anuncio": {
-  "id": "fd9fad98-…",
-  "codigo": "NTLQQT5E",
+  "id": "05b18e11-…",
+  "codigo": "AYM4XNHS",
   "titulo": "Apartamento con buena luz",
-  "unidad_id": "dd588edd-…",
+  "unidad_id": "8f2d7e98-…",
   "unidad": "El de Gertrudis 14"
  },
  "quien_busca": {
@@ -1513,17 +1513,17 @@ Cerrar la conversación. Se puede seguir leyendo, no escribir, y no se vuelve a 
 
 ```json
 {
- "id": "80400826-…",
+ "id": "f424c53a-…",
  "estado": "CERRADA",
  "motivo_cierre": "LA_CERRO_QUIEN_BUSCA",
- "cerrada_en": "2026-12-27T01:36:19.851Z",
- "creado_en": "2026-12-27T01:36:19.237Z",
+ "cerrada_en": "2026-12-27T02:00:01.303Z",
+ "creado_en": "2026-12-27T02:00:00.679Z",
  "ultimo_mensaje": {
-  "id": "3aae5ab5-…",
+  "id": "6610d7b4-…",
   "mio": false,
   "texto": "Prefiero verlo primero.",
   "borrado": false,
-  "creado_en": "2026-12-27T01:36:19.381Z"
+  "creado_en": "2026-12-27T02:00:00.811Z"
  },
  "sin_leer": 1,
  "toca": "NADA",
@@ -1532,10 +1532,10 @@ Cerrar la conversación. Se puede seguir leyendo, no escribir, y no se vuelve a 
  "compartiste_whatsapp": true,
  "whatsapp": null,
  "anuncio": {
-  "id": "fd9fad98-…",
-  "codigo": "NTLQQT5E",
+  "id": "05b18e11-…",
+  "codigo": "AYM4XNHS",
   "titulo": "Apartamento con buena luz",
-  "unidad_id": "dd588edd-…",
+  "unidad_id": "8f2d7e98-…",
   "unidad": "El de Gertrudis 14"
  },
  "quien_busca": {
@@ -1546,12 +1546,12 @@ Cerrar la conversación. Se puede seguir leyendo, no escribir, y no se vuelve a 
   "mudanza_desde": "2027-01-15"
  },
  "visita": {
-  "id": "fef2180e-…",
+  "id": "0f510eec-…",
   "estado": "NO_VINO",
   "horarios": [
-   "2026-12-28T10:36:00.000Z"
+   "2026-12-28T11:00:00.000Z"
   ],
-  "escogido": "2026-12-27T00:36:19.700Z",
+  "escogido": "2026-12-27T01:00:01.147Z",
   "cancelada_por_ti": null,
   "recibe": "Eustaquio",
   "con_otra_visita": []
@@ -1575,17 +1575,17 @@ Mis conversaciones. Los lugares por los que preguntaste: el del último mensaje,
 {
  "items": [
   {
-   "id": "80400826-…",
+   "id": "f424c53a-…",
    "estado": "ABIERTA",
    "motivo_cierre": null,
    "cerrada_en": null,
-   "creado_en": "2026-12-27T01:36:19.237Z",
+   "creado_en": "2026-12-27T02:00:00.679Z",
    "ultimo_mensaje": {
-    "id": "3aae5ab5-…",
+    "id": "6610d7b4-…",
     "mio": true,
     "texto": "Prefiero verlo primero.",
     "borrado": false,
-    "creado_en": "2026-12-27T01:36:19.381Z"
+    "creado_en": "2026-12-27T02:00:00.811Z"
    },
    "sin_leer": 0,
    "toca": "ESPERAR",
@@ -1594,7 +1594,7 @@ Mis conversaciones. Los lugares por los que preguntaste: el del último mensaje,
    "compartiste_whatsapp": false,
    "whatsapp": null,
    "anuncio": {
-    "codigo": "NTLQQT5E",
+    "codigo": "AYM4XNHS",
     "estado": "VISIBLE",
     "aviso": null,
     "titulo": "Apartamento con buena luz",
@@ -1602,7 +1602,7 @@ Mis conversaciones. Los lugares por los que preguntaste: el del último mensaje,
     "ciudad": "Bogotá",
     "localidad": "Suba",
     "barrio": "Galerías",
-    "foto_url": "https://…/foto (vence en 1 hora)",
+    "foto_url": "https://… (vence en 1 hora)",
     "total_centavos": 143000000,
     "arrienda": "Rosalba"
    },
@@ -1633,17 +1633,17 @@ Una conversación con sus mensajes. Sin parámetros, los últimos 30. Con `curso
 
 ```json
 {
- "id": "e1b23322-…",
+ "id": "a3686441-…",
  "estado": "CERRADA",
  "motivo_cierre": "SE_ARRENDO",
- "cerrada_en": "2026-12-27T01:36:16.175Z",
- "creado_en": "2026-12-27T01:36:15.815Z",
+ "cerrada_en": "2026-12-27T01:59:57.820Z",
+ "creado_en": "2026-12-27T01:59:57.476Z",
  "ultimo_mensaje": {
-  "id": "61529a1c-…",
+  "id": "bda95b39-…",
   "mio": true,
   "texto": "Hola, ¿todavía está libre?",
   "borrado": false,
-  "creado_en": "2026-12-27T01:36:15.815Z"
+  "creado_en": "2026-12-27T01:59:57.476Z"
  },
  "sin_leer": 0,
  "toca": "NADA",
@@ -1652,7 +1652,7 @@ Una conversación con sus mensajes. Sin parámetros, los últimos 30. Con `curso
  "compartiste_whatsapp": false,
  "whatsapp": null,
  "anuncio": {
-  "codigo": "SPKG2ET4",
+  "codigo": "VKHW5JGB",
   "estado": "YA_SE_ARRENDO",
   "aviso": "Ya se arrendó",
   "titulo": "Apartamento de 2 habitaciones",
@@ -1673,11 +1673,11 @@ Una conversación con sus mensajes. Sin parámetros, los últimos 30. Con `curso
  "visita": null,
  "mensajes": [
   {
-   "id": "61529a1c-…",
+   "id": "bda95b39-…",
    "mio": true,
    "texto": "Hola, ¿todavía está libre?",
    "borrado": false,
-   "creado_en": "2026-12-27T01:36:15.815Z"
+   "creado_en": "2026-12-27T01:59:57.476Z"
   }
  ],
  "siguiente_cursor": null,
@@ -1704,11 +1704,11 @@ Escribir un mensaje. No se puede cambiar ni borrar después. A la otra persona l
 
 ```json
 {
- "id": "3aae5ab5-…",
+ "id": "6610d7b4-…",
  "mio": true,
  "texto": "Prefiero verlo primero.",
  "borrado": false,
- "creado_en": "2026-12-27T01:36:19.381Z"
+ "creado_en": "2026-12-27T02:00:00.811Z"
 }
 ```
 
@@ -1731,17 +1731,17 @@ Marcar leída. Si no queda nada por leer, los avisos de esta conversación tambi
 
 ```json
 {
- "id": "80400826-…",
+ "id": "f424c53a-…",
  "estado": "ABIERTA",
  "motivo_cierre": null,
  "cerrada_en": null,
- "creado_en": "2026-12-27T01:36:19.237Z",
+ "creado_en": "2026-12-27T02:00:00.679Z",
  "ultimo_mensaje": {
-  "id": "c6758399-…",
+  "id": "762f5dbe-…",
   "mio": false,
   "texto": "Consígname un anticipo para separarlo.",
   "borrado": false,
-  "creado_en": "2026-12-27T01:36:19.330Z"
+  "creado_en": "2026-12-27T02:00:00.758Z"
  },
  "sin_leer": 0,
  "toca": "RESPONDER",
@@ -1750,7 +1750,7 @@ Marcar leída. Si no queda nada por leer, los avisos de esta conversación tambi
  "compartiste_whatsapp": false,
  "whatsapp": null,
  "anuncio": {
-  "codigo": "NTLQQT5E",
+  "codigo": "AYM4XNHS",
   "estado": "VISIBLE",
   "aviso": null,
   "titulo": "Apartamento con buena luz",
@@ -1758,7 +1758,7 @@ Marcar leída. Si no queda nada por leer, los avisos de esta conversación tambi
   "ciudad": "Bogotá",
   "localidad": "Suba",
   "barrio": "Galerías",
-  "foto_url": "https://…/foto (vence en 1 hora)",
+  "foto_url": "https://… (vence en 1 hora)",
   "total_centavos": 143000000,
   "arrienda": "Rosalba"
  },
@@ -1784,17 +1784,17 @@ Compartir mi WhatsApp en esta conversación. La otra persona ve el celular que t
 
 ```json
 {
- "id": "0db0ad1d-…",
+ "id": "514a11a7-…",
  "estado": "ABIERTA",
  "motivo_cierre": null,
  "cerrada_en": null,
- "creado_en": "2026-12-27T01:36:15.760Z",
+ "creado_en": "2026-12-27T01:59:57.410Z",
  "ultimo_mensaje": {
-  "id": "ddad9906-…",
+  "id": "88599ca7-…",
   "mio": false,
   "texto": "Sí, está libre. ¿Cuándo quieres verlo?",
   "borrado": false,
-  "creado_en": "2026-12-27T01:36:15.971Z"
+  "creado_en": "2026-12-27T01:59:57.628Z"
  },
  "sin_leer": 1,
  "toca": "RESPONDER",
@@ -1803,7 +1803,7 @@ Compartir mi WhatsApp en esta conversación. La otra persona ve el celular que t
  "compartiste_whatsapp": true,
  "whatsapp": null,
  "anuncio": {
-  "codigo": "SPKG2ET4",
+  "codigo": "VKHW5JGB",
   "estado": "VISIBLE",
   "aviso": null,
   "titulo": "Apartamento de 2 habitaciones",
@@ -1811,7 +1811,7 @@ Compartir mi WhatsApp en esta conversación. La otra persona ve el celular que t
   "ciudad": "Bogotá",
   "localidad": "Suba",
   "barrio": "Niza",
-  "foto_url": "https://…/foto (vence en 1 hora)",
+  "foto_url": "https://… (vence en 1 hora)",
   "total_centavos": 153000000,
   "arrienda": "Rosalba"
  },
@@ -1822,13 +1822,13 @@ Compartir mi WhatsApp en esta conversación. La otra persona ve el celular que t
   "mudanza_desde": "2027-01-15"
  },
  "visita": {
-  "id": "0d7e0ae8-…",
+  "id": "81f27555-…",
   "estado": "CONFIRMADA",
   "horarios": [
-   "2026-12-28T01:36:00.000Z",
-   "2026-12-29T01:36:00.000Z"
+   "2026-12-28T01:59:00.000Z",
+   "2026-12-29T01:59:00.000Z"
   ],
-  "escogido": "2026-12-28T01:36:00.000Z",
+  "escogido": "2026-12-28T01:59:00.000Z",
   "cancelada_por_ti": null,
   "lugar": {
    "direccion": "Transversal 77 # 131-29 Interior 4",
@@ -1853,17 +1853,17 @@ Cerrar la conversación. Se puede seguir leyendo, no escribir, y no se vuelve a 
 
 ```json
 {
- "id": "80400826-…",
+ "id": "f424c53a-…",
  "estado": "CERRADA",
  "motivo_cierre": "LA_CERRO_QUIEN_BUSCA",
- "cerrada_en": "2026-12-27T01:36:19.851Z",
- "creado_en": "2026-12-27T01:36:19.237Z",
+ "cerrada_en": "2026-12-27T02:00:01.303Z",
+ "creado_en": "2026-12-27T02:00:00.679Z",
  "ultimo_mensaje": {
-  "id": "3aae5ab5-…",
+  "id": "6610d7b4-…",
   "mio": true,
   "texto": "Prefiero verlo primero.",
   "borrado": false,
-  "creado_en": "2026-12-27T01:36:19.381Z"
+  "creado_en": "2026-12-27T02:00:00.811Z"
  },
  "sin_leer": 0,
  "toca": "NADA",
@@ -1872,7 +1872,7 @@ Cerrar la conversación. Se puede seguir leyendo, no escribir, y no se vuelve a 
  "compartiste_whatsapp": false,
  "whatsapp": "3001234567",
  "anuncio": {
-  "codigo": "NTLQQT5E",
+  "codigo": "AYM4XNHS",
   "estado": "VISIBLE",
   "aviso": null,
   "titulo": "Apartamento con buena luz",
@@ -1880,7 +1880,7 @@ Cerrar la conversación. Se puede seguir leyendo, no escribir, y no se vuelve a 
   "ciudad": "Bogotá",
   "localidad": "Suba",
   "barrio": "Galerías",
-  "foto_url": "https://…/foto (vence en 1 hora)",
+  "foto_url": "https://… (vence en 1 hora)",
   "total_centavos": 143000000,
   "arrienda": "Rosalba"
  },
@@ -1891,12 +1891,12 @@ Cerrar la conversación. Se puede seguir leyendo, no escribir, y no se vuelve a 
   "mudanza_desde": "2027-01-15"
  },
  "visita": {
-  "id": "fef2180e-…",
+  "id": "0f510eec-…",
   "estado": "NO_VINO",
   "horarios": [
-   "2026-12-28T10:36:00.000Z"
+   "2026-12-28T11:00:00.000Z"
   ],
-  "escogido": "2026-12-27T00:36:19.700Z",
+  "escogido": "2026-12-27T01:00:01.147Z",
   "cancelada_por_ti": null,
   "lugar": null
  }
@@ -1924,17 +1924,17 @@ Proponer una visita. Proponer otra vez reemplaza la anterior, aunque ya estuvier
 
 ```json
 {
- "id": "0db0ad1d-…",
+ "id": "514a11a7-…",
  "estado": "ABIERTA",
  "motivo_cierre": null,
  "cerrada_en": null,
- "creado_en": "2026-12-27T01:36:15.760Z",
+ "creado_en": "2026-12-27T01:59:57.410Z",
  "ultimo_mensaje": {
-  "id": "ddad9906-…",
+  "id": "88599ca7-…",
   "mio": true,
   "texto": "Sí, está libre. ¿Cuándo quieres verlo?",
   "borrado": false,
-  "creado_en": "2026-12-27T01:36:15.971Z"
+  "creado_en": "2026-12-27T01:59:57.628Z"
  },
  "sin_leer": 1,
  "toca": "ESPERAR",
@@ -1943,10 +1943,10 @@ Proponer una visita. Proponer otra vez reemplaza la anterior, aunque ya estuvier
  "compartiste_whatsapp": false,
  "whatsapp": null,
  "anuncio": {
-  "id": "fa0436a8-…",
-  "codigo": "SPKG2ET4",
+  "id": "d39d3ea1-…",
+  "codigo": "VKHW5JGB",
   "titulo": "Apartamento de 2 habitaciones",
-  "unidad_id": "f2801815-…",
+  "unidad_id": "370908b1-…",
   "unidad": "El de Gertrudis 2"
  },
  "quien_busca": {
@@ -1957,11 +1957,11 @@ Proponer una visita. Proponer otra vez reemplaza la anterior, aunque ya estuvier
   "mudanza_desde": "2027-01-15"
  },
  "visita": {
-  "id": "0d7e0ae8-…",
+  "id": "81f27555-…",
   "estado": "PROPUESTA",
   "horarios": [
-   "2026-12-28T01:36:00.000Z",
-   "2026-12-29T01:36:00.000Z"
+   "2026-12-28T01:59:00.000Z",
+   "2026-12-29T01:59:00.000Z"
   ],
   "escogido": null,
   "cancelada_por_ti": null,
@@ -1985,17 +1985,17 @@ Cancelar la visita. Propuesta o confirmada, cualquiera de los dos. Quien busca d
 
 ```json
 {
- "id": "80400826-…",
+ "id": "f424c53a-…",
  "estado": "ABIERTA",
  "motivo_cierre": null,
  "cerrada_en": null,
- "creado_en": "2026-12-27T01:36:19.237Z",
+ "creado_en": "2026-12-27T02:00:00.679Z",
  "ultimo_mensaje": {
-  "id": "3aae5ab5-…",
+  "id": "6610d7b4-…",
   "mio": false,
   "texto": "Prefiero verlo primero.",
   "borrado": false,
-  "creado_en": "2026-12-27T01:36:19.381Z"
+  "creado_en": "2026-12-27T02:00:00.811Z"
  },
  "sin_leer": 1,
  "toca": "RESPONDER",
@@ -2004,10 +2004,10 @@ Cancelar la visita. Propuesta o confirmada, cualquiera de los dos. Quien busca d
  "compartiste_whatsapp": true,
  "whatsapp": null,
  "anuncio": {
-  "id": "fd9fad98-…",
-  "codigo": "NTLQQT5E",
+  "id": "05b18e11-…",
+  "codigo": "AYM4XNHS",
   "titulo": "Apartamento con buena luz",
-  "unidad_id": "dd588edd-…",
+  "unidad_id": "8f2d7e98-…",
   "unidad": "El de Gertrudis 14"
  },
  "quien_busca": {
@@ -2018,10 +2018,10 @@ Cancelar la visita. Propuesta o confirmada, cualquiera de los dos. Quien busca d
   "mudanza_desde": "2027-01-15"
  },
  "visita": {
-  "id": "537f0762-…",
+  "id": "5d8939bf-…",
   "estado": "CANCELADA",
   "horarios": [
-   "2026-12-28T09:36:00.000Z"
+   "2026-12-28T10:00:00.000Z"
   ],
   "escogido": null,
   "cancelada_por_ti": true,
@@ -2044,17 +2044,17 @@ Decir que no vino. Solo quien arrienda, con la visita confirmada y después de l
 
 ```json
 {
- "id": "80400826-…",
+ "id": "f424c53a-…",
  "estado": "ABIERTA",
  "motivo_cierre": null,
  "cerrada_en": null,
- "creado_en": "2026-12-27T01:36:19.237Z",
+ "creado_en": "2026-12-27T02:00:00.679Z",
  "ultimo_mensaje": {
-  "id": "3aae5ab5-…",
+  "id": "6610d7b4-…",
   "mio": false,
   "texto": "Prefiero verlo primero.",
   "borrado": false,
-  "creado_en": "2026-12-27T01:36:19.381Z"
+  "creado_en": "2026-12-27T02:00:00.811Z"
  },
  "sin_leer": 1,
  "toca": "RESPONDER",
@@ -2063,10 +2063,10 @@ Decir que no vino. Solo quien arrienda, con la visita confirmada y después de l
  "compartiste_whatsapp": true,
  "whatsapp": null,
  "anuncio": {
-  "id": "fd9fad98-…",
-  "codigo": "NTLQQT5E",
+  "id": "05b18e11-…",
+  "codigo": "AYM4XNHS",
   "titulo": "Apartamento con buena luz",
-  "unidad_id": "dd588edd-…",
+  "unidad_id": "8f2d7e98-…",
   "unidad": "El de Gertrudis 14"
  },
  "quien_busca": {
@@ -2077,12 +2077,12 @@ Decir que no vino. Solo quien arrienda, con la visita confirmada y después de l
   "mudanza_desde": "2027-01-15"
  },
  "visita": {
-  "id": "fef2180e-…",
+  "id": "0f510eec-…",
   "estado": "NO_VINO",
   "horarios": [
-   "2026-12-28T10:36:00.000Z"
+   "2026-12-28T11:00:00.000Z"
   ],
-  "escogido": "2026-12-27T00:36:19.700Z",
+  "escogido": "2026-12-27T01:00:01.147Z",
   "cancelada_por_ti": null,
   "recibe": "Eustaquio",
   "con_otra_visita": []
@@ -2107,17 +2107,17 @@ Escoger un horario y confirmar la visita. Desde aquí, y solo mientras siga conf
 
 ```json
 {
- "id": "0db0ad1d-…",
+ "id": "514a11a7-…",
  "estado": "ABIERTA",
  "motivo_cierre": null,
  "cerrada_en": null,
- "creado_en": "2026-12-27T01:36:15.760Z",
+ "creado_en": "2026-12-27T01:59:57.410Z",
  "ultimo_mensaje": {
-  "id": "ddad9906-…",
+  "id": "88599ca7-…",
   "mio": false,
   "texto": "Sí, está libre. ¿Cuándo quieres verlo?",
   "borrado": false,
-  "creado_en": "2026-12-27T01:36:15.971Z"
+  "creado_en": "2026-12-27T01:59:57.628Z"
  },
  "sin_leer": 1,
  "toca": "RESPONDER",
@@ -2126,7 +2126,7 @@ Escoger un horario y confirmar la visita. Desde aquí, y solo mientras siga conf
  "compartiste_whatsapp": false,
  "whatsapp": null,
  "anuncio": {
-  "codigo": "SPKG2ET4",
+  "codigo": "VKHW5JGB",
   "estado": "VISIBLE",
   "aviso": null,
   "titulo": "Apartamento de 2 habitaciones",
@@ -2134,7 +2134,7 @@ Escoger un horario y confirmar la visita. Desde aquí, y solo mientras siga conf
   "ciudad": "Bogotá",
   "localidad": "Suba",
   "barrio": "Niza",
-  "foto_url": "https://…/foto (vence en 1 hora)",
+  "foto_url": "https://… (vence en 1 hora)",
   "total_centavos": 153000000,
   "arrienda": "Rosalba"
  },
@@ -2145,13 +2145,13 @@ Escoger un horario y confirmar la visita. Desde aquí, y solo mientras siga conf
   "mudanza_desde": "2027-01-15"
  },
  "visita": {
-  "id": "0d7e0ae8-…",
+  "id": "81f27555-…",
   "estado": "CONFIRMADA",
   "horarios": [
-   "2026-12-28T01:36:00.000Z",
-   "2026-12-29T01:36:00.000Z"
+   "2026-12-28T01:59:00.000Z",
+   "2026-12-29T01:59:00.000Z"
   ],
-  "escogido": "2026-12-28T01:36:00.000Z",
+  "escogido": "2026-12-28T01:59:00.000Z",
   "cancelada_por_ti": null,
   "lugar": {
    "direccion": "Transversal 77 # 131-29 Interior 4",
@@ -2177,17 +2177,17 @@ Decir que ningún horario sirve. Quien arrienda puede proponer otros. Repetirlo 
 
 ```json
 {
- "id": "80400826-…",
+ "id": "f424c53a-…",
  "estado": "ABIERTA",
  "motivo_cierre": null,
  "cerrada_en": null,
- "creado_en": "2026-12-27T01:36:19.237Z",
+ "creado_en": "2026-12-27T02:00:00.679Z",
  "ultimo_mensaje": {
-  "id": "3aae5ab5-…",
+  "id": "6610d7b4-…",
   "mio": true,
   "texto": "Prefiero verlo primero.",
   "borrado": false,
-  "creado_en": "2026-12-27T01:36:19.381Z"
+  "creado_en": "2026-12-27T02:00:00.811Z"
  },
  "sin_leer": 0,
  "toca": "ESPERAR",
@@ -2196,7 +2196,7 @@ Decir que ningún horario sirve. Quien arrienda puede proponer otros. Repetirlo 
  "compartiste_whatsapp": false,
  "whatsapp": "3001234567",
  "anuncio": {
-  "codigo": "NTLQQT5E",
+  "codigo": "AYM4XNHS",
   "estado": "VISIBLE",
   "aviso": null,
   "titulo": "Apartamento con buena luz",
@@ -2204,7 +2204,7 @@ Decir que ningún horario sirve. Quien arrienda puede proponer otros. Repetirlo 
   "ciudad": "Bogotá",
   "localidad": "Suba",
   "barrio": "Galerías",
-  "foto_url": "https://…/foto (vence en 1 hora)",
+  "foto_url": "https://… (vence en 1 hora)",
   "total_centavos": 143000000,
   "arrienda": "Rosalba"
  },
@@ -2215,10 +2215,10 @@ Decir que ningún horario sirve. Quien arrienda puede proponer otros. Repetirlo 
   "mudanza_desde": "2027-01-15"
  },
  "visita": {
-  "id": "31f2ce1d-…",
+  "id": "134a2907-…",
   "estado": "NINGUNO_SIRVE",
   "horarios": [
-   "2026-12-28T01:36:00.000Z"
+   "2026-12-28T02:00:00.000Z"
   ],
   "escogido": null,
   "cancelada_por_ti": null,
@@ -2240,17 +2240,17 @@ Cancelar la visita. Propuesta o confirmada, cualquiera de los dos. Quien busca d
 
 ```json
 {
- "id": "80400826-…",
+ "id": "f424c53a-…",
  "estado": "ABIERTA",
  "motivo_cierre": null,
  "cerrada_en": null,
- "creado_en": "2026-12-27T01:36:19.237Z",
+ "creado_en": "2026-12-27T02:00:00.679Z",
  "ultimo_mensaje": {
-  "id": "3aae5ab5-…",
+  "id": "6610d7b4-…",
   "mio": true,
   "texto": "Prefiero verlo primero.",
   "borrado": false,
-  "creado_en": "2026-12-27T01:36:19.381Z"
+  "creado_en": "2026-12-27T02:00:00.811Z"
  },
  "sin_leer": 0,
  "toca": "ESPERAR",
@@ -2259,7 +2259,7 @@ Cancelar la visita. Propuesta o confirmada, cualquiera de los dos. Quien busca d
  "compartiste_whatsapp": false,
  "whatsapp": "3001234567",
  "anuncio": {
-  "codigo": "NTLQQT5E",
+  "codigo": "AYM4XNHS",
   "estado": "VISIBLE",
   "aviso": null,
   "titulo": "Apartamento con buena luz",
@@ -2267,7 +2267,7 @@ Cancelar la visita. Propuesta o confirmada, cualquiera de los dos. Quien busca d
   "ciudad": "Bogotá",
   "localidad": "Suba",
   "barrio": "Galerías",
-  "foto_url": "https://…/foto (vence en 1 hora)",
+  "foto_url": "https://… (vence en 1 hora)",
   "total_centavos": 143000000,
   "arrienda": "Rosalba"
  },
@@ -2278,12 +2278,12 @@ Cancelar la visita. Propuesta o confirmada, cualquiera de los dos. Quien busca d
   "mudanza_desde": "2027-01-15"
  },
  "visita": {
-  "id": "3479f422-…",
+  "id": "587fbb31-…",
   "estado": "CANCELADA",
   "horarios": [
-   "2026-12-28T08:36:00.000Z"
+   "2026-12-28T09:00:00.000Z"
   ],
-  "escogido": "2026-12-28T08:36:00.000Z",
+  "escogido": "2026-12-28T09:00:00.000Z",
   "cancelada_por_ti": true,
   "lugar": null
  }
@@ -2297,7 +2297,7 @@ Cancelar la visita. Propuesta o confirmada, cualquiera de los dos. Quien busca d
 | 429 | DEMASIADAS_SOLICITUDES: espera un minuto. | Esperar un minuto. |
 
 ## 6. Del anuncio al contrato
-1) Quien arrienda abre `contrato-lleno` y completa lo de `faltan`. 2) Llama `POST /contratos` como hoy, con `conversacion_id`. Ese contrato cierra el anuncio y las demás conversaciones. 3) A quien busca le llega `CONTRATO_PARA_ACEPTAR`, y `toca` pasa a `ACEPTAR_CONTRATO`. 4) Lee el PDF y acepta con su cédula, sin código. Manda `documento_version`: así nadie acepta algo que cambió después de leerlo.
+1) Quien arrienda abre `contrato-lleno` y completa lo de `faltan`. 2) Llama `POST /contratos` como hoy, con `conversacion_id`. Ese contrato cierra el anuncio y las demás conversaciones. 3) A quien busca le llega `CONTRATO_PARA_ACEPTAR`, y `toca` pasa a `ACEPTAR_CONTRATO`. 4) Lee el PDF y acepta con su cédula, sin código. Manda `documento_version`: así nadie acepta algo que cambió después de leerlo. **Antes de crear el contrato, muestra a quien arrienda el nombre de la conversación y pide confirmar que es la misma persona:** si escoge a otra que no tiene cuenta, el servidor no lo puede notar y quien preguntó vería ese contrato.
 
 
 ### `GET /conversaciones/{id}/contrato-lleno`
@@ -2308,8 +2308,8 @@ El contrato para esta persona, con lo que ya se sabe. No crea nada. `contrato` s
 ```json
 {
  "contrato": {
-  "conversacion_id": "0db0ad1d-…",
-  "unidad_id": "f2801815-…",
+  "conversacion_id": "514a11a7-…",
+  "unidad_id": "370908b1-…",
   "tipo_plantilla": "VIVIENDA_URBANA_LEY_820",
   "canon_centavos": 120000000,
   "inquilino_nuevo": {
@@ -2336,7 +2336,7 @@ El contrato que te hicieron en esta conversación. El PDF completo y lo esencial
 
 ```json
 {
- "id": "1e006e9a-…",
+ "id": "9d0e4247-…",
  "estado": "ACTIVO",
  "aceptado_en": null,
  "tipo_plantilla": "VIVIENDA_URBANA_LEY_820",
@@ -2347,8 +2347,8 @@ El contrato que te hicieron en esta conversación. El PDF completo y lo esencial
  "fecha_fin": "2027-12-26",
  "documento": {
   "version": 1,
-  "generado_en": "2026-12-27T01:36:16.267Z",
-  "url_firmada": "https://…/foto (vence en 1 hora)"
+  "generado_en": "2026-12-27T01:59:57.885Z",
+  "url_firmada": "https://… (vence en 1 hora)"
  }
 }
 ```
@@ -2365,14 +2365,14 @@ Aceptar el contrato, sin escribir el código. Con la cédula que dice el contrat
 | Campo | Obligatorio | Qué es |
 |---|---|---|
 | `cedula` | sí | texto. Tiene que ser la del contrato. Con puntos o sin ellos da lo mismo. |
-| `entiendo` | sí | `True`. La persona dijo que lo leyó completo y está de acuerdo. |
+| `entiendo` | sí | `true`. La persona dijo que lo leyó completo y está de acuerdo. |
 | `documento_version` | no | número. La `documento.version` que se vio. Si el contrato se corrigió después, responde CONTRATO_CAMBIO. |
 
 ```json
 {
- "id": "1e006e9a-…",
+ "id": "9d0e4247-…",
  "estado": "ACTIVO",
- "aceptado_en": "2026-12-27T01:36:16.397Z",
+ "aceptado_en": "2026-12-27T01:59:58.003Z",
  "tipo_plantilla": "VIVIENDA_URBANA_LEY_820",
  "canon_centavos": 120000000,
  "deposito_centavos": null,
@@ -2381,8 +2381,8 @@ Aceptar el contrato, sin escribir el código. Con la cédula que dice el contrat
  "fecha_fin": "2027-12-26",
  "documento": {
   "version": 1,
-  "generado_en": "2026-12-27T01:36:16.267Z",
-  "url_firmada": "https://…/foto (vence en 1 hora)"
+  "generado_en": "2026-12-27T01:59:57.885Z",
+  "url_firmada": "https://… (vence en 1 hora)"
  }
 }
 ```
@@ -2412,7 +2412,7 @@ Reportar un anuncio (quien busca). Uno por persona y anuncio: repetirlo antes de
 {
  "motivo": "PIDE_PLATA_ANTES",
  "texto": "Me pidió plata antes de verlo.",
- "creado_en": "2026-12-27T01:36:17.057Z"
+ "creado_en": "2026-12-27T01:59:58.601Z"
 }
 ```
 
@@ -2520,10 +2520,10 @@ A quién bloqueaste. Solo los que pusiste tú, el último primero. Nunca dice si
 ```json
 [
  {
-  "id": "511c0073-…",
+  "id": "0544de67-…",
   "nombre": "Eduviges",
-  "desde": "2026-12-27T01:36:19.728Z",
-  "conversacion_id": "80400826-…"
+  "desde": "2026-12-27T02:00:01.175Z",
+  "conversacion_id": "f424c53a-…"
  }
 ]
 ```
@@ -2549,10 +2549,10 @@ A quién bloqueaste. Solo los que pusiste tú, el último primero. Nunca dice si
 ```json
 [
  {
-  "id": "d792d78f-…",
+  "id": "646ff515-…",
   "nombre": "Rosalba",
-  "desde": "2026-12-27T01:36:19.782Z",
-  "conversacion_id": "80400826-…"
+  "desde": "2026-12-27T02:00:01.227Z",
+  "conversacion_id": "f424c53a-…"
  }
 ]
 ```
@@ -2586,22 +2586,22 @@ Perdonar lo que falta de un cobro aceptado. Solo quien arrienda y con `entiendo:
 
 | Campo | Obligatorio | Qué es |
 |---|---|---|
-| `entiendo` | sí | `True`.  |
+| `entiendo` | sí | `true`.  |
 
 ```json
 {
- "id": "f7deb798-…",
- "arrendador_id": "4e3e1f90-…",
- "unidad_id": "f2801815-…",
- "inquilino_id": "0c23f467-…",
+ "id": "6a3b0934-…",
+ "arrendador_id": "d85b9163-…",
+ "unidad_id": "370908b1-…",
+ "inquilino_id": "12377197-…",
  "descripcion": "Se dañó la chapa de la puerta",
  "urgencia": "MEDIO",
  "estado": "PENDIENTE",
- "creado_en": "2026-12-27T01:36:16.491Z",
- "actualizado_en": "2026-12-27T01:36:16.508Z",
+ "creado_en": "2026-12-27T01:59:58.077Z",
+ "actualizado_en": "2026-12-27T01:59:58.097Z",
  "resuelta_en": null,
  "titulo": null,
- "contrato_id": "1e006e9a-…",
+ "contrato_id": "9d0e4247-…",
  "pedida_por": "INQUILINO",
  "anotada_por": "INQUILINO",
  "pedida_el": null,
@@ -2611,8 +2611,8 @@ Perdonar lo que falta de un cobro aceptado. Solo quien arrienda y con `entiendo:
  "respondida_en": null,
  "veces_reabierta": 0,
  "unidad": {
-  "id": "f2801815-…",
-  "inmueble_id": "adf901b6-…",
+  "id": "370908b1-…",
+  "inmueble_id": "160041c6-…",
   "nombre": "El de Gertrudis 2",
   "tipo": "APARTAMENTO",
   "metros_cuadrados": "54",
@@ -2623,7 +2623,7 @@ Perdonar lo que falta de un cobro aceptado. Solo quien arrienda y con `entiendo:
   "acepta_mascotas": true,
   "uso_permitido": "RESIDENCIAL",
   "foto_principal_url": null,
-  "creado_en": "2026-12-27T01:36:14.929Z",
+  "creado_en": "2026-12-27T01:59:56.719Z",
   "piso": 3,
   "amoblado": false,
   "parqueadero": "NO_TIENE",
@@ -2635,16 +2635,16 @@ Perdonar lo que falta de un cobro aceptado. Solo quien arrienda y con `entiendo:
   "disponible_desde": "2026-12-26T00:00:00.000Z",
   "ascensor": null,
   "inmueble": {
-   "id": "adf901b6-…",
+   "id": "160041c6-…",
    "direccion": "Transversal 77 # 131-29 Interior 4",
    "ciudad": "Bogotá",
    "estrato": 3,
    "matricula_inmobiliaria": "50N-2099887",
-   "creado_en": "2026-12-27T01:36:14.908Z"
+   "creado_en": "2026-12-27T01:59:56.698Z"
   }
  },
  "inquilino": {
-  "id": "0c23f467-…",
+  "id": "12377197-…",
   "nombre": "Hermenegildo Tibaduiza",
   "cedula": "60000001",
   "telefono": "3167778899"
@@ -2657,18 +2657,18 @@ Perdonar lo que falta de un cobro aceptado. Solo quien arrienda y con `entiendo:
  "lo_arreglo_telefono": null,
  "cobros": [
   {
-   "id": "50f0a21f-…",
+   "id": "926dbee6-…",
    "sentido": "LO_PAGA_EL_INQUILINO",
    "valor_centavos": 10000000,
    "motivo": "Se dañó por un golpe",
    "estado": "PERDONADO",
    "propuesto_por": "ARRENDADOR",
-   "creado_en": "2026-12-27T01:36:16.544Z",
-   "cerrado_en": "2026-12-27T01:36:16.581Z",
+   "creado_en": "2026-12-27T01:59:58.133Z",
+   "cerrado_en": "2026-12-27T01:59:58.168Z",
    "costo_centavos": 10000000,
    "pagado_centavos": 0,
    "perdonado_centavos": 10000000,
-   "perdonado_en": "2026-12-27T01:36:16.623Z",
+   "perdonado_en": "2026-12-27T01:59:58.201Z",
    "pendiente_centavos": 0,
    "descuentos": [],
    "quitar_pedido_por": null
@@ -2708,7 +2708,7 @@ Nada se pierde ni se vuelve obligatorio. Se agrega:
 | Cobros de arreglo | Estado `PERDONADO`, `perdonado_centavos` y `perdonado_en` |
 
 ## 10. Alertas y avisos nuevos
-Las alertas del portal traen `recurso.tipo` `CONVERSACION` o `ANUNCIO`, y van en el grupo de avisos `MENSAJES`. La app publicada debe tratar un tipo que no conoce como una alerta sin destino.
+Las alertas del portal traen `recurso.tipo` `CONVERSACION` o `ANUNCIO`. En las preferencias de avisos hay un grupo nuevo, `MENSAJES`, para los dos roles: ahí van las de conversaciones, visitas y búsquedas. Las del estado de un anuncio y `CONTRATO_PARA_ACEPTAR` van en `VENCIMIENTOS` para quien arrienda y en `CONTRATO` para quien busca. La app publicada debe tratar un tipo que no conoce como una alerta sin destino.
 
 | Tipo | Para quién | A dónde lleva |
 |---|---|---|
