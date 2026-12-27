@@ -46,6 +46,10 @@ export class ReporteService {
     const anuncio = await anuncioPorCodigo(this.prisma, codigo);
     const quienYCual = { anuncio_id: anuncio.id, inquilino_id: inquilinoId };
     return this.prisma.$transaction(async (tx) => {
+      // La cuenta antes que el anuncio, como quien pregunta. Si se está cerrando, no queda nada escrito.
+      const [yo] = await tx.$queryRaw<{ baja_en: Date | null }[]>`
+        SELECT baja_en FROM "Inquilino" WHERE id = ${inquilinoId}::uuid FOR KEY SHARE`;
+      if (yo?.baja_en !== null) throw anuncioNoEsta();
       await bloquearAnuncio(tx, anuncio.id);
       const conversacion = await tx.conversacion.findUnique({
         where: { anuncio_id_inquilino_id: quienYCual },

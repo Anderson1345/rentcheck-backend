@@ -107,6 +107,7 @@ Los archivos de docs/ son copias de solo lectura: no los modifiques; si encuentr
 - Búsqueda (BK3 H4, `src/portal/busqueda-sql.ts`): repite en SQL las reglas de `visibilidad.ts` y del total al mes; quien cambie una cambia las dos (`test/portal-reglas` las compara). Las fotos de una lista se firman en lote con `DireccionesFirmadas`, una sola en el servidor.
 - Conversaciones (BK3 H5): toda escritura empieza por `tomarParaEscribir` o `tomarConversacion`. La dirección, el nombre del lugar y quién recibe salen solo con la visita CONFIRMADA; el celular, solo de quien lo compartió. Un aviso por conversación hasta que se lea, y nunca trae el mensaje.
 - «Avísame», entender e historia (BK3 H6): avisar usa los mismos filtros de la búsqueda y `CoincidenciaBusqueda` impide repetir. `entender` lee primero sin IA y nunca inventa un valor. De un arreglo solo sale el tema (`temaDeArreglo`), nunca su texto; sin datos se dice, no se ponen ceros.
+- Baja y datos personales del portal (BK3 H8): toda tabla nueva se decide en `TABLAS_DE_LA_PERSONA` (`src/cuenta/tablas-de-la-persona.ts`) y, si dice BORRA o VACIA, se llena en `llenarTodo` de `test/cuenta-portal`. La baja de quien arrienda quita anuncios y conversaciones ANTES de bloquear la cuenta (`quitarDelPortal`) y vuelve a mirar con ella bloqueada. Lo que bloquea una cuenta para cerrarla usa `cederElPaso`. Los plazos de la política y los de `LimpiezaTecnicaService` se cambian juntos.
 
 ## Verificación antes de reportar
 npx prisma generate && npx tsc --noEmit && npm run lint && npm run test:e2e

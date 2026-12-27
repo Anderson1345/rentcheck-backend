@@ -240,6 +240,30 @@ describe('Cerrar la cuenta mientras pasa algo en el portal (BK3 H8)', () => {
     expect(Math.min(...llegaron)).toBeGreaterThan(0);
   }, 90_000);
 
+  it('quien busca: un reporte que espera a que la cuenta se cierre no deja nada escrito', async () => {
+    const { codigo } = await anuncioPublicado(e);
+    const persona = await quienBusca(e);
+    const reporte = await prueba.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Inquilino" WHERE id = ${persona.id}::uuid FOR UPDATE`;
+      const enCamino = e
+        .post(
+          `/portal/anuncios/${codigo}/reportar`,
+          { motivo: 'OTRO', texto: 'Algo que no debe quedar' },
+          persona.token,
+        )
+        .then(({ status }) => status);
+      // Ya pasó la sesión y espera la fila de la cuenta.
+      await pausa(300);
+      await tx.inquilino.update({
+        where: { id: persona.id },
+        data: { baja_en: new Date() },
+      });
+      return { enCamino };
+    });
+    expect(await reporte.enCamino).toBe(404);
+    expect(await prueba.prisma.reporteAnuncio.count()).toBe(0);
+  });
+
   it('los dos cierran su cuenta a la vez, con el anuncio publicado y visita', async () => {
     for (let ronda = 0; ronda < RONDAS; ronda += 1) {
       e = await Escenario.crear(prueba.app);
