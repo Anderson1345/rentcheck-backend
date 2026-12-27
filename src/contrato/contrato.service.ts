@@ -23,6 +23,7 @@ import { alertarAlInquilinoDelContrato } from '../alerta/crear-alerta';
 import { fechaDeAlerta } from '../alerta/textos-alerta';
 import { AlmacenamientoService } from '../almacenamiento/almacenamiento.service';
 import { diaDeHecho } from '../hecho/hecho.tipos';
+import { alCrearContrato } from '../conversacion/contrato/al-crear-contrato';
 import { elArrendador, registrarHecho } from '../hecho/registrar-hecho';
 import { fichaAlCrear } from '../inmueble/ficha/ficha.util';
 import { PrismaService } from '../prisma/prisma.service';
@@ -889,6 +890,7 @@ export class ContratoService {
                 fecha_fin: diaDeHecho(contrato.fecha_fin),
               },
             });
+            await alCrearContrato(tx, contrato, dto.conversacion_id);
 
             return contrato;
           });

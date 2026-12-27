@@ -1,5 +1,6 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { isUUID } from 'class-validator';
 
 export const noEstaMiArriendo = () =>
   new NotFoundException('Ese arriendo no existe o no es tuyo.');
@@ -17,6 +18,19 @@ export async function bloquearArriendoPropio(
     { id: string }[]
   >`SELECT id FROM "ArriendoPropio" WHERE id = ${id}::uuid FOR UPDATE`;
   return filas.length === 1;
+}
+
+/** Lo primero de todo en lo que va a crear el contrato: la unidad antes que las cuentas, como en el resto (BK3 H7). */
+export async function bloquearSuUnidad(
+  tx: Prisma.TransactionClient,
+  unidadId: string | undefined,
+  arrendadorId: string,
+): Promise<void> {
+  if (!isUUID(unidadId)) return;
+  await tx.$queryRaw`
+    SELECT u.id FROM "Unidad" u JOIN "Inmueble" i ON i.id = u.inmueble_id
+    WHERE u.id = ${unidadId}::uuid AND i.arrendador_id = ${arrendadorId}::uuid
+    FOR UPDATE OF u`;
 }
 
 /** Antes que la invitación, en el mismo orden que la baja. false si la cuenta se cerró. */

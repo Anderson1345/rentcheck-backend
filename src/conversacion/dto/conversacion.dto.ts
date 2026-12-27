@@ -7,6 +7,7 @@ import {
   MotivoCierreConversacion,
   TipoUnidad,
 } from '@prisma/client';
+import { ContratoUnidoDto } from '../contrato/contrato-conversacion.dto';
 import { QUE_TOCA, type QueToca } from '../que-toca';
 
 export const MENSAJE_BORRADO = 'Mensaje borrado';
@@ -160,6 +161,14 @@ class ConversacionDto {
     description: 'Lo que te toca hacer a ti.',
   })
   toca!: QueToca;
+
+  @ApiProperty({
+    type: () => ContratoUnidoDto,
+    nullable: true,
+    description:
+      'El contrato que salió de esta conversación. null si no hay o si se canceló.',
+  })
+  contrato!: ContratoUnidoDto | null;
 
   @ApiProperty({
     description:

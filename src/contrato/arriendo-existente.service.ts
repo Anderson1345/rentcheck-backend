@@ -24,6 +24,7 @@ import {
   generarCodigoAcceso,
 } from '../common/utils/codigo-acceso';
 import { normalizarCamposInquilino } from '../common/utils/normalizar-cedula';
+import { alCrearContrato } from '../conversacion/contrato/al-crear-contrato';
 import { diaDeHecho } from '../hecho/hecho.tipos';
 import {
   elArrendador,
@@ -443,6 +444,7 @@ export class ArriendoExistenteService {
         saldo_anterior_centavos: contrato.saldo_anterior_centavos,
       },
     });
+    await alCrearContrato(tx, contrato);
     return contrato;
   }
 

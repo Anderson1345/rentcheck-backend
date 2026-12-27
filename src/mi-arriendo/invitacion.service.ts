@@ -29,6 +29,7 @@ import { anularInvitaciones } from './anular-invitaciones';
 import {
   bloquearArriendoPropio,
   bloquearQuienArrienda,
+  bloquearSuUnidad,
   exigirMiArriendoActivo,
 } from './bloquear-arriendo-propio';
 import type {
@@ -313,6 +314,22 @@ export class InvitacionService {
     { respuesta, huella }: ResponderInvitacionDto,
   ): Promise<InvitacionDetalleDto> {
     const pagosNuevos = await this.enTransaccion(async (tx) => {
+      const leida = await tx.invitacionArriendo.findFirst({
+        where: {
+          id: invitacionId,
+          arriendo_id: arriendoId,
+          arriendo: { inquilino_id: inquilinoId },
+        },
+        select: { tomada_por: true, propuesta: true },
+      });
+      // Si la propuesta cambia después de leerla, su huella ya no coincide y no se crea nada.
+      if (leida?.tomada_por && leida.propuesta) {
+        await bloquearSuUnidad(
+          tx,
+          leerPropuesta(leida.propuesta).unidad_id,
+          leida.tomada_por,
+        );
+      }
       await this.laMia(tx, arriendoId, invitacionId, inquilinoId);
       const invitacion = await tx.invitacionArriendo.findUniqueOrThrow({
         where: { id: invitacionId },
@@ -438,6 +455,7 @@ export class InvitacionService {
 
     // Se ensaya completo y se deshace: así lo que quien vive ahí acepte después sí se puede crear.
     await this.enTransaccion(async (tx) => {
+      await bloquearSuUnidad(tx, dto.unidad_id, arrendadorId);
       const { aceptados } = await this.paraTomar(
         tx,
         arriendo.id,
