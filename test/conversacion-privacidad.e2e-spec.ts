@@ -167,6 +167,9 @@ describe('Qué se ve de cada quien en una conversación (BK3 H5, R16 y R18)', ()
       'delete /inquilino/conversaciones/{id}/bloqueo',
       'get /inquilino/conversaciones',
       'get /inquilino/conversaciones/{id}',
+      // Estas dos, en conversacion-contrato: aquí no hay contrato.
+      'get /inquilino/conversaciones/{id}/contrato',
+      'post /inquilino/conversaciones/{id}/aceptar-contrato',
       'post /inquilino/conversaciones/{id}/bloqueo',
       'post /inquilino/conversaciones/{id}/cerrar',
       'post /inquilino/conversaciones/{id}/leida',

@@ -442,13 +442,13 @@ describe('Publicar un anuncio (BK3 H2)', () => {
       ]);
     });
 
-    it('si después se arrienda, no se ve', async () => {
-      await publicado();
+    it('si después se arrienda, se cierra', async () => {
+      const { id } = await publicado();
       await contrato();
-      expect((await ver()).anuncio).toMatchObject({
-        se_ve: false,
-        no_se_ve_por: ['UNIDAD_OCUPADA'],
-      });
+      expect((await ver()).anuncio).toBeNull();
+      expect(
+        await prueba.prisma.anuncio.findUniqueOrThrow({ where: { id } }),
+      ).toMatchObject({ estado: 'CERRADO', motivo_cierre: 'SE_ARRENDO' });
     });
 
     it('bajar el arriendo es una novedad; subirlo o cambiar el nombre, no', async () => {
@@ -566,8 +566,9 @@ describe('Publicar un anuncio (BK3 H2)', () => {
       });
       await ficha({ piso: 2 });
       await contrato();
+      // Arrendarla lo cierra (BK3 H7); UNIDAD_OCUPADA al activar está en anuncio-contrato.
       expect(codigoDe(await accion(id, 'activar').expect(409))).toBe(
-        'UNIDAD_OCUPADA',
+        'ANUNCIO_CERRADO',
       );
     });
 

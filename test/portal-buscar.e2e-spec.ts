@@ -374,8 +374,9 @@ describe('Buscar en el portal (BK3 H4)', () => {
     const sinResponder = await anuncioPublicado(e);
     await cambiarFicha(sinResponder, { amoblado: null });
     await noSale(sinResponder.codigo);
-    const ocupado = await anuncioPublicado(e);
-    await crearContrato(prueba.app, e.token, ocupado.unidadId, '', {
+    // Primero el contrato: uno que se hace después cierra el anuncio (BK3 H7).
+    const conContrato = await unidadConFicha(e);
+    await crearContrato(prueba.app, e.token, conContrato.unidadId, '', {
       inquilino_id: undefined,
       inquilino_nuevo: {
         nombre: 'Fermin Zubizarreta',
@@ -383,6 +384,7 @@ describe('Buscar en el portal (BK3 H4)', () => {
         telefono: '3114567890',
       },
     });
+    const ocupado = await anuncioPublicado(e, {}, conContrato);
     await noSale(ocupado.codigo);
     expect(cuerpo<{ mensaje: string }>(inexistente).mensaje).toBe(
       'Ahora no está disponible.',
