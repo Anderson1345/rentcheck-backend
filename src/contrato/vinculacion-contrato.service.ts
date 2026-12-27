@@ -14,6 +14,14 @@ import { pasarArreglos } from './reglas-contrato';
 import { errorCodigoNoValido } from './codigo-no-valido.exception';
 import { IntentosCodigoService } from './intentos-codigo.service';
 
+/** A nombre de quién está un contrato, para `pasarYVincular`. */
+export const SELECT_IDENTIDAD = {
+  id: true,
+  cedula: true,
+  correo: true,
+  contrasena_hash: true,
+} as const satisfies Prisma.InquilinoSelect;
+
 interface Identidad {
   cedula: string | null;
   correo: string | null;
@@ -45,6 +53,33 @@ export class VinculacionContratoService {
   ) {}
 
   /**
+   * Lo que sigue a una prueba válida (el código, o la conversación con la cédula): el contrato pasa a esta cuenta si se
+   * hizo a nombre de alguien sin cuenta, y queda vinculado. Si no puede ser suyo, el mismo error de un código que no sirve.
+   */
+  async pasarYVincular(
+    tx: Prisma.TransactionClient,
+    contrato: { id: string; estado: EstadoContrato },
+    deQuien: Identidad & { id: string },
+    inquilinoId: string,
+    aviso?: string,
+  ): Promise<boolean> {
+    if (contrato.estado === EstadoContrato.CANCELADO) {
+      throw errorCodigoNoValido();
+    }
+    if (deQuien.id !== inquilinoId) {
+      const cuenta = await tx.inquilino.findUniqueOrThrow({
+        where: { id: inquilinoId },
+        select: { cedula: true },
+      });
+      if (!puedePasarA(cuenta, deQuien)) {
+        throw errorCodigoNoValido();
+      }
+      await this.pasarALaCuenta(tx, contrato.id, deQuien.id, inquilinoId);
+    }
+    return this.vincularEnTransaccion(tx, contrato.id, inquilinoId, aviso);
+  }
+
+  /**
    * Fija `vinculado_en` con una escritura condicionada (`vinculado_en` nulo y
    * el contrato todavía de `inquilinoId`) y, solo la primera vez, avisa al
    * arrendador. Devuelve false si no se vinculó ahora: ya estaba vinculado o
@@ -62,6 +97,7 @@ export class VinculacionContratoService {
     tx: Prisma.TransactionClient,
     contratoId: string,
     inquilinoId: string,
+    aviso = 'El inquilino de la unidad {unidad} vinculó el contrato con su código de acceso.',
   ): Promise<boolean> {
     const resultado = await tx.contrato.updateMany({
       where: {
@@ -86,7 +122,7 @@ export class VinculacionContratoService {
       tx,
       contratoId,
       TipoAlerta.CONTRATO_VINCULADO_POR_INQUILINO,
-      'El inquilino de la unidad {unidad} vinculó el contrato con su código de acceso.',
+      aviso,
     );
     return true;
   }
@@ -109,45 +145,25 @@ export class VinculacionContratoService {
       const codigoAcceso = await tx.codigoAcceso.findUnique({
         where: { codigo },
         select: {
-          inquilino_id: true,
           expira_en: true,
-          inquilino: {
-            select: { cedula: true, correo: true, contrasena_hash: true },
-          },
+          inquilino: { select: SELECT_IDENTIDAD },
           contrato: { select: { id: true, estado: true, vinculado_en: true } },
         },
       });
-      const esAjeno =
-        codigoAcceso !== null && codigoAcceso.inquilino_id !== inquilinoId;
-      const cuenta = esAjeno
-        ? await tx.inquilino.findUniqueOrThrow({
-            where: { id: inquilinoId },
-            select: { cedula: true },
-          })
-        : null;
       // Un código vencido es como uno inexistente, salvo que el contrato ya
       // esté vinculado por esta cuenta (el repetido sigue siendo idempotente).
       if (
         !codigoAcceso ||
-        (cuenta !== null && !puedePasarA(cuenta, codigoAcceso.inquilino)) ||
-        codigoAcceso.contrato.estado === EstadoContrato.CANCELADO ||
         (codigoAcceso.contrato.vinculado_en === null &&
           codigoAcceso.expira_en.getTime() <= Date.now())
       ) {
         throw errorCodigoNoValido();
       }
 
-      if (esAjeno) {
-        await this.pasarALaCuenta(
-          tx,
-          codigoAcceso.contrato.id,
-          codigoAcceso.inquilino_id,
-          inquilinoId,
-        );
-      }
-      await this.vincularEnTransaccion(
+      await this.pasarYVincular(
         tx,
-        codigoAcceso.contrato.id,
+        codigoAcceso.contrato,
+        codigoAcceso.inquilino,
         inquilinoId,
       );
 

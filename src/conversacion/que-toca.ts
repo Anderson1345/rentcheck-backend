@@ -5,6 +5,7 @@ import {
 } from '@prisma/client';
 
 export const QUE_TOCA = [
+  'ACEPTAR_CONTRATO',
   'ESCOGER_HORARIO',
   'PROPONER_OTRO_HORARIO',
   'RESPONDER',
@@ -26,15 +27,28 @@ export interface LoQueHay {
     horarios: Date[];
     escogido: Date | null;
   } | null;
+  /** Salió un contrato de aquí y quien preguntó no lo ha aceptado. */
+  contrato_por_aceptar: boolean;
 }
 
 /** Lo primero que le toca hacer a cada quien. Lo que ya pasó no le toca a nadie. Pura. */
 export function queToca(
   rol: RolSolicitante,
-  { estado, la_bloqueaste, ultimo_autor, visita }: LoQueHay,
+  {
+    estado,
+    la_bloqueaste,
+    ultimo_autor,
+    visita,
+    contrato_por_aceptar,
+  }: LoQueHay,
   ahora: Date,
 ): QueToca {
-  if (estado === EstadoConversacion.CERRADA || la_bloqueaste) return 'NADA';
+  if (la_bloqueaste) return 'NADA';
+  // También cerrada: el contrato la sigue esperando.
+  if (rol === RolSolicitante.INQUILINO && contrato_por_aceptar) {
+    return 'ACEPTAR_CONTRATO';
+  }
+  if (estado === EstadoConversacion.CERRADA) return 'NADA';
   const porVenir = (horario: Date | null) =>
     horario !== null && horario.getTime() > ahora.getTime();
   const propuesta = visita?.estado === EstadoVisita.PROPUESTA;

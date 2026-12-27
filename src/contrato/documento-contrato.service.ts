@@ -307,10 +307,32 @@ export class DocumentoContratoService {
     );
   }
 
-  private async asegurarRutaDelContrato(contratoId: string, ruta: string) {
+  /**
+   * Solo si el contrato todavía dice lo que se leyó para hacer el PDF: si lo corrigieron mientras tanto, sigue pendiente. Sin
+   * eso, alguien podría aceptar un contrato distinto del que leyó (BK3 H7).
+   */
+  private async asegurarRutaDelContrato(
+    leido: ContratoParaDocumentos,
+    ruta: string,
+  ) {
+    const contratoId = leido.id;
     try {
       await this.prisma.contrato.updateMany({
-        where: { id: contratoId, pdf_contrato_ruta: null },
+        where: {
+          id: contratoId,
+          pdf_contrato_ruta: null,
+          inquilino_nombre: leido.inquilino_nombre,
+          inquilino_cedula: leido.inquilino_cedula,
+          canon_centavos: leido.canon_centavos,
+          deposito_centavos: leido.deposito_centavos,
+          dia_pago: leido.dia_pago,
+          forma_pago: leido.forma_pago,
+          datos_recaudo: leido.datos_recaudo,
+          datos_fiador_o_poliza: leido.datos_fiador_o_poliza,
+          condicionesParticularesTexto: leido.condicionesParticularesTexto,
+          fecha_inicio: leido.fecha_inicio,
+          fecha_fin: leido.fecha_fin,
+        },
         data: { pdf_contrato_ruta: ruta },
       });
     } catch (error) {
@@ -478,7 +500,7 @@ export class DocumentoContratoService {
         }
         generados.push({ tipo: documento.tipo, version: documento.version });
         if (documento.tipo === TipoDocumentoContrato.CONTRATO_ORIGINAL) {
-          await this.asegurarRutaDelContrato(contrato.id, documento.ruta);
+          await this.asegurarRutaDelContrato(contrato, documento.ruta);
         }
       } catch (error) {
         fallo = error;

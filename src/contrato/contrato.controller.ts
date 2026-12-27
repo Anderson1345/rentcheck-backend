@@ -440,18 +440,19 @@ export class ContratoController {
   @ApiOperation({
     summary: 'Crear un contrato',
     description:
-      'Cuerpo opcional `confirmar_supera_tope` (boolean): en vivienda, si el canon supera el tope legal calculado con el avalúo del inmueble, el contrato se rechaza con 409 CANON_SUPERA_TOPE_LEGAL salvo que se envíe `true`. Sin avalúo no hay tope y nada cambia.',
+      'Cuerpo opcional `confirmar_supera_tope` (boolean): en vivienda, si el canon supera el tope legal calculado con el avalúo del inmueble, el contrato se rechaza con 409 CANON_SUPERA_TOPE_LEGAL salvo que se envíe `true`. Sin avalúo no hay tope y nada cambia. Si la unidad tiene un anuncio, se cierra: las demás conversaciones quedan en «Ya se arrendó» y sus visitas se cancelan. Con `conversacion_id` (opcional), quien preguntó puede verlo y aceptarlo desde esa conversación, sin escribir el código.',
   })
   @ApiCreatedResponse({
     description:
       'Contrato creado exitosamente, incluyendo su código de acceso generado.',
   })
   @ApiNotFoundResponse({
-    description: 'La unidad o el inquilino no pertenecen al arrendador.',
+    description:
+      'La unidad, el inquilino o la conversación no existen o no pertenecen al arrendador.',
   })
   @ApiConflictResponse({
     description:
-      'La unidad ya tiene un contrato activo, o CANON_SUPERA_TOPE_LEGAL (vivienda cuyo canon supera el tope legal calculado con el avalúo del inmueble; `detalles` trae `tope_centavos` y `canon_centavos`; se repite con `confirmar_supera_tope: true`).',
+      'La unidad ya tiene un contrato activo, o CANON_SUPERA_TOPE_LEGAL (vivienda cuyo canon supera el tope legal calculado con el avalúo del inmueble; `detalles` trae `tope_centavos` y `canon_centavos`; se repite con `confirmar_supera_tope: true`). Con `conversacion_id`: NO_PUEDES_ESCRIBIR (está cerrada o ya no se le puede escribir a esa persona), CONVERSACION_DE_OTRA_UNIDAD o CONVERSACION_CON_CONTRATO (`detalles.contrato_id`).',
   })
   crear(
     @Body() dto: CrearContratoDto,

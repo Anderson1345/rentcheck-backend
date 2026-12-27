@@ -9,6 +9,7 @@ import {
   IsOptional,
   IsPositive,
   IsString,
+  IsUUID,
   Max,
   Min,
   ValidateNested,
@@ -96,4 +97,12 @@ export class CrearContratoDto {
   @IsOptional()
   @IsBoolean()
   confirmar_supera_tope?: boolean;
+
+  /**
+   * La conversación de donde sale, si es de esta unidad y sigue abierta: quien preguntó puede verlo y aceptarlo desde ahí,
+   * sin escribir el código.
+   */
+  @IsOptional()
+  @IsUUID()
+  conversacion_id?: string;
 }

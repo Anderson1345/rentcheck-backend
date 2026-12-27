@@ -99,6 +99,17 @@ async function cuentaAbierta(
   return cuenta?.baja_en === null;
 }
 
+/** Quien arrienda y luego quien busca. Dice cuáles siguen abiertas; ninguna se puede cerrar hasta que termine la transacción. */
+export async function bloquearCuentas(
+  tx: Prisma.TransactionClient,
+  partes: { arrendador_id: string; inquilino_id: string },
+): Promise<Record<RolSolicitante, boolean>> {
+  return {
+    ARRENDADOR: await cuentaAbierta(tx, 'ARRENDADOR', partes.arrendador_id),
+    INQUILINO: await cuentaAbierta(tx, 'INQUILINO', partes.inquilino_id),
+  };
+}
+
 /**
  * Por aquí empieza TODO lo que cambia una conversación. Orden fijo de bloqueos: las cuentas (quien arrienda y quien busca) y
  * luego la conversación. Con ella bloqueada ya no se bloquea el anuncio ni se escribe una fila que lo nombre (tampoco una
@@ -109,15 +120,10 @@ export async function tomarConversacion(
   conversacionId: string,
   quien: QuienMira,
 ): Promise<ConversacionTomada> {
-  const { arrendador_id, inquilino_id } = await conversacionPropia(
+  const cuentas_abiertas = await bloquearCuentas(
     tx,
-    conversacionId,
-    quien,
+    await conversacionPropia(tx, conversacionId, quien),
   );
-  const cuentas_abiertas = {
-    ARRENDADOR: await cuentaAbierta(tx, 'ARRENDADOR', arrendador_id),
-    INQUILINO: await cuentaAbierta(tx, 'INQUILINO', inquilino_id),
-  };
   if (!cuentas_abiertas[quien.rol]) throw conversacionNoEsta();
   await tx.$queryRaw`SELECT id FROM "Conversacion" WHERE id = ${conversacionId}::uuid FOR UPDATE`;
   const fila = await tx.conversacion.findUnique({

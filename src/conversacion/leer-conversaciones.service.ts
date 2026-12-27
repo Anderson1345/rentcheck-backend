@@ -1,5 +1,10 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { EstadoVisita, Prisma, RolSolicitante } from '@prisma/client';
+import {
+  EstadoContrato,
+  EstadoVisita,
+  Prisma,
+  RolSolicitante,
+} from '@prisma/client';
 import {
   armarAnuncioPublico,
   SELECT_ANUNCIO_PUBLICO,
@@ -20,6 +25,12 @@ import {
   yaSeArrendo,
 } from '../portal/ya-no-se-ve';
 import { PrismaService } from '../prisma/prisma.service';
+import {
+  esParaQuienPregunto,
+  resumenDelUnido,
+  SELECT_CONTRATO_UNIDO,
+  sigueEnPie,
+} from './contrato/contrato-unido';
 import { hablaDePagarAntes } from './aviso-no-pagues';
 import {
   conversacionNoEsta,
@@ -90,6 +101,7 @@ const SELECT_CONVERSACION = {
   mudanza_desde: true,
   whatsapp_arrendador_en: true,
   whatsapp_inquilino_en: true,
+  contrato: { select: SELECT_CONTRATO_UNIDO },
 } as const satisfies Prisma.ConversacionSelect;
 type FilaConversacion = Prisma.ConversacionGetPayload<{
   select: typeof SELECT_CONVERSACION;
@@ -123,14 +135,18 @@ export const aMensaje = (
 });
 
 /** De la otra persona, solo el primer nombre, y solo si lo que escribió es un nombre (R16 y R18). */
-function nombreVisible(
-  { nombre, baja_en }: { nombre: string; baja_en: Date | null },
-  sinNombre: string,
-): string {
-  if (baja_en !== null) return CUENTA_CERRADA;
+export function nombreQueSeVe({ nombre }: { nombre: string }): string | null {
   const primero = primerNombre(nombre);
-  return primero && datosEnTexto(primero).length === 0 ? primero : sinNombre;
+  return primero && datosEnTexto(primero).length === 0 ? primero : null;
 }
+
+const nombreVisible = (
+  persona: { nombre: string; baja_en: Date | null },
+  sinNombre: string,
+): string =>
+  persona.baja_en === null
+    ? (nombreQueSeVe(persona) ?? sinNombre)
+    : CUENTA_CERRADA;
 
 const presentacion = ({
   personas,
@@ -157,7 +173,7 @@ const deLaVisita = (
 });
 
 /** El celular de hoy de la otra persona, solo si lo compartió en esta conversación. */
-const siLoCompartio = (
+export const siLoCompartio = (
   compartido: Date | null,
   { telefono }: { telefono: string | null },
 ): string | null => (compartido === null ? null : telefono?.trim() || null);
@@ -297,6 +313,7 @@ export class LeerConversacionesService {
       return [
         {
           ...this.loComun(fila, resumen, ARRENDADOR, {
+            contrato: sigueEnPie(fila.contrato) ? fila.contrato : null,
             visita,
             la_bloqueaste: conBloqueo.has(inquilino.id),
             ahora,
@@ -472,6 +489,9 @@ export class LeerConversacionesService {
       return [
         {
           ...this.loComun(fila, resumen, INQUILINO, {
+            contrato: esParaQuienPregunto(fila.contrato, inquilinoId)
+              ? fila.contrato
+              : null,
             visita,
             la_bloqueaste: conBloqueo.has(arrendador.id),
             ahora,
@@ -576,10 +596,16 @@ export class LeerConversacionesService {
     { sin_leer, mensaje_id, autor, texto, mensaje_en }: Resumen,
     rol: RolSolicitante,
     {
+      contrato,
       visita,
       la_bloqueaste,
       ahora,
-    }: { visita: FilaVisita | null; la_bloqueaste: boolean; ahora: Date },
+    }: {
+      contrato: FilaConversacion['contrato'];
+      visita: FilaVisita | null;
+      la_bloqueaste: boolean;
+      ahora: Date;
+    },
   ) {
     const { id, estado, motivo_cierre, cerrada_en, creado_en } = fila;
     return {
@@ -598,9 +624,16 @@ export class LeerConversacionesService {
       sin_leer,
       toca: queToca(
         rol,
-        { estado, la_bloqueaste, ultimo_autor: autor, visita },
+        {
+          estado,
+          la_bloqueaste,
+          ultimo_autor: autor,
+          visita,
+          contrato_por_aceptar: contrato?.vinculado_en === null,
+        },
         ahora,
       ),
+      contrato: contrato && resumenDelUnido(contrato),
       la_bloqueaste,
     };
   }
@@ -712,7 +745,12 @@ export class LeerConversacionesService {
       where: {
         conversacion_id: conversacionId,
         texto: { not: null },
-        conversacion: { contrato_id: null },
+        conversacion: {
+          OR: [
+            { contrato_id: null },
+            { contrato: { estado: EstadoContrato.CANCELADO } },
+          ],
+        },
       },
       orderBy: { secuencia: 'desc' },
       take: MENSAJES_PARA_EL_AVISO,

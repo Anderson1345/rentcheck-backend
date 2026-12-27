@@ -16,6 +16,7 @@ const BASE: LoQueHay = {
   la_bloqueaste: false,
   ultimo_autor: 'INQUILINO',
   visita: null,
+  contrato_por_aceptar: false,
 };
 const ESCRIBIO_QUIEN_ARRIENDA = { ultimo_autor: 'ARRENDADOR' } as const;
 
@@ -61,6 +62,18 @@ describe('queToca (BK3 H5)', () => {
       'NADA',
     ],
     ['quien mira la bloqueó', { la_bloqueaste: true }, 'NADA', 'NADA'],
+    [
+      'hay un contrato por aceptar, antes que todo lo demás',
+      { contrato_por_aceptar: true, visita: visita('PROPUESTA') },
+      'RESPONDER',
+      'ACEPTAR_CONTRATO',
+    ],
+    [
+      'un contrato por aceptar en una cerrada',
+      { contrato_por_aceptar: true, estado: 'CERRADA' },
+      'NADA',
+      'ACEPTAR_CONTRATO',
+    ],
   ])('%s', (_caso, datos, arrendador, quienBusca) => {
     const hay = { ...BASE, ...datos };
     expect([
