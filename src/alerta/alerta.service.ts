@@ -7,6 +7,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { codificarCursor, decodificarCursor } from './alerta-cursor.util';
 import { derivarRecurso } from './alerta-recurso.util';
+import { DE_ACCESOS_VIVOS } from '../ayudante/copiar-alerta';
 import { ClienteAlerta, crearAlerta, DatosAlerta } from './crear-alerta';
 import { AlertaDto, FeedAlertasDto } from './dto/alerta-respuesta.dto';
 import { LIMITE_FEED_POR_DEFECTO } from './dto/feed-alertas-query.dto';
@@ -29,6 +30,9 @@ const SELECT_ALERTA = {
   anuncio_id: true,
   conversacion_id: true,
   periodo: true,
+  acceso_ayudante: {
+    select: { id: true, arrendador: { select: { nombre: true } } },
+  },
 } satisfies Prisma.AlertaSelect;
 
 type FilaAlerta = Prisma.AlertaGetPayload<{ select: typeof SELECT_ALERTA }>;
@@ -83,6 +87,10 @@ function aAlertaDto(fila: FilaAlerta): AlertaDto {
     creado_en: fila.creado_en,
     factura_id: fila.factura_id,
     recurso: derivarRecurso(fila),
+    ayudo_a: fila.acceso_ayudante && {
+      acceso_id: fila.acceso_ayudante.id,
+      nombre: fila.acceso_ayudante.arrendador.nombre,
+    },
   };
 }
 
@@ -123,6 +131,7 @@ export class AlertaService {
     const where: Prisma.AlertaWhereInput = {
       ...destinatario,
       AND: [
+        DE_ACCESOS_VIVOS,
         filtroVisibles(opciones.leida, new Date()),
         ...(posicion
           ? [
@@ -162,7 +171,7 @@ export class AlertaService {
 
   async contar(destinatario: DestinatarioAlerta): Promise<number> {
     return this.prisma.alerta.count({
-      where: { ...destinatario, leida: false },
+      where: { ...destinatario, leida: false, ...DE_ACCESOS_VIVOS },
     });
   }
 
@@ -172,7 +181,7 @@ export class AlertaService {
     id: string,
   ): Promise<AlertaDto> {
     const alerta = await this.prisma.alerta.findFirst({
-      where: { id, ...destinatario },
+      where: { id, ...destinatario, ...DE_ACCESOS_VIVOS },
       select: SELECT_ALERTA,
     });
     if (!alerta) {
@@ -203,10 +212,12 @@ export class AlertaService {
 
   // ---- Rutas antiguas del arrendador (obsoletas; misma forma de respuesta que siempre) ----
 
+  /** Sin las copias de quien ayuda: esta forma no dice de quién son y la app vieja no sabría abrirlas. */
   listar(arrendadorId: string, query: ListarAlertasQueryDto) {
     return this.prisma.alerta.findMany({
       where: {
         arrendador_id: arrendadorId,
+        acceso_ayudante_id: null,
         ...(query.leida !== undefined ? { leida: query.leida } : {}),
       },
       orderBy: { creado_en: 'desc' },

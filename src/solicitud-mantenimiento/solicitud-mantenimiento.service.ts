@@ -26,6 +26,7 @@ import {
   registrarHecho,
 } from '../hecho/registrar-hecho';
 import { basename, extname } from 'path';
+import { ayudaEnCurso } from '../ayudante/contexto';
 import { AlmacenamientoService } from '../almacenamiento/almacenamiento.service';
 import { contratoVinculadoDelInquilino } from '../common/contrato-vinculado-inquilino';
 import { conFotoDeUnidadAnidada } from '../common/foto-perfil';
@@ -320,22 +321,24 @@ export class SolicitudMantenimientoService {
     };
   }
 
-  private readonly INCLUDE_SOLICITUD = {
-    unidad: {
-      include: {
-        inmueble: {
-          select: {
-            id: true,
-            direccion: true,
-            ciudad: true,
-            estrato: true,
-            matricula_inmobiliaria: true,
-            creado_en: true,
+  private get INCLUDE_SOLICITUD() {
+    return {
+      unidad: {
+        include: {
+          inmueble: {
+            select: {
+              id: true,
+              direccion: true,
+              ciudad: true,
+              estrato: true,
+              matricula_inmobiliaria: !ayudaEnCurso(),
+              creado_en: true,
+            },
           },
         },
       },
-    },
-  } as const;
+    } as const;
+  }
 
   /**
    * Nombre, cédula y teléfono del inquilino según lo que escribió el
@@ -367,7 +370,8 @@ export class SolicitudMantenimientoService {
         unidad_id: true,
         inquilino_id: true,
         inquilino_nombre: true,
-        inquilino_cedula: true,
+        // Lo de contactar a quien vive ahí lo tapa `taparLoQueNoVe` según el permiso; la cédula, nunca se lee.
+        inquilino_cedula: !ayudaEnCurso(),
         inquilino_telefono: true,
       },
     });

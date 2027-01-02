@@ -14,6 +14,7 @@ import {
   alertarAlInquilinoDelContrato,
   vinculosDelPago,
 } from '../alerta/crear-alerta';
+import { soloElDueno } from '../ayudante/acceso-vivo';
 import { revisarAcuerdoDeCuota } from '../acuerdo/revisar-acuerdo';
 import { textoPagoAnotado } from '../alerta/textos-alerta';
 import { calcularHuellaPago } from '../common/huella-idempotencia.util';
@@ -82,6 +83,7 @@ export class PagoAnotadoService {
           }),
         }
       : undefined;
+    soloElDueno(dto.concepto === ConceptoPago.CUOTA_ACUERDO);
     const reproducir = async (id: string) => ({
       pago: await this.pagos.encontrarUno(id, arrendadorId),
       reproducido: true,

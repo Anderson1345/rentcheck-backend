@@ -29,6 +29,7 @@ import {
   ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
 import type { Response } from 'express';
+import { PermiteAyudante } from '../ayudante/permite-ayudante';
 import {
   ArrendadorActual,
   ArrendadorGuard,
@@ -74,6 +75,7 @@ const NO_ES_SUYO = 'El contrato no existe o no es suyo.';
 export class AvisoCobroController {
   constructor(private readonly avisos: AvisoCobroService) {}
 
+  @PermiteAyudante('PAGOS')
   @Get()
   @ApiOperation({
     summary: 'Cuándo se abrió por última vez el mensaje o la llamada de cobro',
@@ -88,6 +90,7 @@ export class AvisoCobroController {
     return this.avisos.ultimos(id, arrendadorId);
   }
 
+  @PermiteAyudante('PAGOS')
   @Post()
   @ApiOperation({
     summary: 'Anotar que se abrió el mensaje o la llamada de cobro',

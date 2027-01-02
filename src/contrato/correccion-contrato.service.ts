@@ -9,6 +9,8 @@ import {
   Prisma,
   TipoPlantillaContrato,
 } from '@prisma/client';
+import { soloElDueno } from '../ayudante/acceso-vivo';
+import { ayudaEnCurso } from '../ayudante/contexto';
 import { hoyEnBogota } from '../common/hoy-bogota.util';
 import { recalcularEstadoPagoContrato } from '../common/recalcular-estado-pago';
 import {
@@ -160,6 +162,10 @@ export class CorreccionContratoService {
     arrendadorId: string,
     dto: CorregirContratoDto,
   ) {
+    // A dónde se paga y la plata que se guarda en depósito no las cambia quien ayuda.
+    soloElDueno(
+      dto.datos_recaudo !== undefined || dto.deposito_centavos !== undefined,
+    );
     const hoy = hoyEnBogota();
     const cambiaFechas =
       dto.fecha_inicio !== undefined || dto.fecha_fin !== undefined;
@@ -562,7 +568,7 @@ export class CorreccionContratoService {
     return {
       ...resto,
       ...(codigoRegenerado ? { codigo_acceso } : {}),
-      documento,
+      documento: ayudaEnCurso() ? null : documento,
     };
   }
 }

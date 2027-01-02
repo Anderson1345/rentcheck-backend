@@ -10,6 +10,7 @@ import {
   RolSolicitante,
   TipoAlerta,
 } from '@prisma/client';
+import { sinRecaudoNiFiador } from '../ayudante/lo-que-no-ve';
 import { resumenAvisoNoRenovacion } from '../common/aviso-no-renovacion.util';
 import { hoyEnBogota } from '../common/hoy-bogota.util';
 import { OMITIR_COPIA_INQUILINO } from '../common/inquilino-copia';
@@ -78,7 +79,11 @@ export class AvisoNoRenovacionService {
   ) {
     const contrato = await tx.contrato.findUniqueOrThrow({
       where: { id: contratoId },
-      omit: { pdf_contrato_ruta: true, ...OMITIR_COPIA_INQUILINO },
+      omit: {
+        pdf_contrato_ruta: true,
+        ...OMITIR_COPIA_INQUILINO,
+        ...sinRecaudoNiFiador(),
+      },
     });
     const aviso = await tx.avisoNoRenovacion.findUnique({
       where: { contrato_id: contratoId },

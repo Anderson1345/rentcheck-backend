@@ -54,6 +54,17 @@ export class AlertaRecursoDto {
   periodo?: string | null;
 }
 
+/** La alerta es de alguien a quien le ayudas. */
+export class AlertaDeQuienAyudoDto {
+  /** Para abrirla, la app lo manda en `X-Ayudo-A`. */
+  @ApiProperty()
+  acceso_id!: string;
+
+  /** De quién son los arriendos. */
+  @ApiProperty({ example: 'Rosalba Quintanilla' })
+  nombre!: string;
+}
+
 export class AlertaDto {
   @ApiProperty()
   id!: string;
@@ -77,6 +88,10 @@ export class AlertaDto {
   /** A dónde navegar; null si la alerta no apunta a nada. */
   @ApiProperty({ type: () => AlertaRecursoDto, nullable: true })
   recurso!: AlertaRecursoDto | null;
+
+  /** null si es de la propia cuenta. */
+  @ApiProperty({ type: () => AlertaDeQuienAyudoDto, nullable: true })
+  ayudo_a!: AlertaDeQuienAyudoDto | null;
 }
 
 export class FeedAlertasDto {

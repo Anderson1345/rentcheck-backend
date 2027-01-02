@@ -22,12 +22,16 @@ import {
 import { alertarAlInquilinoDelContrato } from '../alerta/crear-alerta';
 import { fechaDeAlerta } from '../alerta/textos-alerta';
 import { AlmacenamientoService } from '../almacenamiento/almacenamiento.service';
+import { soloElDueno } from '../ayudante/acceso-vivo';
+import { ayudaEnCurso } from '../ayudante/contexto';
+import { sinRecaudoNiFiador } from '../ayudante/lo-que-no-ve';
 import { diaDeHecho } from '../hecho/hecho.tipos';
 import { alCrearContrato } from '../conversacion/contrato/al-crear-contrato';
 import { elArrendador, registrarHecho } from '../hecho/registrar-hecho';
 import { fichaAlCrear } from '../inmueble/ficha/ficha.util';
 import { PrismaService } from '../prisma/prisma.service';
 import {
+  AVISO_TOPE_A_QUIEN_AYUDA,
   exigirConfirmacionSiSuperaTope,
   supera,
 } from '../tope-canon/exigir-confirmacion-tope';
@@ -128,21 +132,25 @@ const SELECT_CONTRATO_PARA_ESTADO_CUENTA = {
   },
 } as const satisfies Prisma.ContratoSelect;
 
-const SELECT_INMUEBLE_RESUMEN = {
-  id: true,
-  direccion: true,
-  ciudad: true,
-  estrato: true,
-  matricula_inmobiliaria: true,
-  creado_en: true,
-} as const satisfies Prisma.InmuebleSelect;
+const selectInmuebleResumen = () =>
+  ({
+    id: true,
+    direccion: true,
+    ciudad: true,
+    estrato: true,
+    matricula_inmobiliaria: !ayudaEnCurso(),
+    creado_en: true,
+  }) as const satisfies Prisma.InmuebleSelect;
 
-/** Columnas del contrato que son solo para adentro: no salen en ninguna respuesta. */
-const NO_SALE = {
-  ficha_al_crear: true,
-  // Sale con el documento de la persona, no suelto.
-  inquilino_tipo_documento: true,
-} as const satisfies Prisma.ContratoOmit;
+/** Columnas del contrato que son solo para adentro y, si pide quien ayuda, las que no puede ver: ni siquiera se leen. */
+const noSale = () =>
+  ({
+    ficha_al_crear: true,
+    // Sale con el documento de la persona, no suelto.
+    inquilino_tipo_documento: true,
+    inquilino_cedula: ayudaEnCurso() !== null,
+    ...sinRecaudoNiFiador(),
+  }) as const satisfies Prisma.ContratoOmit;
 
 @Injectable()
 export class ContratoService {
@@ -171,12 +179,14 @@ export class ContratoService {
     );
     return {
       ...resto,
-      pdf_contrato_url: await firmarTolerante(
-        this.almacenamiento,
-        pdf_contrato_ruta,
-        this.logger,
-        `el PDF heredado del contrato ${contrato.id}`,
-      ),
+      pdf_contrato_url: ayudaEnCurso()
+        ? null
+        : await firmarTolerante(
+            this.almacenamiento,
+            pdf_contrato_ruta,
+            this.logger,
+            `el PDF heredado del contrato ${contrato.id}`,
+          ),
     };
   }
 
@@ -196,7 +206,7 @@ export class ContratoService {
           inmueble: { arrendador_id: arrendadorId },
         },
       },
-      omit: NO_SALE,
+      omit: noSale(),
       include: {
         unidad: {
           select: {
@@ -259,7 +269,7 @@ export class ContratoService {
           inmueble: { arrendador_id: arrendadorId },
         },
       },
-      omit: NO_SALE,
+      omit: noSale(),
       include: {
         unidad: true,
         incrementos_ipc: true,
@@ -441,7 +451,11 @@ export class ContratoService {
       return {
         contrato: await tx.contrato.findUniqueOrThrow({
           where: { id },
-          omit: { pdf_contrato_ruta: true, ...OMITIR_COPIA_INQUILINO },
+          omit: {
+            pdf_contrato_ruta: true,
+            ...OMITIR_COPIA_INQUILINO,
+            ...sinRecaudoNiFiador(),
+          },
         }),
         incremento_ipc: incremento,
       };
@@ -480,8 +494,10 @@ export class ContratoService {
     );
 
     // RP06-A: el tope se calcula con el canon NUEVO (solo vivienda; para las demás plantillas no hay).
+    const esVivienda =
+      contrato.tipo_plantilla === TipoPlantillaContrato.VIVIENDA_URBANA_LEY_820;
     const tope =
-      contrato.tipo_plantilla === TipoPlantillaContrato.VIVIENDA_URBANA_LEY_820
+      esVivienda && !ayudaEnCurso()
         ? await this.topeCanon.obtenerTopeUnidad(
             arrendadorId,
             contrato.unidad_id,
@@ -492,10 +508,18 @@ export class ContratoService {
       canon_nuevo_centavos: evaluacion.canon_nuevo_centavos,
       porcentaje: evaluacion.porcentaje,
       fecha_efectiva: evaluacion.fecha_efectiva,
-      tope_canon_centavos: tope?.tope_centavos ?? null,
-      supera_tope_legal:
-        tope !== null && supera(evaluacion.canon_nuevo_centavos, tope),
-      advertencias_tope: tope?.advertencias ?? [],
+      ...(ayudaEnCurso() && esVivienda
+        ? {
+            tope_canon_centavos: null,
+            supera_tope_legal: false,
+            advertencias_tope: [AVISO_TOPE_A_QUIEN_AYUDA],
+          }
+        : {
+            tope_canon_centavos: tope?.tope_centavos ?? null,
+            supera_tope_legal:
+              tope !== null && supera(evaluacion.canon_nuevo_centavos, tope),
+            advertencias_tope: tope?.advertencias ?? [],
+          }),
     };
   }
 
@@ -567,7 +591,11 @@ export class ContratoService {
       return {
         contrato: await tx.contrato.findUniqueOrThrow({
           where: { id },
-          omit: { pdf_contrato_ruta: true, ...OMITIR_COPIA_INQUILINO },
+          omit: {
+            pdf_contrato_ruta: true,
+            ...OMITIR_COPIA_INQUILINO,
+            ...sinRecaudoNiFiador(),
+          },
         }),
         prorroga,
       };
@@ -623,7 +651,11 @@ export class ContratoService {
 
       return tx.contrato.findUniqueOrThrow({
         where: { id },
-        omit: { pdf_contrato_ruta: true, ...OMITIR_COPIA_INQUILINO },
+        omit: {
+          pdf_contrato_ruta: true,
+          ...OMITIR_COPIA_INQUILINO,
+          ...sinRecaudoNiFiador(),
+        },
       });
     });
   }
@@ -724,7 +756,43 @@ export class ContratoService {
     return { ...ficha, telefono: ficha.telefono ?? '' };
   }
 
+  /**
+   * A dónde se paga. Quien ayuda no lo escribe ni lo ve (BK4 J3): sale de lo que el dueño puso en su contrato más reciente,
+   * mejor si es de la misma unidad, o de su llave.
+   */
+  private async datosDeRecaudo(
+    dto: CrearContratoDto,
+    arrendadorId: string,
+  ): Promise<string> {
+    if (!ayudaEnCurso()) return dto.datos_recaudo;
+    for (const donde of [{ unidad_id: dto.unidad_id }, {}]) {
+      const anterior = await this.prisma.contrato.findFirst({
+        where: {
+          arrendador_id: arrendadorId,
+          datos_recaudo: { not: '' },
+          ...donde,
+        },
+        orderBy: { creado_en: 'desc' },
+        select: { datos_recaudo: true },
+      });
+      if (anterior) return anterior.datos_recaudo;
+    }
+    const dueno = await this.prisma.arrendador.findUniqueOrThrow({
+      where: { id: arrendadorId },
+      select: { llave_breb: true },
+    });
+    if (dueno.llave_breb) return `Llave Bre-B ${dueno.llave_breb}`;
+    throw new ConflictException({
+      codigo: 'FALTAN_DATOS_DE_RECAUDO',
+      mensaje:
+        'Falta decir a dónde se paga el arriendo. Pídele a quien arrienda que ponga su llave en el perfil.',
+    });
+  }
+
   async crear(dto: CrearContratoDto, arrendadorId: string) {
+    soloElDueno(
+      dto.datos_recaudo !== undefined || dto.conversacion_id !== undefined,
+    );
     if (dto.inquilino_id && dto.inquilino_nuevo) {
       throw new BadRequestException({
         codigo: 'INQUILINO_AMBIGUO',
@@ -799,6 +867,8 @@ export class ContratoService {
       datosInquilino = { ...anterior, cedula };
     }
 
+    const datosRecaudo = await this.datosDeRecaudo(dto, arrendadorId);
+
     // B-41: con fecha de inicio futura el contrato nace PROGRAMADO y no
     // bloquea la unidad; el cron diario lo activa cuando llega su fecha.
     const estadoInicial = estadoInicialSegunFecha(
@@ -858,7 +928,7 @@ export class ContratoService {
                 dia_pago: dto.dia_pago,
                 forma_pago: dto.forma_pago,
                 deposito_centavos: depositoCentavos,
-                datos_recaudo: dto.datos_recaudo,
+                datos_recaudo: datosRecaudo,
                 datos_fiador_o_poliza: dto.datos_fiador_o_poliza,
                 condicionesParticularesTexto: dto.condicionesParticularesTexto,
                 fecha_inicio: dto.fecha_inicio,
@@ -938,11 +1008,11 @@ export class ContratoService {
 
     const creado = await this.prisma.contrato.findUniqueOrThrow({
       where: { id: contratoConfirmado.id },
-      omit: NO_SALE,
+      omit: noSale(),
       include: {
         codigo_acceso: true,
         unidad: {
-          include: { inmueble: { select: SELECT_INMUEBLE_RESUMEN } },
+          include: { inmueble: { select: selectInmuebleResumen() } },
         },
       },
     });

@@ -3,7 +3,13 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { EstadoContrato, Prisma, RolSolicitante } from '@prisma/client';
+import {
+  EstadoContrato,
+  Prisma,
+  RolSolicitante,
+  type TipoHecho,
+} from '@prisma/client';
+import { nombreDeQuienAyuda } from '../ayudante/lo-anoto';
 import { exigirContratoDelArrendador } from '../common/contrato-del-arrendador';
 import { contratoVinculadoDelInquilino } from '../common/contrato-vinculado-inquilino';
 import { hoyEnBogota } from '../common/hoy-bogota.util';
@@ -46,6 +52,7 @@ const SELECT_HECHO = {
   prorroga_id: true,
   antes: true,
   despues: true,
+  ayudante: { select: { nombre: true } },
 } as const satisfies Prisma.HechoSelect;
 
 const SELECT_CONTRATO = {
@@ -54,6 +61,9 @@ const SELECT_CONTRATO = {
   unidad_id: true,
   inquilino_id: true,
 } as const satisfies Prisma.ContratoSelect;
+
+/** «Lo anotó Paola»; en lo demás, «Lo hizo Paola» (BK4 J3). */
+const DE_ANOTAR = new Set<TipoHecho>(['PAGO_ANOTADO', 'ARREGLO_ANOTADO']);
 
 const cursorMalo = () =>
   new BadRequestException({
@@ -258,6 +268,9 @@ function deHecho(
     actor: h.actor,
     medio: h.medio,
     texto: textoDeHecho(h.tipo, antes, despues),
+    lo_hizo:
+      h.ayudante &&
+      `${DE_ANOTAR.has(h.tipo) ? 'Lo anotó' : 'Lo hizo'} ${nombreDeQuienAyuda(h.ayudante)}`,
     pago_id: h.pago_id ?? h.documento_emitido?.pago_id ?? null,
     solicitud_id: h.solicitud_id,
     antes,

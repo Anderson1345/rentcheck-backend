@@ -12,6 +12,7 @@ import {
   TipoDocumentoEmitido,
 } from '@prisma/client';
 import { AlmacenamientoService } from '../almacenamiento/almacenamiento.service';
+import { nombreDeQuienAyuda } from '../ayudante/lo-anoto';
 import { exigirContratoDelArrendador } from '../common/contrato-del-arrendador';
 import { contratoVinculadoDelInquilino } from '../common/contrato-vinculado-inquilino';
 import { firmarTolerante } from '../common/firma-tolerante';
@@ -48,6 +49,11 @@ const SELECT_PAGO_PARA_RECIBO = {
   registrado_por: true,
   entregado_por: true,
   recibido_por: true,
+  // Quién lo anotó, si fue alguien que le ayuda a quien arrienda (BK4 J3).
+  hechos: {
+    where: { tipo: 'PAGO_ANOTADO', ayudante_id: { not: null } },
+    select: { ayudante: { select: { nombre: true } } },
+  },
   arrendador: { select: { nombre: true } },
   contrato: {
     select: {
@@ -77,6 +83,9 @@ const delPago = (
   fecha_reportada: pago.fecha_reportada,
   medio: pago.medio,
   anotado_por: pago.registrado_por,
+  anotado_en_su_nombre: pago.hechos[0]?.ayudante
+    ? nombreDeQuienAyuda(pago.hechos[0].ayudante)
+    : null,
   entregado_por: pago.entregado_por,
   recibido_por: pago.recibido_por,
   descuento_centavos:

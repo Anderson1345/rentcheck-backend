@@ -87,7 +87,7 @@ export function pdfDeHistoria(
         renglon(
           doc,
           e.texto,
-          [fechaLarga(e.dia), quien].filter(Boolean).join(' · '),
+          [fechaLarga(e.dia), quien, e.lo_hizo].filter(Boolean).join(' · '),
         );
       }
     },

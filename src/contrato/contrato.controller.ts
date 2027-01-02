@@ -22,6 +22,7 @@ import {
   ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
+import { PermiteAyudante } from '../ayudante/permite-ayudante';
 import {
   ArrendadorActual,
   ArrendadorGuard,
@@ -69,6 +70,7 @@ export class ContratoController {
     private readonly avisoService: AvisoNoRenovacionService,
   ) {}
 
+  @PermiteAyudante('SIEMPRE')
   @Get()
   @ApiOperation({ summary: 'Listar contratos del arrendador autenticado' })
   @ApiOkResponse({
@@ -81,6 +83,7 @@ export class ContratoController {
   }
 
   // Antes de las rutas con :id, para que "vista-previa-primer-cobro" no se lea como un id.
+  @PermiteAyudante('CONTRATOS')
   @Get('vista-previa-primer-cobro')
   @ApiOperation({
     summary:
@@ -96,6 +99,7 @@ export class ContratoController {
     return this.contratoService.vistaPreviaPrimerCobro(consulta);
   }
 
+  @PermiteAyudante('SIEMPRE')
   @Get(':id')
   @ApiOperation({ summary: 'Obtener el detalle de un contrato por ID' })
   @ApiOkResponse({
@@ -116,6 +120,7 @@ export class ContratoController {
     return contrato;
   }
 
+  @PermiteAyudante('PAGOS')
   @Get(':id/estado-cuenta')
   @ApiOperation({ summary: 'Obtener el estado de cuenta de un contrato' })
   @ApiOkResponse({
@@ -139,6 +144,7 @@ export class ContratoController {
     return estadoCuenta;
   }
 
+  @PermiteAyudante('CONTRATOS')
   @Patch(':id')
   @ApiOperation({
     summary: 'Corregir los términos de un contrato sin vincular',
@@ -170,6 +176,7 @@ export class ContratoController {
     return this.correccionService.corregirTerminos(id, arrendadorId, dto);
   }
 
+  @PermiteAyudante('CONTRATOS')
   @Patch(':id/inquilino')
   @ApiOperation({
     summary:
@@ -201,6 +208,7 @@ export class ContratoController {
     return this.correccionService.corregirInquilino(id, arrendadorId, dto);
   }
 
+  @PermiteAyudante('CONTRATOS')
   @Get(':id/incremento/vista-previa')
   @ApiOperation({
     summary: 'Vista previa del incremento anual (solo lectura)',
@@ -231,6 +239,7 @@ export class ContratoController {
     );
   }
 
+  @PermiteAyudante('CONTRATOS')
   @Get(':id/prorroga/vista-previa')
   @ApiOperation({
     summary: 'Vista previa de la prórroga (solo lectura)',
@@ -253,6 +262,7 @@ export class ContratoController {
     return this.contratoService.vistaPreviaProrroga(id, arrendadorId, consulta);
   }
 
+  @PermiteAyudante('CONTRATOS')
   @Post(':id/aplicar-incremento')
   @ApiOperation({
     summary: 'Aplicar el incremento anual del canon',
@@ -282,6 +292,7 @@ export class ContratoController {
     return this.contratoService.aplicarIncremento(id, arrendadorId, dto);
   }
 
+  @PermiteAyudante('CONTRATOS')
   @Post(':id/prorrogar')
   @ApiOperation({
     summary: 'Prorrogar el contrato',
@@ -348,6 +359,7 @@ export class ContratoController {
     return this.documentoContratoService.regenerar(id, arrendadorId);
   }
 
+  @PermiteAyudante('CONTRATOS')
   @Post(':id/aviso-no-renovacion')
   @ApiOperation({
     summary: 'Dar aviso de no renovación',
@@ -377,6 +389,7 @@ export class ContratoController {
     );
   }
 
+  @PermiteAyudante('CONTRATOS')
   @Post(':id/cancelar-aviso-no-renovacion')
   @ApiOperation({
     summary: 'Cancelar el aviso de no renovación propio',
@@ -436,6 +449,7 @@ export class ContratoController {
     return this.contratoService.regenerarCodigo(id, arrendadorId);
   }
 
+  @PermiteAyudante('CONTRATOS')
   @Post()
   @ApiOperation({
     summary: 'Crear un contrato',

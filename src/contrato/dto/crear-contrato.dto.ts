@@ -1,3 +1,4 @@
+import { ApiProperty } from '@nestjs/swagger';
 import { TipoPlantillaContrato } from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
@@ -12,8 +13,10 @@ import {
   IsUUID,
   Max,
   Min,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
+import { ayudaEnCurso } from '../../ayudante/contexto';
 import { FechaFinPosteriorAFechaInicio } from '../../common/validadores-fecha';
 import {
   MAX_CENTAVOS_INT,
@@ -68,6 +71,11 @@ export class CrearContratoDto {
   @Max(MAX_CENTAVOS_INT, { message: MENSAJE_MAX_CENTAVOS_INT })
   deposito_centavos?: number;
 
+  /**
+   * Obligatorio. Solo quien ayuda a otra persona (`X-Ayudo-A`) no lo manda: se usa lo que ya puso quien arrienda.
+   */
+  @ApiProperty({ required: false })
+  @ValidateIf((_dto, valor) => valor !== undefined || !ayudaEnCurso())
   @IsString()
   @IsNotEmpty()
   datos_recaudo!: string;

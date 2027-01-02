@@ -16,6 +16,7 @@ import {
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
+import { PermiteAyudante } from '../ayudante/permite-ayudante';
 import {
   ArrendadorActual,
   ArrendadorGuard,
@@ -56,6 +57,7 @@ const ApiReciboAnulado = (rol: string) =>
 export class ReciboController {
   constructor(private readonly recibos: ReciboService) {}
 
+  @PermiteAyudante('PAGOS')
   @Get(':id/recibo')
   @ApiOperation({
     summary: 'Recibo en PDF de un pago aprobado (arrendador)',
@@ -80,6 +82,7 @@ export class ReciboController {
     return this.recibos.reciboDeArrendador(id, arrendadorId);
   }
 
+  @PermiteAyudante('PAGOS')
   @Get(':id/recibo/anulado/pdf')
   @ApiReciboAnulado('arrendador')
   anulado(
@@ -98,6 +101,7 @@ export class ReciboController {
 export class ReciboContratoController {
   constructor(private readonly recibos: ReciboService) {}
 
+  @PermiteAyudante('PAGOS')
   @Get(':id/recibos')
   @ApiOperation({
     summary: 'Pagos aprobados de un contrato con su recibo (arrendador)',

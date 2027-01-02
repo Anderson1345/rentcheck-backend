@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import { EstadoEnvioPush, Prisma, RolSolicitante } from '@prisma/client';
+import { DE_ACCESOS_VIVOS } from '../ayudante/copiar-alerta';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   CANAL_PUSH,
@@ -155,6 +156,7 @@ export class DespachoService implements OnModuleDestroy {
         creado_en: { gt: new Date(ahora.getTime() - VIGENCIA_MS) },
         leida: false,
         OR: [{ arrendador: conCelular }, { inquilino: conCelular }],
+        AND: DE_ACCESOS_VIVOS,
       },
       orderBy: [{ creado_en: 'asc' }, { id: 'asc' }],
       ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),

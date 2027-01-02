@@ -1,8 +1,12 @@
 import type { ConceptoPago } from '@prisma/client';
 import { Prisma, RolSolicitante, TipoAlerta } from '@prisma/client';
+import { copiarAQuienAyuda } from '../ayudante/copiar-alerta';
 
 /** Lo único que necesita el helper: el cliente de Prisma o el `tx` de una transacción. */
-export type ClienteAlerta = Pick<Prisma.TransactionClient, 'alerta'>;
+export type ClienteAlerta = Pick<
+  Prisma.TransactionClient,
+  'alerta' | 'accesoAyudante'
+>;
 
 export interface DatosAlerta {
   /** Destinatario arrendador. Exactamente uno de `arrendador_id` e `inquilino_id`. */
@@ -29,7 +33,7 @@ export interface DatosAlerta {
  * ÚNICO punto de creación de alertas de los servicios de negocio. Recibe el cliente de Prisma o el
  * `tx` de la transacción en curso (las alertas por evento se crean dentro de la misma transacción que
  * el cambio que las origina). Solo exige un destinatario, igual que el CHECK de la base: no valida
- * reglas de negocio ni arma textos.
+ * reglas de negocio ni arma textos. Si alguien le ayuda a ese arrendador con eso, también le llega su copia (BK4 J3).
  */
 export async function crearAlerta(db: ClienteAlerta, datos: DatosAlerta) {
   const destinatarios = [datos.arrendador_id, datos.inquilino_id].filter(
@@ -40,7 +44,9 @@ export async function crearAlerta(db: ClienteAlerta, datos: DatosAlerta) {
       'Una alerta lleva exactamente un destinatario: arrendador_id o inquilino_id.',
     );
   }
-  return await db.alerta.create({ data: datos });
+  const alerta = await db.alerta.create({ data: datos });
+  await copiarAQuienAyuda(db, datos);
+  return alerta;
 }
 
 /** Un abono al saldo de antes no es de ningún mes: su alerta no lleva `periodo`. */
@@ -60,7 +66,7 @@ export function vinculosDelPago(pago: {
  * `{unidad}` en el mensaje; la creación pasa por `crearAlerta`.
  */
 export async function alertarAlArrendadorDelContrato(
-  db: Pick<Prisma.TransactionClient, 'alerta' | 'contrato'>,
+  db: ClienteAlerta & Pick<Prisma.TransactionClient, 'contrato'>,
   contratoId: string,
   tipo: TipoAlerta,
   mensaje: string,
@@ -92,7 +98,7 @@ export async function alertarAlArrendadorDelContrato(
  * mensaje; la creación pasa por `crearAlerta`.
  */
 export async function alertarAlInquilinoDelContrato(
-  db: Pick<Prisma.TransactionClient, 'alerta' | 'contrato'>,
+  db: ClienteAlerta & Pick<Prisma.TransactionClient, 'contrato'>,
   contratoId: string,
   datos: {
     tipo: TipoAlerta;
@@ -128,7 +134,7 @@ export async function alertarAlInquilinoDelContrato(
  * si no tiene cuenta vinculada). `textos` trae el mensaje según quién actúa.
  */
 export async function alertarALaContraparte(
-  db: Pick<Prisma.TransactionClient, 'alerta' | 'contrato'>,
+  db: ClienteAlerta & Pick<Prisma.TransactionClient, 'contrato'>,
   contratoId: string,
   actor: RolSolicitante,
   tipo: TipoAlerta,

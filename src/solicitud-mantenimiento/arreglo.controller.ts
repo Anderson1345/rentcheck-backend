@@ -26,6 +26,7 @@ import {
 } from '@nestjs/swagger';
 import { RolSolicitante } from '@prisma/client';
 import type { Response } from 'express';
+import { PermiteAyudante } from '../ayudante/permite-ayudante';
 import {
   ArrendadorActual,
   ArrendadorGuard,
@@ -110,6 +111,7 @@ function marcar(respuesta: Response, repetido: boolean) {
 export class ArreglosDelContratoController {
   constructor(private readonly arreglos: ArregloService) {}
 
+  @PermiteAyudante('ARREGLOS')
   @Post()
   @ApiOperation({
     summary: 'Anotar un arreglo como arrendador',
@@ -151,6 +153,7 @@ export class ArreglosDelContratoController {
 export class ArregloArrendadorController {
   constructor(private readonly arreglos: ArregloService) {}
 
+  @PermiteAyudante('ARREGLOS')
   @Patch()
   @ApiOperation({
     summary: 'Cambiar el título, la visita, el costo o quién lo arregló',
@@ -171,6 +174,7 @@ export class ArregloArrendadorController {
     return this.arreglos.cambiar(id, arrendadorId, dto);
   }
 
+  @PermiteAyudante('ARREGLOS')
   @Post('seguimientos')
   @ApiSeguimiento()
   @ApiCreatedResponse({ type: DetalleSolicitudArrendadorDto })

@@ -38,6 +38,8 @@ export interface DatosPdfRecibo {
   /** null si no se dijo: la fila no sale. */
   medio: MedioPago | null;
   anotado_por: RolSolicitante;
+  /** Cómo le dice el arrendador a quien lo anotó por él; null si lo anotó él mismo. */
+  anotado_en_su_nombre?: string | null;
   entregado_por: string | null;
   recibido_por: string | null;
   /** Lo que se acordó descontar del mes que cubre. No es plata recibida: solo se menciona. */
@@ -148,7 +150,9 @@ function dibujar(doc: PDFKit.PDFDocument, datos: DatosPdfRecibo): void {
       : 'Fecha en que el inquilino reportó el pago',
     fechaLarga(datos.fecha_reportada),
   );
-  const anotado = `Lo anotó ${datos.anotado_por === 'ARRENDADOR' ? 'el arrendador' : 'el inquilino'}`;
+  const anotado = datos.anotado_en_su_nombre
+    ? `Lo anotó ${datos.anotado_en_su_nombre}, en nombre del arrendador`
+    : `Lo anotó ${datos.anotado_por === 'ARRENDADOR' ? 'el arrendador' : 'el inquilino'}`;
   y = datos.medio
     ? fila(doc, y, 'Medio de pago', `${medioEnTexto(datos.medio)}. ${anotado}.`)
     : fila(doc, y, 'Registro', `${anotado}.`);
@@ -206,5 +210,15 @@ function dibujar(doc: PDFKit.PDFDocument, datos: DatosPdfRecibo): void {
     .font('Helvetica')
     .fontSize(8.5)
     .fillColor(COLOR_SECUNDARIO)
-    .text(LEYENDA[datos.anotado_por], MARGEN, y, { width: ANCHO });
+    .text(
+      datos.anotado_en_su_nombre
+        ? LEYENDA.ARRENDADOR.replace(
+            'que anotó el arrendador',
+            'que se anotó en nombre del arrendador',
+          )
+        : LEYENDA[datos.anotado_por],
+      MARGEN,
+      y,
+      { width: ANCHO },
+    );
 }
