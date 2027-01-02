@@ -19,7 +19,9 @@ import {
 } from '../common/utils/codigo-acceso';
 import {
   documentoCorregido,
+  documentoSinNumero,
   elMismoDocumento,
+  numeroDeOtroTipo,
 } from '../common/documento-identidad.util';
 import {
   normalizarCamposInquilino,
@@ -103,6 +105,25 @@ function soloAgregaCedula(
     (datos.nombre ?? actual.inquilino_nombre) === actual.inquilino_nombre &&
     (datos.telefono ?? actual.inquilino_telefono) === actual.inquilino_telefono
   );
+}
+
+/**
+ * A quien ayuda el error no le dice qué documento había (BK4 J7): el tipo no se manda solo, y un número sin tipo tiene que
+ * servir para cualquier documento de solo números.
+ */
+function exigirSinAdivinar({
+  cedula,
+  tipo_documento,
+}: CorregirInquilinoContratoDto): void {
+  if (!ayudaEnCurso()) return;
+  if (tipo_documento && !cedula) throw documentoSinNumero();
+  if (
+    cedula &&
+    !tipo_documento &&
+    !/^\d{5,10}$/.test(cedula.replace(/[.,\s]/g, ''))
+  ) {
+    throw numeroDeOtroTipo();
+  }
 }
 
 /** De una corrección, los términos cuyo VALOR se registra; los textos libres solo se nombran en `campos`. */
@@ -340,6 +361,7 @@ export class CorreccionContratoService {
   ) {
     // Misma normalización y validación que `inquilino_nuevo` al crear.
     const datos = normalizarCamposInquilino(dto);
+    exigirSinAdivinar(dto);
 
     const { cambiaPdf, codigoRegenerado } = await conReintentoDeCodigo(() =>
       this.prisma.$transaction(async (tx) => {
@@ -579,7 +601,8 @@ export class CorreccionContratoService {
    * `documento` (la versión del original generada, o null). El PDF se genera
    * DESPUÉS de confirmar la transacción y fuera de ella; si falla, la
    * corrección queda aplicada y se recupera con `documentos/regenerar`.
-   * `codigo_acceso` solo viaja si se regeneró.
+   * `codigo_acceso` solo viaja si se regeneró, y nunca a quien ayuda: con él entraría como quien vive ahí a los papeles que
+   * hizo el dueño, y que salga o no le diría si acertó el documento que había (BK4 J7). El dueño lo ve en el contrato.
    */
   private async responder(
     id: string,
@@ -597,7 +620,7 @@ export class CorreccionContratoService {
     const { codigo_acceso, ...resto } = contrato;
     return {
       ...resto,
-      ...(codigoRegenerado ? { codigo_acceso } : {}),
+      ...(codigoRegenerado && !ayudaEnCurso() ? { codigo_acceso } : {}),
       documento: ayudaEnCurso() ? null : documento,
     };
   }
