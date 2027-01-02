@@ -62,11 +62,13 @@ export function pdfDelAnio(datos: DatosDelAnio): PDFKit.PDFDocument {
           .fillColor(COLOR_TEXTO);
         conEspacio(doc.heightOfString(texto, { width }) + (detalle ? 24 : 6));
         const { y } = doc;
+        doc.text(texto, MARGEN, y, { width });
+        const abajo = doc.y;
         doc.text(valor, MARGEN + width, y, {
           width: ANCHO_VALOR,
           align: 'right',
         });
-        doc.text(texto, MARGEN, y, { width });
+        doc.y = abajo;
         if (detalle) nota(detalle);
         doc.y += 4;
       };

@@ -37,7 +37,7 @@ const UnRenglon = (maximo: number) =>
     ApiProperty({ type: String, minLength: 1, maxLength: maximo }),
     Transform(({ value }): unknown =>
       typeof value === 'string'
-        ? value.replace(/\p{Cc}+/gu, ' ').trim()
+        ? value.replace(/[\p{Cc}\s]+/gu, ' ').trim()
         : value,
     ),
     IsString(),

@@ -71,7 +71,12 @@ describe('El resumen del año (BK4 J2)', () => {
   });
 
   it('las tres particiones suman el total', () => {
-    for (const partes of [resumen.por_inmueble, resumen.por_mes]) {
+    const { por_inmueble, por_mes } = resumen;
+    const particiones: Omit<(typeof por_mes)[number], 'mes'>[][] = [
+      por_inmueble,
+      por_mes,
+    ];
+    for (const partes of particiones) {
       for (const campo of [
         'recibido_centavos',
         'gastado_centavos',
