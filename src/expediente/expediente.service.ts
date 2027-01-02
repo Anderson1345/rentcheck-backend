@@ -100,10 +100,8 @@ export class ExpedienteService {
     const datos = await this.leer(contratoId, quien, query);
     await this.prisma.$transaction(
       async (tx) => {
-        // Con la cuenta bloqueada, dos pedidos a la vez no pasan los dos por el último cupo.
-        await (quien.rol === RolSolicitante.ARRENDADOR
-          ? tx.$queryRaw`SELECT id FROM "Arrendador" WHERE id = ${quien.id}::uuid FOR UPDATE`
-          : tx.$queryRaw`SELECT id FROM "Inquilino" WHERE id = ${quien.id}::uuid FOR UPDATE`);
+        // De a uno por cuenta, sin bloquear su fila: quien ya tiene un contrato la nombra después, y se trabarían.
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`expediente:${quien.id}`}, 0))`;
         if ((await this.pedidos(tx, quien)) >= EXPEDIENTES_POR_HORA) {
           throw new HttpException(
             {

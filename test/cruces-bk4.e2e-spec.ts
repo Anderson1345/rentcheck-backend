@@ -74,4 +74,30 @@ describe('Cruces de la etapa 6 (BK4 J7)', () => {
     ).body as { items: { tipo: string; texto: string }[] };
     expect(items.filter((i) => i.tipo.startsWith('GASTO'))).toEqual([]);
   });
+
+  it('pedir el expediente no se traba con un pago que se está anotando', async () => {
+    const { id } = await e.contrato();
+    const { prisma } = prueba;
+    let pedido: Promise<{ status: number }> | undefined;
+    // Como cualquier pago: primero el contrato y después algo que nombra a quien arrienda.
+    await prisma.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "Contrato" WHERE id = ${id}::uuid FOR UPDATE`;
+        pedido = e
+          .get(`/contratos/${id}/expediente/pdf`)
+          .then((r) => ({ status: r.status }));
+        // Hasta que el expediente esté esperando el contrato.
+        for (let i = 0; i < 100; i += 1) {
+          const [{ esperan }] = await prisma.$queryRaw<{ esperan: number }[]>`
+            SELECT count(*)::int AS esperan FROM pg_stat_activity
+            WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+          if (esperan > 0) break;
+          await new Promise((listo) => setTimeout(listo, 30));
+        }
+        await tx.$queryRaw`SELECT id FROM "Arrendador" WHERE id = ${e.arrendadorId}::uuid FOR KEY SHARE`;
+      },
+      { timeout: 10_000 },
+    );
+    expect((await pedido)?.status).toBe(200);
+  });
 });
