@@ -581,6 +581,29 @@ describe('Gastos de quien arrienda (BK4 J2)', () => {
     }
   });
 
+  it('anotar mientras se cierra la cuenta no deja gastos ni archivos', async () => {
+    for (let i = 0; i < 4; i += 1) {
+      e = await Escenario.crear(app);
+      ({ inmueble, unidad } = await otroInmueble());
+      const { id } = gasto(
+        await conArchivo('post', '/gastos', cuerpo()).expect(201),
+      );
+      const [nuevo, corregido, cerrada] = await Promise.all([
+        conArchivo('post', '/gastos', cuerpo()),
+        conArchivo('patch', `/gastos/${id}`, { valor_centavos: 3 }),
+        e.post('/cuenta/baja', { contrasena: 'clave123', entiendo: true }),
+      ]);
+      expect(cerrada.status).toBe(200);
+      for (const r of [nuevo, corregido]) {
+        expect([200, 201, 401, 404]).toContain(r.status);
+      }
+      expect(
+        await prisma.gasto.count({ where: { arrendador_id: e.arrendadorId } }),
+      ).toBe(0);
+      expect(bucket.archivos.size).toBe(0);
+    }
+  });
+
   it('nadie más los ve: ni el inquilino, ni otra cuenta, ni quien no ha entrado', async () => {
     const v = await e.vinculado();
     const { id } = gasto(await anotar().expect(201));
