@@ -45,6 +45,9 @@ const TAREAS_ESPERADAS = [
   'anuncio_por_confirmar',
   'visita_de_hoy',
   'avisame_una_vez_al_dia',
+  // BK4 J4.
+  'opiniones_por_salir',
+  'historiales_vencidos',
   'purga_alertas_leidas',
   'limpieza',
 ];
@@ -378,7 +381,7 @@ describe('Tareas diarias (e2e)', () => {
       // El detalle del error no repite el mensaje (puede traer datos).
       expect(JSON.stringify(error.detalle)).not.toContain('cedula');
     }
-    expect(resultados.filter((r) => r.estado === 'ok')).toHaveLength(14);
+    expect(resultados.filter((r) => r.estado === 'ok')).toHaveLength(16);
   }, 60000);
 
   it('dos llamadas simultáneas: una corre y la otra recibe en_curso; las alertas son las de una sola corrida', async () => {
