@@ -33,6 +33,11 @@ import {
 import { ResponderPropuestaDto } from '../common/dto-respuesta-parte';
 import { ParseIdPipe } from '../common/pipes/parse-id.pipe';
 import { deArrendador, deInquilino } from '../common/quien-mira';
+import { ClaveIdempotencia } from '../idempotencia/clave-idempotencia.decorator';
+import {
+  ApiUnaSolaVez,
+  conAvisoDeRepetido,
+} from '../idempotencia/una-sola-vez';
 import { cabecerasPublicas } from '../recibo/verificacion-html';
 import { paginaVerificacionAcuerdo } from './acuerdo-html';
 import { AcuerdoService } from './acuerdo.service';
@@ -92,7 +97,10 @@ const Proponer = () =>
     Documentar(
       'Proponer un acuerdo, u otro plazo',
       'Lo propone cualquiera de los dos y no cambia nada hasta que el otro acepte. Solo hay una propuesta abierta: otra la reemplaza. Con un acuerdo vigente, la propuesta es un cambio: lleva todo lo que falta y el de antes sigue hasta que la acepten.',
-      `${DEL_PLAN} También INQUILINO_SIN_CUENTA.`,
+    ),
+    ApiUnaSolaVez(
+      'la misma propuesta, sin otro aviso',
+      `${DEL_PLAN} También INQUILINO_SIN_CUENTA. `,
     ),
     ApiCreatedResponse({ type: AcuerdoDto }),
     ApiBadRequestResponse(BAD_REQUEST),
@@ -170,12 +178,17 @@ export class AcuerdoArrendadorController {
   }
 
   @Proponer()
-  proponer(
+  async proponer(
     @Param('id', ParseIdPipe) id: string,
     @ArrendadorActual() yo: string,
     @Body() dto: ProponerAcuerdoDto,
+    @ClaveIdempotencia() clave: string | undefined,
+    @Res({ passthrough: true }) respuesta: Response,
   ): Promise<AcuerdoDto> {
-    return this.acuerdos.proponer(id, deArrendador(yo), dto);
+    return conAvisoDeRepetido(
+      respuesta,
+      await this.acuerdos.proponer(id, deArrendador(yo), dto, clave),
+    );
   }
 
   @Sobre('aceptar', ...ACEPTAR)
@@ -269,12 +282,17 @@ export class AcuerdoInquilinoController {
   }
 
   @Proponer()
-  proponer(
+  async proponer(
     @Param('id', ParseIdPipe) id: string,
     @InquilinoActual() yo: string,
     @Body() dto: ProponerAcuerdoDto,
+    @ClaveIdempotencia() clave: string | undefined,
+    @Res({ passthrough: true }) respuesta: Response,
   ): Promise<AcuerdoDto> {
-    return this.acuerdos.proponer(id, deInquilino(yo), dto);
+    return conAvisoDeRepetido(
+      respuesta,
+      await this.acuerdos.proponer(id, deInquilino(yo), dto, clave),
+    );
   }
 
   @Sobre('aceptar', ...ACEPTAR)

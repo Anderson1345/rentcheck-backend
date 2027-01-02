@@ -8,6 +8,7 @@ import {
   Param,
   Post,
   Query,
+  Res,
   UnsupportedMediaTypeException,
   UploadedFile,
   UseGuards,
@@ -30,6 +31,7 @@ import {
   ApiTags,
   ApiUnsupportedMediaTypeResponse,
 } from '@nestjs/swagger';
+import type { Response } from 'express';
 import { memoryStorage } from 'multer';
 import {
   ArrendadorActual,
@@ -47,6 +49,11 @@ import {
   FotosDesdeFichaDto,
 } from './dto/fotos-desde-ficha.dto';
 import { ListarFotosInventarioQueryDto } from './dto/listar-fotos-inventario-query.dto';
+import { ClaveIdempotencia } from '../idempotencia/clave-idempotencia.decorator';
+import {
+  ApiUnaSolaVez,
+  conAvisoDeRepetido,
+} from '../idempotencia/una-sola-vez';
 import { FotoInventarioService } from './foto-inventario.service';
 
 @ApiTags('Contratos')
@@ -79,6 +86,7 @@ export class FotoInventarioController {
   )
   @ApiConsumes('multipart/form-data')
   @ApiOperation({ summary: 'Subir una foto de inventario de un contrato' })
+  @ApiUnaSolaVez('la misma foto')
   @ApiBody({
     schema: {
       type: 'object',
@@ -111,21 +119,27 @@ export class FotoInventarioController {
   @ApiUnsupportedMediaTypeResponse({
     description: 'El tipo de archivo de la foto no está permitido.',
   })
-  crear(
+  async crear(
     @Param('contratoId', ParseIdPipe) contratoId: string,
     @UploadedFile() foto: Express.Multer.File,
     @Body() dto: CrearFotoInventarioDto,
     @ArrendadorActual() arrendadorId: string,
+    @ClaveIdempotencia() clave: string | undefined,
+    @Res({ passthrough: true }) respuesta: Response,
   ) {
     if (!foto) {
       throw new BadRequestException('La foto es obligatoria.');
     }
 
-    return this.fotoInventarioService.crear(
-      contratoId,
-      arrendadorId,
-      dto,
-      foto,
+    return conAvisoDeRepetido(
+      respuesta,
+      await this.fotoInventarioService.crear(
+        contratoId,
+        arrendadorId,
+        dto,
+        foto,
+        clave,
+      ),
     );
   }
 

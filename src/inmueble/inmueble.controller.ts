@@ -50,6 +50,11 @@ import {
 } from '../common/limites-archivo.constants';
 import { interceptorFotoPerfil } from '../common/foto-perfil';
 import { ParseIdPipe } from '../common/pipes/parse-id.pipe';
+import {
+  ApiUnaSolaVez,
+  conAvisoDeRepetido,
+} from '../idempotencia/una-sola-vez';
+import { ClaveIdempotencia } from '../idempotencia/clave-idempotencia.decorator';
 import { ActualizarInmuebleDto } from './dto/actualizar-inmueble.dto';
 import { ActualizarUnidadDto } from './dto/actualizar-unidad.dto';
 import { CrearDocumentoInmuebleDto } from './dto/crear-documento-inmueble.dto';
@@ -142,19 +147,26 @@ export class InmuebleController {
   @Post()
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Crear un inmueble con su unidad principal' })
+  @ApiUnaSolaVez('el mismo inmueble')
   @ApiCreatedResponse({
     description: 'Inmueble creado exitosamente junto con su unidad principal.',
   })
-  crear(
+  async crear(
     @Body() dto: CrearInmuebleDto,
     @ArrendadorActual() arrendadorId: string,
+    @ClaveIdempotencia() clave: string | undefined,
+    @Res({ passthrough: true }) respuesta: Response,
   ) {
-    return this.inmuebleService.crear(dto, arrendadorId);
+    return conAvisoDeRepetido(
+      respuesta,
+      await this.inmuebleService.crear(dto, arrendadorId, clave),
+    );
   }
 
   @Post(':inmuebleId/unidades')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Crear una unidad dentro de un inmueble existente' })
+  @ApiUnaSolaVez('la misma unidad')
   @ApiCreatedResponse({
     description: 'Unidad creada exitosamente.',
   })
@@ -165,16 +177,18 @@ export class InmuebleController {
     @Param('inmuebleId', ParseIdPipe) inmuebleId: string,
     @Body() dto: CrearUnidadDto,
     @ArrendadorActual() arrendadorId: string,
+    @ClaveIdempotencia() clave: string | undefined,
+    @Res({ passthrough: true }) respuesta: Response,
   ) {
-    const unidad = await this.inmuebleService.crearUnidad(
-      inmuebleId,
-      dto,
-      arrendadorId,
+    return conAvisoDeRepetido(
+      respuesta,
+      await this.inmuebleService.crearUnidad(
+        inmuebleId,
+        dto,
+        arrendadorId,
+        clave,
+      ),
     );
-    if (!unidad) {
-      throw new NotFoundException('Inmueble no encontrado.');
-    }
-    return unidad;
   }
 
   @Patch(':inmuebleId/unidades/:unidadId')
