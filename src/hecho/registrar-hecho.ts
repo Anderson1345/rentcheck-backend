@@ -1,4 +1,3 @@
-import { NotFoundException } from '@nestjs/common';
 import {
   ActorHecho,
   MedioHecho,
@@ -6,6 +5,7 @@ import {
   RolSolicitante,
   TipoHecho,
 } from '@prisma/client';
+import { exigirAccesoVivo } from '../ayudante/acceso-vivo';
 import { ayudaEnCurso } from '../ayudante/contexto';
 import { DatosDeHecho } from './hecho.tipos';
 
@@ -80,11 +80,7 @@ async function accesoDeQuienAyuda(
   ) {
     return null;
   }
-  const vivo = await tx.$queryRaw<unknown[]>`
-    SELECT 1 FROM "AccesoAyudante"
-    WHERE id = ${ayuda.acceso_id}::uuid AND quitado_en IS NULL AND aceptado_en IS NOT NULL
-    FOR SHARE`;
-  if (vivo.length === 0) throw new NotFoundException();
+  await exigirAccesoVivo(tx, ayuda.acceso_id);
   return ayuda.acceso_id;
 }
 
