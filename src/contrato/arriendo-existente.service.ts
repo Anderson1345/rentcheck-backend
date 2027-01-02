@@ -9,6 +9,7 @@ import {
   EstadoContrato,
   OrigenContrato,
   Prisma,
+  type TipoDocumentoIdentidad,
   TipoPlantillaContrato,
 } from '@prisma/client';
 import {
@@ -23,6 +24,7 @@ import {
   fechaExpiracionCodigo,
   generarCodigoAcceso,
 } from '../common/utils/codigo-acceso';
+import { documentoSinNumero } from '../common/documento-identidad.util';
 import { normalizarCamposInquilino } from '../common/utils/normalizar-cedula';
 import { alCrearContrato } from '../conversacion/contrato/al-crear-contrato';
 import { diaDeHecho } from '../hecho/hecho.tipos';
@@ -86,6 +88,7 @@ interface Persona {
   nombre: string;
   telefono: string;
   cedula: string | null;
+  tipo_documento: TipoDocumentoIdentidad | null;
 }
 
 /** Sin `inquilino_id`: habría que buscarlo por fuera de la transacción de quien llama. */
@@ -102,8 +105,10 @@ function personaNueva(
     nombre = '',
     telefono = '',
     cedula = null,
+    tipo_documento = null,
   } = normalizarCamposInquilino(datos ?? {});
-  return { id: null, nombre, telefono, cedula };
+  if (tipo_documento !== null && cedula === null) throw documentoSinNumero();
+  return { id: null, nombre, telefono, cedula, tipo_documento };
 }
 
 /**
@@ -407,6 +412,7 @@ export class ArriendoExistenteService {
         inquilino_id: inquilinoId,
         inquilino_nombre: persona.nombre,
         inquilino_cedula: persona.cedula,
+        inquilino_tipo_documento: persona.tipo_documento,
         inquilino_telefono: persona.telefono,
         tipo_plantilla: plantilla,
         canon_centavos: dto.canon_centavos,
@@ -513,13 +519,18 @@ export class ArriendoExistenteService {
     };
   }
 
-  /** Con cédula, la identidad de esa cédula. Sin ella, siempre una nueva: dos personas sin cédula no son la misma. */
+  /** Con cédula, la identidad de ese documento (tipo y número). Sin ella, siempre una nueva: dos personas sin cédula no son la misma. */
   private async identidadDe(
     tx: Prisma.TransactionClient,
-    { nombre, telefono, cedula }: Persona,
+    { nombre, telefono, cedula, tipo_documento }: Persona,
   ): Promise<string> {
     if (cedula !== null) {
-      return identidadPorCedula(tx, { nombre, telefono, cedula });
+      return identidadPorCedula(tx, {
+        nombre,
+        telefono,
+        cedula,
+        tipo_documento,
+      });
     }
     const { id } = await tx.inquilino.create({
       data: { nombre, telefono },

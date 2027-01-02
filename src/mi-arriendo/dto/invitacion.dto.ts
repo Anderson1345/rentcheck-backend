@@ -1,5 +1,9 @@
 import { ApiProperty, OmitType, PickType } from '@nestjs/swagger';
-import { AcuerdoContrato, EstadoInvitacionArriendo } from '@prisma/client';
+import {
+  AcuerdoContrato,
+  EstadoInvitacionArriendo,
+  type TipoDocumentoIdentidad,
+} from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -17,6 +21,7 @@ import {
   InquilinoDeExistenteDto,
   RegistrarExistenteDto,
 } from '../../contrato/dto/arriendo-existente.dto';
+import { QueDocumentoEs } from '../../inquilino/dto/tipo-documento.decorator';
 import {
   DanoPropioDto,
   FotoPropiaDto,
@@ -171,6 +176,9 @@ export class CondicionesPropuestasDto {
 
   @ApiProperty({ type: String, nullable: true })
   inquilino_cedula!: string | null;
+
+  @QueDocumentoEs()
+  inquilino_tipo_documento!: TipoDocumentoIdentidad | null;
 
   @ApiProperty()
   canon_centavos!: number;

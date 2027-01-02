@@ -1,8 +1,12 @@
+import {
+  identificacionDeParte,
+  type ParteDelContrato,
+} from './identificacion-parte';
 import { formatearCentavosAPesos } from './plantillas-contrato';
 
 interface DatosOtrosiBase {
-  arrendador: { nombre: string; cedula: string | null };
-  inquilino: { nombre: string; cedula: string };
+  arrendador: ParteDelContrato;
+  inquilino: ParteDelContrato;
   unidad: {
     nombre: string;
     inmueble: { direccion: string; ciudad: string };
@@ -36,11 +40,9 @@ const porcentajeEnTexto = (porcentaje: number): string =>
   `${String(porcentaje).replace('.', ',')} %`;
 
 function encabezado(titulo: string, datos: DatosOtrosiBase): string {
-  const cedulaArrendador =
-    datos.arrendador.cedula?.trim() || '[cédula pendiente de registrar]';
   return `${titulo}
 
-Entre los suscritos, ${datos.arrendador.nombre}, identificado(a) con cédula de ciudadanía No. ${cedulaArrendador}, quien en adelante se denominará EL ARRENDADOR, y ${datos.inquilino.nombre}, identificado(a) con cédula de ciudadanía No. ${datos.inquilino.cedula}, quien en adelante se denominará EL ARRENDATARIO, partes del contrato de arrendamiento del inmueble ubicado en ${datos.unidad.inmueble.direccion}, ${datos.unidad.nombre}, con fecha de inicio ${fechaISO(datos.fecha_inicio)} (en adelante, EL CONTRATO), acuerdan el presente otrosí:`;
+Entre los suscritos, ${datos.arrendador.nombre}, ${identificacionDeParte(datos.arrendador)} en adelante se denominará EL ARRENDADOR, y ${datos.inquilino.nombre}, ${identificacionDeParte(datos.inquilino)} en adelante se denominará EL ARRENDATARIO, partes del contrato de arrendamiento del inmueble ubicado en ${datos.unidad.inmueble.direccion}, ${datos.unidad.nombre}, con fecha de inicio ${fechaISO(datos.fecha_inicio)} (en adelante, EL CONTRATO), acuerdan el presente otrosí:`;
 }
 
 function cierre(datos: DatosOtrosiBase, ahora: Date): string {

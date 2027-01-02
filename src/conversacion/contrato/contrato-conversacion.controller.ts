@@ -92,12 +92,12 @@ export class ContratoPorAceptarController {
   @ApiOperation({
     summary: 'Aceptar el contrato, sin escribir el código',
     description:
-      'Con la cédula que dice el contrato. Queda en tu cuenta y el código de acceso ya no sirve. Repetirlo no hace nada.',
+      'Con el documento que dice el contrato: el número en `cedula` y, si no es cédula de ciudadanía, `tipo_documento`. Queda en tu cuenta y el código de acceso ya no sirve. Repetirlo no hace nada.',
   })
   @ApiOkResponse({ type: ContratoPorAceptarDto })
   @ApiBadRequestResponse({ description: 'VALIDACION.' })
   @ApiNotFoundResponse({
-    description: `${SIN_CONTRATO} Con el mensaje «Código de acceso no válido»: la cédula no es la del contrato, o el contrato no puede quedar en esta cuenta; cuenta como intento fallido.`,
+    description: `${SIN_CONTRATO} Con el mensaje «Código de acceso no válido»: el documento no es el del contrato, o el contrato no puede quedar en esta cuenta; cuenta como intento fallido.`,
   })
   @Conflicto(
     'CONTRATO_CAMBIO: se corrigió después de `documento_version`; hay que verlo otra vez.',

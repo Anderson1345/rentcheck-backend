@@ -1,5 +1,9 @@
 import { TipoPlantillaContrato } from '@prisma/client';
 import { mesesDeTermino } from '../common/fechas-contrato.util';
+import {
+  identificacionDeParte,
+  type ParteDelContrato,
+} from './identificacion-parte';
 
 /**
  * Términos que cambian con incrementos y prórrogas. El texto del contrato
@@ -19,8 +23,8 @@ export interface DatosContratoParaTexto {
   datos_fiador_o_poliza: string | null;
   condicionesParticularesTexto: string | null;
   fecha_inicio: Date;
-  arrendador: { nombre: string; cedula: string | null };
-  inquilino: { nombre: string; cedula: string };
+  arrendador: ParteDelContrato;
+  inquilino: ParteDelContrato;
   unidad: {
     nombre: string;
     inmueble: { direccion: string; ciudad: string };
@@ -56,7 +60,7 @@ const ORDINALES = [
 
 const PLANTILLA_VIVIENDA_URBANA_LEY_820: PlantillaBase = {
   titulo: `CONTRATO DE ARRENDAMIENTO DE VIVIENDA URBANA`,
-  introduccion: `Entre los suscritos, {{arrendador_nombre}}, identificado(a) con cédula de ciudadanía No. {{arrendador_cedula}}, quien en adelante se denominará EL ARRENDADOR, y {{inquilino_nombre}}, identificado(a) con cédula de ciudadanía No. {{inquilino_cedula}}, quien en adelante se denominará EL ARRENDATARIO, hemos convenido celebrar el presente contrato de arrendamiento de vivienda urbana, el cual se regirá por la Ley 820 de 2003 y demás normas concordantes, y por las siguientes cláusulas:`,
+  introduccion: `Entre los suscritos, {{arrendador_nombre}}, {{arrendador_identificacion}} en adelante se denominará EL ARRENDADOR, y {{inquilino_nombre}}, {{inquilino_identificacion}} en adelante se denominará EL ARRENDATARIO, hemos convenido celebrar el presente contrato de arrendamiento de vivienda urbana, el cual se regirá por la Ley 820 de 2003 y demás normas concordantes, y por las siguientes cláusulas:`,
   clausulas: [
     {
       titulo: 'OBJETO',
@@ -96,7 +100,7 @@ const PLANTILLA_VIVIENDA_URBANA_LEY_820: PlantillaBase = {
 
 const PLANTILLA_LOCAL_COMERCIAL: PlantillaBase = {
   titulo: `CONTRATO DE ARRENDAMIENTO DE LOCAL COMERCIAL`,
-  introduccion: `Entre los suscritos, {{arrendador_nombre}}, identificado(a) con cédula de ciudadanía No. {{arrendador_cedula}}, quien en adelante se denominará EL ARRENDADOR, y {{inquilino_nombre}}, identificado(a) con cédula de ciudadanía No. {{inquilino_cedula}}, quien en adelante se denominará EL ARRENDATARIO, hemos convenido celebrar el presente contrato de arrendamiento de local comercial, regido por las disposiciones del Código de Comercio colombiano en lo relativo al arrendamiento de establecimientos y locales de comercio, y por las siguientes cláusulas:`,
+  introduccion: `Entre los suscritos, {{arrendador_nombre}}, {{arrendador_identificacion}} en adelante se denominará EL ARRENDADOR, y {{inquilino_nombre}}, {{inquilino_identificacion}} en adelante se denominará EL ARRENDATARIO, hemos convenido celebrar el presente contrato de arrendamiento de local comercial, regido por las disposiciones del Código de Comercio colombiano en lo relativo al arrendamiento de establecimientos y locales de comercio, y por las siguientes cláusulas:`,
   clausulas: [
     {
       titulo: 'OBJETO',
@@ -136,7 +140,7 @@ const PLANTILLA_LOCAL_COMERCIAL: PlantillaBase = {
 
 const PLANTILLA_PARQUEADERO: PlantillaBase = {
   titulo: `CONTRATO DE ARRENDAMIENTO DE PARQUEADERO`,
-  introduccion: `Entre los suscritos, {{arrendador_nombre}}, identificado(a) con cédula de ciudadanía No. {{arrendador_cedula}}, quien en adelante se denominará EL ARRENDADOR, y {{inquilino_nombre}}, identificado(a) con cédula de ciudadanía No. {{inquilino_cedula}}, quien en adelante se denominará EL ARRENDATARIO, hemos convenido celebrar el presente contrato de arrendamiento de espacio de parqueadero, regido por las disposiciones generales del Código Civil colombiano en materia de arrendamiento, y por las siguientes cláusulas:`,
+  introduccion: `Entre los suscritos, {{arrendador_nombre}}, {{arrendador_identificacion}} en adelante se denominará EL ARRENDADOR, y {{inquilino_nombre}}, {{inquilino_identificacion}} en adelante se denominará EL ARRENDATARIO, hemos convenido celebrar el presente contrato de arrendamiento de espacio de parqueadero, regido por las disposiciones generales del Código Civil colombiano en materia de arrendamiento, y por las siguientes cláusulas:`,
   clausulas: [
     {
       titulo: 'OBJETO',
@@ -319,14 +323,12 @@ export function construirTextoContrato(
   return texto
     .split('{{arrendador_nombre}}')
     .join(contrato.arrendador.nombre)
-    .split('{{arrendador_cedula}}')
-    .join(
-      contrato.arrendador.cedula?.trim() || '[cédula pendiente de registrar]',
-    )
+    .split('{{arrendador_identificacion}}')
+    .join(identificacionDeParte(contrato.arrendador))
     .split('{{inquilino_nombre}}')
     .join(contrato.inquilino.nombre)
-    .split('{{inquilino_cedula}}')
-    .join(contrato.inquilino.cedula)
+    .split('{{inquilino_identificacion}}')
+    .join(identificacionDeParte(contrato.inquilino))
     .split('{{unidad_direccion_completa}}')
     .join(`${contrato.unidad.inmueble.direccion}, ${contrato.unidad.nombre}`)
     .split('{{canon_en_pesos}}')

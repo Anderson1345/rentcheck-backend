@@ -132,7 +132,11 @@ describe('El texto con cédula de ciudadanía (BK4 J5)', () => {
   });
 
   const AHORA_SALE = textosConCedula();
+  const CON_TIPO = [null, 'CC'].map((tipo_documento) =>
+    textosConCedula({ tipo_documento }),
+  );
   it.each(Object.keys(DE_ANTES))('es el mismo de antes: %s', (cual) => {
     expect(AHORA_SALE[cual]).toBe(DE_ANTES[cual]);
+    for (const textos of CON_TIPO) expect(textos[cual]).toBe(DE_ANTES[cual]);
   });
 });

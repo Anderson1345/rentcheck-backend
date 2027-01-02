@@ -42,7 +42,8 @@ const SELECT_CONTRATO_PARA_DOCUMENTOS = {
   // El contrato se firma con lo que el arrendador escribió (la copia), no con el perfil global.
   inquilino_nombre: true,
   inquilino_cedula: true,
-  arrendador: { select: { nombre: true, cedula: true } },
+  inquilino_tipo_documento: true,
+  arrendador: { select: { nombre: true, cedula: true, tipo_documento: true } },
   incrementos_ipc: {
     select: {
       id: true,
@@ -325,6 +326,7 @@ export class DocumentoContratoService {
           pdf_contrato_ruta: null,
           inquilino_nombre: leido.inquilino_nombre,
           inquilino_cedula: leido.inquilino_cedula,
+          inquilino_tipo_documento: leido.inquilino_tipo_documento,
           canon_centavos: leido.canon_centavos,
           deposito_centavos: leido.deposito_centavos,
           dia_pago: leido.dia_pago,
@@ -350,7 +352,8 @@ export class DocumentoContratoService {
   ): DocumentoPendiente[] {
     const inquilino = {
       nombre: contrato.inquilino_nombre,
-      cedula: contrato.inquilino_cedula ?? '[cédula pendiente de registrar]',
+      cedula: contrato.inquilino_cedula,
+      tipo_documento: contrato.inquilino_tipo_documento,
     };
     const datosBase = {
       arrendador: contrato.arrendador,

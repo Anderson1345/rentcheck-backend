@@ -1,7 +1,12 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { EstadoContrato, TipoPlantillaContrato } from '@prisma/client';
+import {
+  EstadoContrato,
+  TipoDocumentoIdentidad,
+  TipoPlantillaContrato,
+} from '@prisma/client';
 import {
   Equals,
+  IsEnum,
   IsInt,
   IsNotEmpty,
   IsOptional,
@@ -162,6 +167,16 @@ export class AceptarContratoDto {
   @IsNotEmpty()
   @MaxLength(40)
   cedula!: string;
+
+  @IsOptional()
+  @IsEnum(TipoDocumentoIdentidad)
+  @ApiPropertyOptional({
+    enum: TipoDocumentoIdentidad,
+    enumName: 'TipoDocumentoIdentidad',
+    description:
+      'Qué documento es. Sin él, CC. También tiene que ser el del contrato: si no, la misma respuesta que con otro número.',
+  })
+  tipo_documento?: TipoDocumentoIdentidad;
 
   /** La persona dijo que lo leyó completo y está de acuerdo. */
   @ApiProperty({ enum: [true] })

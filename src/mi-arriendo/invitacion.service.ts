@@ -13,6 +13,10 @@ import {
   type UsoPermitido,
 } from '@prisma/client';
 import { crearAlerta } from '../alerta/crear-alerta';
+import {
+  mismoNumeroOtroTipo,
+  queDocumentoEs,
+} from '../common/documento-identidad.util';
 import { hoyEnBogota } from '../common/hoy-bogota.util';
 import { ArriendoExistenteService } from '../contrato/arriendo-existente.service';
 import {
@@ -77,6 +81,34 @@ const invitacionNoDisponible = () =>
     mensaje:
       'Esta invitación no está disponible. Pide una nueva a quien te la envió.',
   });
+
+/**
+ * Nadie queda en un contrato con su mismo número y otro tipo de documento (BK4 J5). Se le dice a quien vive ahí, que es su
+ * propio dato, y nunca a quien tomó la invitación: así no se puede averiguar qué documento tiene una cuenta.
+ */
+async function exigirMiDocumento(
+  tx: Prisma.TransactionClient,
+  inquilinoId: string,
+  guardada: Prisma.JsonValue,
+): Promise<void> {
+  const { cedula, tipo_documento } = leerPropuesta(guardada).inquilino_nuevo;
+  const yo = await tx.inquilino.findUniqueOrThrow({
+    where: { id: inquilinoId },
+    select: { cedula: true, tipo_documento: true },
+  });
+  if (
+    mismoNumeroOtroTipo(
+      { numero: cedula, tipo: tipo_documento },
+      { numero: yo.cedula, tipo: yo.tipo_documento },
+    )
+  ) {
+    throw new ConflictException({
+      codigo: 'DOCUMENTO_DE_OTRO_TIPO',
+      mensaje:
+        'Escribieron tu número con otro tipo de documento. Pide que lo corrijan y vuelve a responder.',
+    });
+  }
+}
 
 const yaResuelta = () =>
   new ConflictException({
@@ -253,6 +285,10 @@ export class InvitacionService {
         inquilino_nombre: dto.inquilino_nuevo.nombre,
         inquilino_telefono: dto.inquilino_nuevo.telefono,
         inquilino_cedula: dto.inquilino_nuevo.cedula ?? null,
+        inquilino_tipo_documento: queDocumentoEs(
+          dto.inquilino_nuevo.cedula,
+          dto.inquilino_nuevo.tipo_documento,
+        ),
         canon_centavos: dto.canon_centavos,
         dia_pago: dto.dia_pago,
         fecha_inicio: enDia(inicio),
@@ -357,6 +393,7 @@ export class InvitacionService {
         });
       }
       const si = respuesta === 'ES_QUIEN_ME_ARRIENDA';
+      if (si) await exigirMiDocumento(tx, inquilinoId, propuesta);
       const ahora = new Date();
       const { count } = await tx.invitacionArriendo.updateMany({
         where: { id: invitacionId, estado: 'TOMADA' },

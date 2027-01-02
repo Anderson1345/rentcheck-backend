@@ -28,9 +28,16 @@ export class HojaEmpresaService {
         canon_centavos: true,
         inquilino_nombre: true,
         inquilino_cedula: true,
+        inquilino_tipo_documento: true,
         inquilino_telefono: true,
         arrendador: {
-          select: { nombre: true, cedula: true, telefono: true, correo: true },
+          select: {
+            nombre: true,
+            cedula: true,
+            tipo_documento: true,
+            telefono: true,
+            correo: true,
+          },
         },
         unidad: {
           select: {
@@ -73,6 +80,7 @@ export class HojaEmpresaService {
       inquilino: {
         nombre: contrato.inquilino_nombre,
         cedula: contrato.inquilino_cedula,
+        tipo_documento: contrato.inquilino_tipo_documento,
         telefono: contrato.inquilino_telefono,
       },
       contrato: {

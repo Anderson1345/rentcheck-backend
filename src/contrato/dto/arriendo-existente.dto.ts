@@ -5,7 +5,11 @@ import {
   PartialType,
   PickType,
 } from '@nestjs/swagger';
-import { AcuerdoContrato, TipoUnidad } from '@prisma/client';
+import {
+  AcuerdoContrato,
+  type TipoDocumentoIdentidad,
+  TipoUnidad,
+} from '@prisma/client';
 import { Transform, Type } from 'class-transformer';
 import {
   IsDate,
@@ -25,6 +29,7 @@ import {
   MENSAJE_MAX_CENTAVOS_INT,
 } from '../../common/dinero.constants';
 import { SaldoAnteriorDto } from '../../common/dto-saldo-anterior';
+import { TipoDocumentoOpcional } from '../../inquilino/dto/tipo-documento.decorator';
 import {
   InquilinoDePagoDto,
   UnidadDePagoDto,
@@ -79,6 +84,10 @@ export class InquilinoDeExistenteDto {
   @IsString()
   @IsNotEmpty()
   cedula?: string;
+
+  /** Solo junto con `cedula` (400 DOCUMENTO_SIN_NUMERO). */
+  @TipoDocumentoOpcional()
+  tipo_documento?: TipoDocumentoIdentidad;
 }
 
 /** Cuerpo de `POST /contratos/existente`. */

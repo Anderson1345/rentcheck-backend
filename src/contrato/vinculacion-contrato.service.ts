@@ -7,6 +7,7 @@ import {
   sinPagar,
   SELECT_PARA_CUENTA,
 } from '../common/deuda-contrato.util';
+import { mismoNumeroOtroTipo } from '../common/documento-identidad.util';
 import { hoyEnBogota } from '../common/hoy-bogota.util';
 import { elInquilino, registrarHecho } from '../hecho/registrar-hecho';
 import { PrismaService } from '../prisma/prisma.service';
@@ -119,6 +120,7 @@ export class VinculacionContratoService {
     if (resultado.count === 0) {
       return false;
     }
+    await this.exigirElMismoDocumento(tx, contratoId);
 
     await registrarHecho(tx, {
       tipo: 'CONTRATO_VINCULADO',
@@ -134,6 +136,33 @@ export class VinculacionContratoService {
       aviso,
     );
     return true;
+  }
+
+  /**
+   * Nadie se vincula con el mismo número y otro tipo de documento (BK4 J5), por ningún camino: todos pasan por
+   * `vincularEnTransaccion`. Las identidades ya son distintas; esto cubre un contrato cuya copia dice otra cosa que la
+   * cuenta. Es la respuesta de un código que no sirve, y la transacción de quien llama se deshace.
+   */
+  private async exigirElMismoDocumento(
+    tx: Prisma.TransactionClient,
+    contratoId: string,
+  ): Promise<void> {
+    const c = await tx.contrato.findUniqueOrThrow({
+      where: { id: contratoId },
+      select: {
+        inquilino_cedula: true,
+        inquilino_tipo_documento: true,
+        inquilino: { select: { cedula: true, tipo_documento: true } },
+      },
+    });
+    if (
+      mismoNumeroOtroTipo(
+        { numero: c.inquilino_cedula, tipo: c.inquilino_tipo_documento },
+        { numero: c.inquilino.cedula, tipo: c.inquilino.tipo_documento },
+      )
+    ) {
+      throw errorCodigoNoValido();
+    }
   }
 
   /**

@@ -17,7 +17,14 @@ import {
   fechaExpiracionCodigo,
   generarCodigoAcceso,
 } from '../common/utils/codigo-acceso';
-import { normalizarCamposInquilino } from '../common/utils/normalizar-cedula';
+import {
+  documentoCorregido,
+  elMismoDocumento,
+} from '../common/documento-identidad.util';
+import {
+  normalizarCamposInquilino,
+  normalizarYValidarCedula,
+} from '../common/utils/normalizar-cedula';
 import { diaDeHecho, TerminosEnHecho } from '../hecho/hecho.tipos';
 import {
   ClienteDeTransaccion,
@@ -69,6 +76,7 @@ const SELECT_PARA_CORREGIR = {
   inquilino_id: true,
   inquilino_nombre: true,
   inquilino_cedula: true,
+  inquilino_tipo_documento: true,
   inquilino_telefono: true,
   _count: {
     select: { incrementos_ipc: true, prorrogas: true, pagos: true },
@@ -343,16 +351,27 @@ export class CorreccionContratoService {
           (contrato) => soloAgregaCedula(contrato, datos),
         );
         if (actual.vinculado_en !== null) {
-          await this.agregarCedulaVinculado(tx, id, arrendadorId, datos.cedula);
+          await this.agregarCedulaVinculado(tx, id, arrendadorId, datos);
           return { cambiaPdf: false, codigoRegenerado: false };
         }
 
         const nombre = datos.nombre ?? actual.inquilino_nombre;
         const telefono = datos.telefono ?? actual.inquilino_telefono;
-        const cedula = datos.cedula ?? actual.inquilino_cedula;
+        const antes = {
+          numero: actual.inquilino_cedula,
+          tipo: actual.inquilino_tipo_documento,
+        };
+        const corregido = documentoCorregido(
+          antes,
+          dto,
+          normalizarYValidarCedula,
+        );
+        // La identidad es tipo y número (BK4 J5): cambiar cualquiera de los dos es cambiar de persona.
+        const cambiaCedula =
+          corregido.numero !== null && !elMismoDocumento(corregido, antes);
+        const { numero: cedula, tipo } = cambiaCedula ? corregido : antes;
         const cambiaNombre = nombre !== actual.inquilino_nombre;
         const cambiaTelefono = telefono !== actual.inquilino_telefono;
-        const cambiaCedula = cedula !== actual.inquilino_cedula;
         if (!cambiaNombre && !cambiaTelefono && !cambiaCedula) {
           return { cambiaPdf: false, codigoRegenerado: false };
         }
@@ -361,6 +380,7 @@ export class CorreccionContratoService {
           inquilino_nombre: nombre,
           inquilino_telefono: telefono,
           inquilino_cedula: cedula,
+          inquilino_tipo_documento: tipo,
         };
 
         if (cambiaCedula && cedula !== null) {
@@ -368,6 +388,7 @@ export class CorreccionContratoService {
             nombre,
             cedula,
             telefono,
+            tipo_documento: tipo,
           });
           data.inquilino_id = identidad;
           await pasarArreglos(tx, id, identidad);
@@ -415,7 +436,8 @@ export class CorreccionContratoService {
             campos: [
               ...(cambiaNombre ? ['inquilino_nombre'] : []),
               ...(cambiaTelefono ? ['inquilino_telefono'] : []),
-              ...(cambiaCedula ? ['inquilino_cedula'] : []),
+              ...(cedula !== antes.numero ? ['inquilino_cedula'] : []),
+              ...(tipo !== antes.tipo ? ['inquilino_tipo_documento'] : []),
             ],
           },
         });
@@ -447,11 +469,14 @@ export class CorreccionContratoService {
     tx: ClienteDeTransaccion,
     id: string,
     arrendadorId: string,
-    cedula: string | undefined,
+    { cedula, tipo_documento }: ReturnType<typeof normalizarCamposInquilino>,
   ): Promise<void> {
     const { count } = await tx.contrato.updateMany({
       where: { id, inquilino_cedula: null },
-      data: { inquilino_cedula: cedula },
+      data: {
+        inquilino_cedula: cedula,
+        inquilino_tipo_documento: tipo_documento,
+      },
     });
     if (count === 1) {
       await registrarHecho(tx, {
@@ -459,7 +484,12 @@ export class CorreccionContratoService {
         contrato_id: id,
         quien: elArrendador(arrendadorId),
         antes: {},
-        despues: { campos: ['inquilino_cedula'] },
+        despues: {
+          campos: [
+            'inquilino_cedula',
+            ...(tipo_documento ? ['inquilino_tipo_documento'] : []),
+          ],
+        },
       });
     }
   }

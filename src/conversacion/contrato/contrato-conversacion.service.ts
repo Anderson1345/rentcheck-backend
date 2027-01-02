@@ -8,7 +8,7 @@ import { Prisma, TipoAlerta, TipoDocumentoContrato } from '@prisma/client';
 import { AlmacenamientoService } from '../../almacenamiento/almacenamiento.service';
 import { firmarTolerante } from '../../common/firma-tolerante';
 import { deArrendador, deInquilino } from '../../common/quien-mira';
-import { normalizarCedula } from '../../common/utils/normalizar-cedula';
+import { elMismoDocumento } from '../../common/documento-identidad.util';
 import { errorCodigoNoValido } from '../../contrato/codigo-no-valido.exception';
 import { IntentosCodigoService } from '../../contrato/intentos-codigo.service';
 import { plantillaEsperadaParaUnidad } from '../../contrato/plantilla-unidad';
@@ -192,8 +192,9 @@ export class ContratoConversacionService {
   }
 
   /**
-   * La prueba es la cuenta que conversó más la cédula del contrato; el código no hace falta y queda gastado. Una cédula que
-   * no es cuenta como un código equivocado, en el mismo tope. También con la conversación cerrada: el contrato sigue ahí.
+   * La prueba es la cuenta que conversó más el documento del contrato, tipo y número; el código no hace falta y queda
+   * gastado. Uno que no es cuenta como un código equivocado, en el mismo tope. También con la conversación cerrada: el
+   * contrato sigue ahí.
    */
   async aceptar(
     id: string,
@@ -213,7 +214,7 @@ export class ContratoConversacionService {
     tx: Prisma.TransactionClient,
     id: string,
     inquilinoId: string,
-    { cedula, documento_version }: AceptarContratoDto,
+    { cedula, tipo_documento, documento_version }: AceptarContratoDto,
   ): Promise<void> {
     const yo = deInquilino(inquilinoId);
     await conversacionPropia(tx, id, yo);
@@ -231,12 +232,21 @@ export class ContratoConversacionService {
         ...SELECT_CONTRATO_UNIDO,
         ...SELECT_DOCUMENTO_VIGENTE,
         inquilino_cedula: true,
+        inquilino_tipo_documento: true,
         inquilino: { select: SELECT_IDENTIDAD },
       },
     });
     if (conversacion.contrato_id !== contrato_id) throw cambio();
     if (!esParaQuienPregunto(contrato, inquilinoId)) throw sinContrato();
-    if (contrato.inquilino_cedula !== normalizarCedula(cedula)) {
+    if (
+      !elMismoDocumento(
+        { numero: cedula, tipo: tipo_documento },
+        {
+          numero: contrato.inquilino_cedula,
+          tipo: contrato.inquilino_tipo_documento,
+        },
+      )
+    ) {
       throw errorCodigoNoValido();
     }
     if (contrato.vinculado_en !== null) return;

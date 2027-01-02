@@ -46,7 +46,7 @@ export class InquilinoPerfilController {
   @ApiOkResponse({
     type: PerfilInquilinoDto,
     description:
-      'id, nombre, cedula, telefono, correo y foto_cedula_url (firmada, o null si no hay foto o el archivo no está disponible).',
+      'id, nombre, cedula, tipo_documento, telefono, correo y foto_cedula_url (firmada, o null si no hay foto o el archivo no está disponible).',
   })
   verPerfil(@InquilinoActual() inquilinoId: string) {
     return this.perfilService.verPerfil(inquilinoId);
@@ -62,7 +62,7 @@ export class InquilinoPerfilController {
   @ApiOkResponse({
     type: PerfilInquilinoDto,
     description:
-      'Perfil actualizado: id, nombre, cedula, telefono, correo y foto_cedula_url (firmada, o null si no hay foto o el archivo no está disponible).',
+      'Perfil actualizado: id, nombre, cedula, tipo_documento, telefono, correo y foto_cedula_url (firmada, o null si no hay foto o el archivo no está disponible).',
   })
   @ApiBadRequestResponse({
     description: 'VALIDACION, SIN_CAMPOS o CAMPO_NO_EDITABLE.',

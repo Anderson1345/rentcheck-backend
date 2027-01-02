@@ -1,9 +1,14 @@
 import { ApiProperty } from '@nestjs/swagger';
+import type { TipoDocumentoIdentidad } from '@prisma/client';
 import { CuentaArrendadorDto } from '../../auth/dto/sesion.dto';
+import { QueDocumentoEs } from '../../inquilino/dto/tipo-documento.decorator';
 
 export class PerfilArrendadorDto extends CuentaArrendadorDto {
   @ApiProperty({ type: String, nullable: true })
   cedula!: string | null;
+
+  @QueDocumentoEs()
+  tipo_documento!: TipoDocumentoIdentidad | null;
 
   @ApiProperty({ type: String, nullable: true })
   llave_breb!: string | null;

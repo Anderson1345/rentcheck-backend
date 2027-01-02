@@ -485,7 +485,7 @@ export class MiArriendoController {
   @ApiNotFoundResponse({ description: 'No existe o no es suya.' })
   @ApiConflictResponse({
     description:
-      'PROPUESTA_CAMBIO, PROPUESTA_YA_NO_VALE (con la `causa` en `detalles`) o INVITACION_YA_RESUELTA.',
+      'PROPUESTA_CAMBIO, DOCUMENTO_DE_OTRO_TIPO (escribieron tu número con otro tipo: pide que lo corrijan), PROPUESTA_YA_NO_VALE (con la `causa` en `detalles`) o INVITACION_YA_RESUELTA.',
   })
   responder(
     @Param('id', ParseIdPipe) id: string,

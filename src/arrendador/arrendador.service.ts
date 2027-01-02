@@ -1,6 +1,11 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, type TipoDocumentoIdentidad } from '@prisma/client';
 import { AlmacenamientoService } from '../almacenamiento/almacenamiento.service';
+import {
+  documentoCorregido,
+  documentoSinNumero,
+  queDocumentoEs,
+} from '../common/documento-identidad.util';
 import { firmarFotoOpcional, reemplazarFoto } from '../common/foto-perfil';
 import {
   requiereAceptarPolitica,
@@ -17,6 +22,7 @@ const CAMPOS_PERFIL = {
   correo: true,
   telefono: true,
   cedula: true,
+  tipo_documento: true,
   foto_cedula_nit_url: true,
   llave_breb: true,
   matricula_arrendador: true,
@@ -42,6 +48,7 @@ export class ArrendadorService {
   }>): Promise<PerfilArrendadorDto> {
     return {
       ...perfil,
+      tipo_documento: queDocumentoEs(perfil.cedula, perfil.tipo_documento),
       requiere_aceptar_politica: requiereAceptarPolitica(aceptaciones),
       foto_cedula_nit_url: await firmarFotoOpcional(
         this.almacenamiento,
@@ -67,13 +74,13 @@ export class ArrendadorService {
     const data: {
       nombre?: string;
       telefono?: string;
-      cedula?: string;
+      cedula?: string | null;
+      tipo_documento?: TipoDocumentoIdentidad | null;
       llave_breb?: string | null;
       matricula_arrendador?: string | null;
     } = {};
     if (dto.nombre !== undefined) data.nombre = dto.nombre;
     if (dto.telefono !== undefined) data.telefono = dto.telefono;
-    if (dto.cedula !== undefined) data.cedula = dto.cedula;
     if (dto.matricula_arrendador !== undefined) {
       data.matricula_arrendador = dto.matricula_arrendador;
     }
@@ -82,10 +89,15 @@ export class ArrendadorService {
       data.llave_breb = normalizarLlaveBreb(dto.llave_breb);
     }
 
-    const arrendador = await this.prisma.arrendador.update({
-      where: { id: arrendadorId, baja_en: null },
-      data,
-      select: CAMPOS_PERFIL,
+    const arrendador = await this.prisma.$transaction(async (tx) => {
+      if (dto.cedula !== undefined || dto.tipo_documento) {
+        Object.assign(data, await this.documentoDe(tx, arrendadorId, dto));
+      }
+      return tx.arrendador.update({
+        where: { id: arrendadorId, baja_en: null },
+        data,
+        select: CAMPOS_PERFIL,
+      });
     });
 
     if (!arrendador) {
@@ -93,6 +105,35 @@ export class ArrendadorService {
     }
 
     return this.conFotoFirmada(arrendador);
+  }
+
+  /**
+   * El número y el tipo que quedan (BK4 J5), con la cuenta bloqueada: dos cambios a la vez, uno del número y otro del tipo,
+   * no dejan una pareja que no sirve. Sin tipo, el número se guarda como se escribió, igual que antes.
+   */
+  private async documentoDe(
+    tx: Prisma.TransactionClient,
+    arrendadorId: string,
+    { cedula, tipo_documento }: ActualizarPerfilArrendadorDto,
+  ): Promise<{
+    cedula?: string | null;
+    tipo_documento: TipoDocumentoIdentidad | null;
+  }> {
+    if (cedula !== undefined && !cedula?.trim()) {
+      if (tipo_documento) throw documentoSinNumero();
+      return { cedula, tipo_documento: null };
+    }
+    await tx.$queryRaw`SELECT id FROM "Arrendador" WHERE id = ${arrendadorId}::uuid FOR UPDATE`;
+    const antes = await tx.arrendador.findUnique({
+      where: { id: arrendadorId },
+      select: { cedula: true, tipo_documento: true },
+    });
+    const { numero, tipo } = documentoCorregido(
+      { numero: antes?.cedula, tipo: antes?.tipo_documento },
+      { cedula, tipo_documento },
+      (valor) => valor,
+    );
+    return { cedula: numero, tipo_documento: tipo };
   }
 
   /**

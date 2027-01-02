@@ -45,7 +45,7 @@ export class ArrendadorController {
   @ApiOkResponse({
     type: PerfilArrendadorDto,
     description:
-      'Datos del arrendador: nombre, correo, telefono, cedula, foto de cedula/NIT y llave_breb (null si no la tiene).',
+      'Datos del arrendador: nombre, correo, telefono, cedula, tipo_documento, foto de cedula/NIT y llave_breb (null si no la tiene).',
   })
   @ApiNotFoundResponse({ description: 'Arrendador no encontrado.' })
   async verPerfil(@ArrendadorActual() arrendadorId: string) {
@@ -100,7 +100,7 @@ export class ArrendadorController {
   @ApiOperation({
     summary: 'Actualizar el perfil del arrendador autenticado',
     description:
-      'Actualiza solo los campos recibidos (nombre, telefono, cedula, llave_breb, matricula_arrendador). `llave_breb` se recorta; null o vacío la borra; con valor debe tener de 3 a 60 caracteres sin espacios ni caracteres de control (400 LLAVE_BREB_INVALIDA). No permite cambiar el correo ni la contraseña.',
+      'Actualiza solo los campos recibidos (nombre, telefono, cedula, tipo_documento, llave_breb, matricula_arrendador). El número y el tipo se revisan juntos: si llega uno solo, el otro es el que ya había (400 DOCUMENTO_INVALIDO o DOCUMENTO_SIN_NUMERO). Un NIT se guarda con guion y su dígito de verificación, y los contratos lo escriben como NIT. `llave_breb` se recorta; null o vacío la borra; con valor debe tener de 3 a 60 caracteres sin espacios ni caracteres de control (400 LLAVE_BREB_INVALIDA). No permite cambiar el correo ni la contraseña.',
   })
   @ApiOkResponse({
     type: PerfilArrendadorDto,
