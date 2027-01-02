@@ -30,6 +30,8 @@ import { ContratoInquilinoRespuestaDto } from './dto/contrato-inquilino-respuest
 import { ContratoDeListaInquilinoDto } from './dto/contrato-lista-inquilino.dto';
 import { SolicitarTerminacionAnticipadaDto } from './dto/solicitar-terminacion-anticipada.dto';
 import { VincularContratoDto } from './dto/vincular-contrato.dto';
+import { InicioContratoDto } from './dto/inicio-contrato.dto';
+import { InicioContratoService } from './inicio-contrato.service';
 import { InquilinoPanelService } from './inquilino-panel.service';
 
 const OBSOLETO =
@@ -40,7 +42,10 @@ const OBSOLETO =
 @UseGuards(JwtAuthGuard, InquilinoGuard)
 @ApiBearerAuth()
 export class InquilinoPanelController {
-  constructor(private readonly inquilinoPanelService: InquilinoPanelService) {}
+  constructor(
+    private readonly inquilinoPanelService: InquilinoPanelService,
+    private readonly inicioContrato: InicioContratoService,
+  ) {}
 
   // ------------------------------------------------------------------
   // Rutas por contrato
@@ -97,6 +102,24 @@ export class InquilinoPanelController {
     @InquilinoActual() inquilinoId: string,
   ) {
     return this.inquilinoPanelService.obtenerContrato(inquilinoId, id);
+  }
+
+  @Get('contratos/:id/inicio')
+  @ApiOperation({
+    summary: 'Todo lo que se necesita al abrir un arriendo, en una respuesta',
+    description:
+      'Junta el detalle, el panel, el estado de cuenta, los pagos y los servicios. Cada parte es idéntica a la de su ruta, que sigue igual.',
+  })
+  @ApiOkResponse({ type: InicioContratoDto })
+  @ApiNotFoundResponse({
+    description:
+      'El contrato no existe, es de otro inquilino, no está vinculado o está cancelado.',
+  })
+  obtenerInicio(
+    @Param('id', ParseIdPipe) id: string,
+    @InquilinoActual() inquilinoId: string,
+  ) {
+    return this.inicioContrato.ver(inquilinoId, id);
   }
 
   @Get('contratos/:id/panel')
