@@ -146,9 +146,8 @@ const selectInmuebleResumen = () =>
 const noSale = () =>
   ({
     ficha_al_crear: true,
-    // Sale con el documento de la persona, no suelto.
-    inquilino_tipo_documento: true,
     inquilino_cedula: ayudaEnCurso() !== null,
+    inquilino_tipo_documento: ayudaEnCurso() !== null,
     ...sinRecaudoNiFiador(),
   }) as const satisfies Prisma.ContratoOmit;
 
@@ -736,6 +735,7 @@ export class ContratoService {
       select: {
         inquilino_nombre: true,
         inquilino_cedula: true,
+        inquilino_tipo_documento: true,
         inquilino_telefono: true,
       },
     });
@@ -743,12 +743,18 @@ export class ContratoService {
       return {
         nombre: anterior.inquilino_nombre,
         cedula: anterior.inquilino_cedula,
+        tipo_documento: anterior.inquilino_tipo_documento,
         telefono: anterior.inquilino_telefono,
       };
     }
     const ficha = await this.prisma.inquilino.findFirst({
       where: { id: inquilinoId, arrendador_id: arrendadorId, baja_en: null },
-      select: { nombre: true, cedula: true, telefono: true },
+      select: {
+        nombre: true,
+        cedula: true,
+        tipo_documento: true,
+        telefono: true,
+      },
     });
     if (!ficha) {
       throw new NotFoundException('Inquilino no encontrado');
@@ -846,11 +852,10 @@ export class ContratoService {
     }
 
     // Datos que escribió el arrendador: se guardan como copia en el contrato.
-    let datosInquilino: { nombre: string; cedula: string; telefono: string };
-    let cedulaNueva: string | null = null;
+    let datosInquilino: ReturnType<typeof normalizarYValidarDatosInquilino>;
+    const esNuevo = !!dto.inquilino_nuevo;
     if (dto.inquilino_nuevo) {
       datosInquilino = normalizarYValidarDatosInquilino(dto.inquilino_nuevo);
-      cedulaNueva = datosInquilino.cedula;
     } else {
       const { cedula, ...anterior } = await this.resolverInquilinoPorId(
         dto.inquilino_id ?? '',
@@ -903,16 +908,12 @@ export class ContratoService {
             });
 
             // Identidad global de la persona: con inquilino_nuevo se busca por
-            // cédula normalizada y, si no existe, se crea con skipDuplicates
+            // tipo y número y, si no existe, se crea con skipDuplicates
             // (un create directo con P2002 dejaría inservible la transacción).
             // Si existe se reutiliza SIN modificar su nombre ni su teléfono.
             let inquilinoId = dto.inquilino_id ?? '';
-            if (cedulaNueva !== null) {
-              inquilinoId = await identidadPorCedula(tx, {
-                nombre: datosInquilino.nombre,
-                cedula: cedulaNueva,
-                telefono: datosInquilino.telefono,
-              });
+            if (esNuevo) {
+              inquilinoId = await identidadPorCedula(tx, datosInquilino);
             }
 
             const contrato = await tx.contrato.create({
@@ -922,6 +923,7 @@ export class ContratoService {
                 inquilino_id: inquilinoId,
                 inquilino_nombre: datosInquilino.nombre,
                 inquilino_cedula: datosInquilino.cedula,
+                inquilino_tipo_documento: datosInquilino.tipo_documento,
                 inquilino_telefono: datosInquilino.telefono,
                 tipo_plantilla: dto.tipo_plantilla,
                 canon_centavos: dto.canon_centavos,

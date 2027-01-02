@@ -7,6 +7,7 @@ import {
   EstadoContrato,
   OrigenContrato,
   Prisma,
+  type TipoDocumentoIdentidad,
   TipoPlantillaContrato,
   TipoUnidad,
   UsoPermitido,
@@ -308,22 +309,32 @@ export async function conReintentoDeCodigo<T>(
 }
 
 /**
- * Identidad global de una cédula ya normalizada: se crea si no existe y, si existe, se reutiliza SIN modificarla ni
- * devolver nada de ella. `createMany` con skipDuplicates: un create con P2002 dejaría inservible la transacción.
+ * Identidad global de un documento ya normalizado, que es TIPO y número (BK4 J5; sin tipo es CC): se crea si no existe y,
+ * si existe, se reutiliza SIN modificarla ni devolver nada de ella. El mismo número con otro tipo es otra persona.
+ * `createMany` con skipDuplicates: un create con P2002 dejaría inservible la transacción.
  */
 export async function identidadPorCedula(
   tx: Prisma.TransactionClient,
-  datos: { nombre: string; cedula: string; telefono: string },
+  {
+    tipo_documento = null,
+    ...datos
+  }: {
+    nombre: string;
+    cedula: string;
+    telefono: string;
+    tipo_documento?: TipoDocumentoIdentidad | null;
+  },
 ): Promise<string> {
   await tx.inquilino.createMany({
-    data: [{ ...datos, arrendador_id: null }],
+    data: [{ ...datos, tipo_documento, arrendador_id: null }],
     skipDuplicates: true,
   });
-  // Sin tipo es CC (BK4): el mismo número con otro documento es otra persona.
   const { id } = await tx.inquilino.findFirstOrThrow({
     where: {
       cedula: datos.cedula,
-      OR: [{ tipo_documento: null }, { tipo_documento: 'CC' }],
+      ...(tipo_documento === null || tipo_documento === 'CC'
+        ? { OR: [{ tipo_documento: null }, { tipo_documento: 'CC' }] }
+        : { tipo_documento }),
     },
     select: { id: true },
   });

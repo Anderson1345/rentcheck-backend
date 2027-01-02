@@ -1,4 +1,8 @@
-import type { TipoServicio } from '@prisma/client';
+import type { TipoDocumentoIdentidad, TipoServicio } from '@prisma/client';
+import {
+  documentoCompleto,
+  documentoDeQuienArrienda,
+} from '../common/documento-identidad.util';
 import { NOMBRE_SERVICIO } from '../servicio/reparto/textos-reparto';
 import { fechaLarga, fechaLargaBogota, montoEnPesos } from './formato-recibo';
 import {
@@ -18,6 +22,7 @@ export interface DatosHojaEmpresa {
   arrendador: {
     nombre: string;
     cedula: string | null;
+    tipo_documento: TipoDocumentoIdentidad | null;
     telefono: string | null;
     correo: string | null;
   };
@@ -32,10 +37,22 @@ export interface DatosHojaEmpresa {
   inquilino: {
     nombre: string;
     cedula: string | null;
+    tipo_documento: TipoDocumentoIdentidad | null;
     telefono: string | null;
   };
   contrato: { inicio: Date; fin: Date; canon_centavos: number };
   cuentas: { servicio: TipoServicio; numero: string | null }[];
+}
+
+/** «Cédula de extranjería n.º 345678». Si falta, el renglón queda como siempre, para llenarlo a mano. */
+function documento(
+  siFalta: string,
+  { cedula, tipo_documento }: DatosHojaEmpresa['inquilino'],
+  escribir: typeof documentoCompleto,
+): [string, string | null] {
+  if (!cedula?.trim()) return [siFalta, null];
+  const texto = escribir(tipo_documento, cedula);
+  return ['Documento', texto[0].toUpperCase() + texto.slice(1)];
 }
 
 export function pdfHojaEmpresa(
@@ -87,7 +104,7 @@ export function pdfHojaEmpresa(
       const { arrendador, inmueble, inquilino, contrato } = datos;
       apartado('Quien arrienda', [
         ['Nombre', arrendador.nombre],
-        ['Cédula o NIT', arrendador.cedula],
+        documento('Cédula o NIT', arrendador, documentoDeQuienArrienda),
         ['Teléfono', arrendador.telefono],
         ['Correo', arrendador.correo],
       ]);
@@ -101,7 +118,7 @@ export function pdfHojaEmpresa(
       ]);
       apartado('Quien vive ahí', [
         ['Nombre', inquilino.nombre],
-        ['Cédula', inquilino.cedula],
+        documento('Cédula', inquilino, documentoCompleto),
         ['Teléfono', inquilino.telefono],
       ]);
       apartado('El contrato de vivienda', [

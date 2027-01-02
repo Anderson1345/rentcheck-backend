@@ -1,4 +1,5 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
+import type { TipoDocumentoIdentidad } from '@prisma/client';
 import { Transform } from 'class-transformer';
 import {
   IsBoolean,
@@ -7,6 +8,7 @@ import {
   Matches,
   ValidateIf,
 } from 'class-validator';
+import { TipoDocumentoOpcional } from '../../inquilino/dto/tipo-documento.decorator';
 
 export class ActualizarPerfilArrendadorDto {
   @IsOptional()
@@ -23,6 +25,12 @@ export class ActualizarPerfilArrendadorDto {
   @IsString()
   @ApiPropertyOptional()
   cedula?: string;
+
+  /** Una empresa pone NIT. */
+  @TipoDocumentoOpcional(
+    'Sin él sigue el que ya había. Solo, sin `cedula`, le cambia el tipo al número que ya está.',
+  )
+  tipo_documento?: TipoDocumentoIdentidad;
 
   /**
    * Llave Bre-B para que el inquilino le pague (P1-B1). Se recorta; `null` o texto vacío la borra; con

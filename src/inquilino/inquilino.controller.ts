@@ -32,7 +32,7 @@ export class InquilinoController {
   @ApiOperation({
     summary: 'Listar los inquilinos del arrendador autenticado',
     description:
-      'Personas con las que tiene contrato (datos de la copia del contrato, una fila por persona) más sus fichas sueltas de POST /inquilinos. Nunca incluye el correo.',
+      'Personas con las que tiene contrato (datos de la copia del contrato, una fila por persona) más sus fichas sueltas de POST /inquilinos. Nunca incluye el correo. `tipo_documento` (CC, CE, PPT, PASAPORTE o NIT) dice qué es `cedula`: CC si nadie lo dijo, null si no hay cédula.',
   })
   @ApiOkResponse({ description: 'Lista de inquilinos del arrendador.' })
   listar(@ArrendadorActual() arrendadorId: string) {
@@ -43,7 +43,7 @@ export class InquilinoController {
   @ApiOperation({
     summary: 'Obtener un inquilino por ID',
     description:
-      'Devuelve los datos que el arrendador escribió (copia del contrato); 404 si no tiene relación con esa persona.',
+      'Devuelve los datos que el arrendador escribió (copia del contrato); 404 si no tiene relación con esa persona. `tipo_documento` va al lado de `cedula`.',
   })
   @ApiOkResponse({ description: 'Inquilino encontrado.' })
   @ApiNotFoundResponse({

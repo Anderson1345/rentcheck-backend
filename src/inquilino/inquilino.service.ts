@@ -1,4 +1,6 @@
 import { Injectable } from '@nestjs/common';
+import type { TipoDocumentoIdentidad } from '@prisma/client';
+import { queDocumentoEs } from '../common/documento-identidad.util';
 import { PrismaService } from '../prisma/prisma.service';
 
 /**
@@ -12,6 +14,8 @@ export interface InquilinoSeguro {
   nombre: string;
   /** null si se registró sin cédula. */
   cedula: string | null;
+  /** CC si nadie lo dijo; null si no hay cédula. */
+  tipo_documento: TipoDocumentoIdentidad | null;
   telefono: string;
   correo: string | null;
   vinculado: boolean;
@@ -22,6 +26,7 @@ const SELECT_FICHA_PROPIA = {
   id: true,
   nombre: true,
   cedula: true,
+  tipo_documento: true,
   telefono: true,
   creado_en: true,
 } as const;
@@ -55,6 +60,7 @@ export class InquilinoService {
         inquilino_id: true,
         inquilino_nombre: true,
         inquilino_cedula: true,
+        inquilino_tipo_documento: true,
         inquilino_telefono: true,
         vinculado_en: true,
         creado_en: true,
@@ -75,6 +81,10 @@ export class InquilinoService {
         id: contrato.inquilino_id,
         nombre: contrato.inquilino_nombre,
         cedula: contrato.inquilino_cedula,
+        tipo_documento: queDocumentoEs(
+          contrato.inquilino_cedula,
+          contrato.inquilino_tipo_documento,
+        ),
         telefono: contrato.inquilino_telefono,
         correo: null,
         vinculado: contrato.vinculado_en !== null,
@@ -104,6 +114,7 @@ export class InquilinoService {
       ...personas.values(),
       ...fichasSinContrato.map((ficha) => ({
         ...ficha,
+        tipo_documento: queDocumentoEs(ficha.cedula, ficha.tipo_documento),
         telefono: ficha.telefono ?? '',
         correo: null,
         vinculado: false,
@@ -121,6 +132,7 @@ export class InquilinoService {
       select: {
         inquilino_nombre: true,
         inquilino_cedula: true,
+        inquilino_tipo_documento: true,
         inquilino_telefono: true,
         vinculado_en: true,
         creado_en: true,
@@ -135,6 +147,10 @@ export class InquilinoService {
         id,
         nombre: contratos[0].inquilino_nombre,
         cedula: contratos[0].inquilino_cedula,
+        tipo_documento: queDocumentoEs(
+          contratos[0].inquilino_cedula,
+          contratos[0].inquilino_tipo_documento,
+        ),
         telefono: contratos[0].inquilino_telefono,
         correo,
         vinculado,
@@ -148,6 +164,7 @@ export class InquilinoService {
     return ficha
       ? {
           ...ficha,
+          tipo_documento: queDocumentoEs(ficha.cedula, ficha.tipo_documento),
           telefono: ficha.telefono ?? '',
           correo: null,
           vinculado: false,

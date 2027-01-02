@@ -30,6 +30,9 @@ export interface DatosDelExpediente {
   arrendador_nombre: string;
   /** El que quedó en el contrato. */
   inquilino_nombre: string;
+  /** «cédula de extranjería n.º 345678». Sin él, solo el nombre. */
+  arrendador_documento?: string | null;
+  inquilino_documento?: string | null;
   /** «Quien arrienda» o «Quien vive ahí». */
   lo_pidio: string;
   hecho_en: Date;
@@ -127,8 +130,16 @@ function portada(doc: PDFKit.PDFDocument, datos: DatosDelExpediente): number {
   doc.moveDown(0.4);
   escribir(doc, `${datos.unidad}, ${datos.direccion}`, { tamano: 12 });
   doc.moveDown(0.6);
-  escribir(doc, `Quien arrienda: ${datos.arrendador_nombre}`);
-  escribir(doc, `Quien vive ahí: ${datos.inquilino_nombre}`);
+  const quien = (nombre: string, documento?: string | null) =>
+    documento ? `${nombre}, ${documento}` : nombre;
+  escribir(
+    doc,
+    `Quien arrienda: ${quien(datos.arrendador_nombre, datos.arrendador_documento)}`,
+  );
+  escribir(
+    doc,
+    `Quien vive ahí: ${quien(datos.inquilino_nombre, datos.inquilino_documento)}`,
+  );
   escribir(doc, `Qué meses: ${textoDelRango(datos.rango)}`);
   escribir(
     doc,

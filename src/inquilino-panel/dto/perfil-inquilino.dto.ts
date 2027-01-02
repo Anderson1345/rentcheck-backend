@@ -1,4 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
+import type { TipoDocumentoIdentidad } from '@prisma/client';
+import { QueDocumentoEs } from '../../inquilino/dto/tipo-documento.decorator';
 
 export class PerfilInquilinoDto {
   @ApiProperty()
@@ -10,6 +12,9 @@ export class PerfilInquilinoDto {
   /** null si nadie la ha dicho. */
   @ApiProperty({ type: String, nullable: true })
   cedula!: string | null;
+
+  @QueDocumentoEs()
+  tipo_documento!: TipoDocumentoIdentidad | null;
 
   /** null solo en una cuenta creada sin teléfono. */
   @ApiProperty({ type: String, nullable: true })

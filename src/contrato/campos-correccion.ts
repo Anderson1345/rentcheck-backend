@@ -63,4 +63,5 @@ export const CAMPOS_CORREGIR_INQUILINO = [
   'nombre',
   'telefono',
   'cedula',
+  'tipo_documento',
 ] as const;

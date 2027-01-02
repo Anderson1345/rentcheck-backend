@@ -1,5 +1,6 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { AlmacenamientoService } from '../almacenamiento/almacenamiento.service';
+import { queDocumentoEs } from '../common/documento-identidad.util';
 import { firmarFotoOpcional, reemplazarFoto } from '../common/foto-perfil';
 import {
   requiereAceptarPolitica,
@@ -13,6 +14,7 @@ const CAMPOS_PERFIL_INQUILINO = {
   id: true,
   nombre: true,
   cedula: true,
+  tipo_documento: true,
   telefono: true,
   correo: true,
   foto_cedula_url: true,
@@ -40,6 +42,7 @@ export class InquilinoPerfilService {
     const { aceptaciones, ...datos } = perfil;
     return {
       ...datos,
+      tipo_documento: queDocumentoEs(datos.cedula, datos.tipo_documento),
       requiere_aceptar_politica: requiereAceptarPolitica(aceptaciones),
       // Nunca la ruta interna: URL firmada (null si no hay foto o falla la firma).
       foto_cedula_url: await firmarFotoOpcional(

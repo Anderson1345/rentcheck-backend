@@ -5,7 +5,7 @@ Estado: EN CURSO
 - Inicio: 2027-01-02 02:33 UTC
 - Retomada: 2027-01-02 07:29 UTC (segunda sesión)
 - Retomada: 2027-01-02 12:29 UTC (tercera sesión)
-- Fase actual: ola 3 (J5 con el agente A, J6 con el agente B)
+- Fase actual: termina J6 (agente B) y va la revisión cruzada de J7
 
 | Fase | Estado | Commit |
 | --- | --- | --- |
@@ -14,9 +14,9 @@ Estado: EN CURSO
 | J2 | hecha, revisada y unida | `037ca03` a `c09c205`; e2e `gasto`, `gasto-resumen`, `gasto-una-conexion` |
 | J3 | hecha, revisada y unida | `e03f2e9` a `f7f131f`; 7 e2e `ayudante*` y 2 unitarias |
 | J4 | hecha, revisada y unida | `be51fa1` a `aa3e2da`; e2e `opinion*`, `historial-compartido` y 2 unitarias |
-| J5 | en curso | |
+| J5 | hecha, revisada y unida | `93f6b96` a `5dc267e`; 2 e2e `tipo-documento*` y 3 unitarias |
 | J6 | en curso | |
-| J7 | pendiente | |
+| J7 | en curso | revisión cruzada de J2, J4 y J6 hecha: `e998524`, `5387841` y cuatro arreglos en J6 |
 
 ## Decisiones y pendientes para el reporte
 
@@ -34,3 +34,8 @@ Estado: EN CURSO
 - J4: retirar una opinión es definitivo. Una que llega después de que salió la otra, dentro de los 60 días, sale de inmediato (riesgo de represalia: duda).
 - J4: el historial agrega `en_acuerdo` a los conteos para que cuadren.
 - Falta decidir en J6: qué alertas del pago en línea se copian a quien ayuda (`src/ayudante/copiar-alerta.ts`, hoy ninguna) y que lo de prueba no cuente como puntualidad real sin decirlo.
+- J5: recibo y paz y salvo siguen SIN documento de identidad: el encargo lo pide, pero `AGENTS.md` dice que la cédula no va en esos PDF. Manda `AGENTS.md`. Va como duda.
+- J5: un cuerpo sin `tipo_documento` se valida como siempre; la validación por tipo solo aplica si el tipo llega. El NIT se guarda con guion y dígito.
+- J5: quien ya tenía un número de extranjería guardado como cédula (sin tipo) no se puede vincular si ahora le hacen un contrato con «CE»: para el servidor es otra persona. Va como duda.
+- J7: la respuesta pública de quien arrienda a una opinión puede traer el nombre de quien vivió ahí: `TEXTO_CON_DATOS` solo mira celular, correo, web y dirección, que es lo que pide el encargo. Va como duda.
+- J7: falta correr los recorridos por HTTP, las e2e completas dos veces, OpenAPI, memoria, y escribir `BK4.md` y `BK4-para-la-app.md`.

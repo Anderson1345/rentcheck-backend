@@ -139,6 +139,8 @@ export class HistoriaService {
       where: {
         arrendador_id: arrendadorId,
         contrato_id: null,
+        // Un gasto de la unidad (BK4 J2) no es de su historia: al anularlo o corregirlo seguiría aquí como se anotó.
+        tipo: { notIn: ['GASTO_ANOTADO', 'GASTO_CORREGIDO', 'GASTO_ANULADO'] },
         despues: { path: ['unidad'], equals: unidadId },
       },
       select: SELECT_HECHO,

@@ -9,10 +9,12 @@ import {
   MotivoRechazoPago,
   RespuestaInquilinoPago,
   RolSolicitante,
+  TipoDocumentoIdentidad,
   TipoPlantillaContrato,
   TipoUnidad,
   UsoPermitido,
 } from '@prisma/client';
+import { QueDocumentoEs } from '../../inquilino/dto/tipo-documento.decorator';
 import { DesacuerdoDto } from '../desacuerdo/dto';
 import {
   SITUACIONES_PAGO,
@@ -118,6 +120,9 @@ export class InquilinoDePagoDto {
   /** null si el arriendo se registró sin cédula. */
   @ApiProperty({ type: String, nullable: true })
   cedula!: string | null;
+
+  @QueDocumentoEs()
+  tipo_documento!: TipoDocumentoIdentidad | null;
 
   @ApiProperty()
   telefono!: string;

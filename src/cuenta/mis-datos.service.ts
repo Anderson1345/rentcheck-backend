@@ -5,8 +5,8 @@ import {
   Prisma,
   RolSolicitante,
   TipoDocumentoEmitido,
-  TipoDocumentoIdentidad,
 } from '@prisma/client';
+import { queDocumentoEs } from '../common/documento-identidad.util';
 import { laOtraParte } from '../conversacion/conversacion-propia';
 import { datosDeFicha, SELECT_DATOS_FICHA } from '../inmueble/ficha/ficha.util';
 import type { Titular } from '../legal/aceptacion-politica';
@@ -249,13 +249,6 @@ const SIN_LO_DE_QUIEN_ARRIENDA = {
   lo_arreglo_nombre: null,
   lo_arreglo_telefono: null,
 };
-
-/** Nulo se lee como CC (BK4 J5). */
-const queDocumentoEs = (
-  numero: string | null,
-  tipo: TipoDocumentoIdentidad | null,
-): TipoDocumentoIdentidad | null =>
-  numero === null ? null : (tipo ?? TipoDocumentoIdentidad.CC);
 
 const SELECT_ACEPTACIONES = {
   select: { version: true, medio: true, aceptada_en: true },

@@ -182,7 +182,7 @@ export class ContratoController {
     summary:
       'Corregir los datos del inquilino escritos en un contrato sin vincular',
     description:
-      'Corrige nombre, teléfono y/o cédula tal como los escribió el arrendador (nombre y teléfono sin espacios sobrantes y no vacíos; cédula normalizada de 5 a 20 caracteres). Nunca modifica el perfil global de la persona. Si cambia la cédula, el contrato se reasigna a la identidad de esa cédula (se crea si no existe, se reutiliza sin tocarla si existe; la respuesta es idéntica en los dos casos) y el código de acceso se regenera: el anterior deja de servir y el nuevo (formato RC-AB3D-9KPX) viaja en `codigo_acceso`. Cambiar solo nombre o teléfono no regenera el código. Si el contrato se registró sin cédula, agregarla (y solo eso) se permite aunque ya esté vinculado o tenga pagos; vinculado, no cambia de cuenta ni de código. Mismas condiciones de edición y misma generación de PDF (nueva versión de CONTRATO_ORIGINAL si cambia el nombre o la cédula) que PATCH /contratos/:id.',
+      'Corrige nombre, teléfono y/o cédula tal como los escribió el arrendador (nombre y teléfono sin espacios sobrantes y no vacíos; cédula normalizada de 5 a 20 caracteres o, si se sabe el tipo de documento, según ese tipo). La identidad es `tipo_documento` y `cedula` juntos: cambiar cualquiera de los dos es cambiar de persona. Si llega uno solo, el otro es el que ya tenía el contrato. Nunca modifica el perfil global de la persona. Si cambia la cédula, el contrato se reasigna a la identidad de esa cédula (se crea si no existe, se reutiliza sin tocarla si existe; la respuesta es idéntica en los dos casos) y el código de acceso se regenera: el anterior deja de servir y el nuevo (formato RC-AB3D-9KPX) viaja en `codigo_acceso`. Cambiar solo nombre o teléfono no regenera el código. Si el contrato se registró sin cédula, agregarla (y solo eso) se permite aunque ya esté vinculado o tenga pagos; vinculado, no cambia de cuenta ni de código. Mismas condiciones de edición y misma generación de PDF (nueva versión de CONTRATO_ORIGINAL si cambia el nombre o la cédula) que PATCH /contratos/:id.',
   })
   @ApiOkResponse({
     description:
@@ -190,7 +190,7 @@ export class ContratoController {
   })
   @ApiBadRequestResponse({
     description:
-      'INQUILINO_DATOS_INVALIDOS, SIN_CAMPOS, CAMPO_NO_EDITABLE o cédula inválida.',
+      'INQUILINO_DATOS_INVALIDOS, SIN_CAMPOS, CAMPO_NO_EDITABLE, DOCUMENTO_INVALIDO, DOCUMENTO_SIN_NUMERO o cédula inválida.',
   })
   @ApiNotFoundResponse({
     description: 'Contrato no encontrado o no pertenece al arrendador.',

@@ -83,6 +83,11 @@ export async function publicarOpiniones(
     try {
       await prisma.$transaction(async (tx) => {
         const abiertas = await tomarArriendo(tx, contrato_id);
+        // Pudo retirarse desde que se leyó, y la que espera ahora puede ser otra, recién enviada.
+        const esperan = await tx.opinion.findMany({
+          where: { contrato_id, ...SIN_SALIR },
+        });
+        if (!esperan.some((o) => yaSalio(o, ahora))) return;
         if (!(await marcarQueSalieron(tx, contrato_id, ahora))) return;
         await avisarQueSalieron(tx, contrato_id, abiertas);
         resultado.publicadas += 1;

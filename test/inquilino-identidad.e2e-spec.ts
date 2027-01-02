@@ -227,6 +227,7 @@ describe('Identidad del inquilino: copia en el contrato e inquilino_nuevo (e2e)'
       id: expect.any(String) as string,
       nombre: 'Persona Nueva',
       cedula,
+      tipo_documento: 'CC',
       telefono: '3005550000',
     });
     const identidad = await prisma.inquilino.findFirstOrThrow({
@@ -619,6 +620,7 @@ describe('Identidad del inquilino: copia en el contrato e inquilino_nuevo (e2e)'
       id: contrato.inquilino.id,
       nombre: null,
       cedula: null,
+      tipo_documento: null,
       telefono: null,
     });
   }, 90000);

@@ -8,6 +8,10 @@ import {
 } from '@nestjs/common';
 import { Prisma, RolSolicitante, TipoHecho } from '@prisma/client';
 import { AlmacenamientoService } from '../almacenamiento/almacenamiento.service';
+import {
+  documentoCompleto,
+  documentoDeQuienArrienda,
+} from '../common/documento-identidad.util';
 import { sumarDiasUTC, sumarMesesUTC } from '../common/fechas-contrato.util';
 import type { QuienMira } from '../common/quien-mira';
 import { quienEs, registrarHecho } from '../hecho/registrar-hecho';
@@ -96,10 +100,8 @@ export class ExpedienteService {
     const datos = await this.leer(contratoId, quien, query);
     await this.prisma.$transaction(
       async (tx) => {
-        // Con la cuenta bloqueada, dos pedidos a la vez no pasan los dos por el último cupo.
-        await (quien.rol === RolSolicitante.ARRENDADOR
-          ? tx.$queryRaw`SELECT id FROM "Arrendador" WHERE id = ${quien.id}::uuid FOR UPDATE`
-          : tx.$queryRaw`SELECT id FROM "Inquilino" WHERE id = ${quien.id}::uuid FOR UPDATE`);
+        // De a uno por cuenta, sin bloquear su fila: quien ya tiene un contrato la nombra después, y se trabarían.
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`expediente:${quien.id}`}, 0))`;
         if ((await this.pedidos(tx, quien)) >= EXPEDIENTES_POR_HORA) {
           throw new HttpException(
             {
@@ -145,12 +147,16 @@ export class ExpedienteService {
     const rango = rangoDe(desde, hasta);
     // Aquí se comprueba que el contrato sea de quien pregunta.
     const entradas = await this.historias.sinAgrupar(quien, contratoId);
-    const { unidad, arrendador, inquilino_nombre } =
+    const { unidad, arrendador, inquilino_nombre, ...copia } =
       await this.prisma.contrato.findUniqueOrThrow({
         where: { id: contratoId },
         select: {
           inquilino_nombre: true,
-          arrendador: { select: { nombre: true } },
+          inquilino_cedula: true,
+          inquilino_tipo_documento: true,
+          arrendador: {
+            select: { nombre: true, cedula: true, tipo_documento: true },
+          },
           unidad: {
             select: { nombre: true, inmueble: { select: { direccion: true } } },
           },
@@ -161,6 +167,20 @@ export class ExpedienteService {
       direccion: unidad.inmueble.direccion,
       arrendador_nombre: arrendador.nombre,
       inquilino_nombre,
+      // Quien vive ahí lo ve, si acaso, en su contrato: aquí solo sale en el de quien arrienda.
+      arrendador_documento:
+        quien.rol === RolSolicitante.ARRENDADOR && arrendador.cedula?.trim()
+          ? documentoDeQuienArrienda(
+              arrendador.tipo_documento,
+              arrendador.cedula,
+            )
+          : null,
+      inquilino_documento:
+        copia.inquilino_cedula &&
+        documentoCompleto(
+          copia.inquilino_tipo_documento,
+          copia.inquilino_cedula,
+        ),
       lo_pidio: QUIEN[quien.rol],
       hecho_en: new Date(),
       rango,
