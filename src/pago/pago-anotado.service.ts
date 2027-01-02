@@ -35,14 +35,9 @@ import { ReciboService } from '../recibo/recibo.service';
 import { AnotarPagoDto } from './dto/anotar-pago.dto';
 import { PagoService } from './pago.service';
 import { SELECT_OTROS_COBROS } from '../common/otros-cobros.util';
+import { exigirSinPagoEnLinea } from '../pagos-en-linea/en-curso';
+import { exigirNadaPorRevisar } from './por-revisar';
 import { periodoParaPago } from './resolver-periodo-pago';
-
-const YA_HAY: Record<ConceptoPago, string> = {
-  CANON: 'Ya hay un pago reportado de ese mes',
-  SALDO_ANTERIOR: 'Ya hay un abono al saldo de antes',
-  ARREGLO: 'Ya hay un pago reportado de ese cobro',
-  CUOTA_ACUERDO: 'Ya hay un pago reportado de esa cuota',
-};
 
 /**
  * Pagos que anota el arrendador (BK1 F2, B-97): cualquier medio, tenga o no el inquilino la app. Nacen aprobados, con
@@ -172,17 +167,8 @@ export class PagoAnotadoService {
       cobro_arreglo_id: dto.cobro_arreglo_id ?? null,
       cuota_id: dto.cuota_id ?? null,
     };
-    const porRevisar = await cliente.pago.findFirst({
-      where: { ...deLoMismo, periodo, estado: EstadoPago.PENDIENTE },
-      select: { id: true },
-    });
-    if (porRevisar) {
-      throw new ConflictException({
-        codigo: 'PAGO_POR_REVISAR',
-        mensaje: `${YA_HAY[concepto]} sin revisar. Resuélvelo primero.`,
-        detalles: { pago_id: porRevisar.id },
-      });
-    }
+    await exigirNadaPorRevisar(cliente, { ...deLoMismo, periodo });
+    await exigirSinPagoEnLinea(cliente, contratoId, { ...deLoMismo, periodo });
     if (!dto.confirmar_duplicado) {
       const repetido = await cliente.pago.findFirst({
         where: {

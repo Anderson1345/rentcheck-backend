@@ -15,6 +15,16 @@ export class CapacidadPortalDto {
   activo!: boolean;
 }
 
+export class CapacidadPagosEnLineaDto {
+  /** true solo si el servidor los tiene encendidos (PAGOS_EN_LINEA). Además, cada arrendador lo enciende en su perfil. */
+  @ApiProperty({ example: false })
+  activo!: boolean;
+
+  /** Siempre true: son una demostración y no mueven plata. */
+  @ApiProperty({ enum: [true] })
+  de_prueba!: true;
+}
+
 export class CapacidadesDto {
   /** true solo si hay un proveedor de correo configurado (CORREO_PROVEEDOR distinto de desactivado). */
   @ApiProperty({ example: false })
@@ -30,4 +40,8 @@ export class CapacidadesDto {
   /** Buscar y publicar lugares en arriendo (BK3). */
   @ApiProperty({ type: CapacidadPortalDto })
   portal!: CapacidadPortalDto;
+
+  /** Pago en línea de prueba (BK4). */
+  @ApiProperty({ type: CapacidadPagosEnLineaDto })
+  pagos_en_linea!: CapacidadPagosEnLineaDto;
 }

@@ -97,6 +97,15 @@ export function tarjetaDeRecaudo(panel: unknown): TarjetaAsistente | null {
     titulo: mes ? `Recaudo de ${mes}` : 'Recaudo del mes',
     filas: [
       fila('Aprobado', r.aprobado_centavos, 'BIEN'),
+      ...(numero(comoRegistro(p.de_prueba).recaudo_aprobado_centavos)
+        ? [
+            fila(
+              'De eso, de prueba (no es plata)',
+              comoRegistro(p.de_prueba).recaudo_aprobado_centavos,
+              'NEUTRO',
+            ),
+          ]
+        : []),
       fila(
         'En revisión',
         r.en_revision_centavos,

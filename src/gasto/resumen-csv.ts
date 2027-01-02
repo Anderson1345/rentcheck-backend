@@ -1,4 +1,4 @@
-import { mesYAnio } from '../recibo/formato-recibo';
+import { mesYAnio, montoEnPesos } from '../recibo/formato-recibo';
 import { type DatosDelAnio, diaEnTexto } from './armar-resumen';
 import { filasDelAnio } from './filas-del-anio';
 
@@ -59,5 +59,12 @@ export function csvDelAnio(datos: DatosDelAnio): string {
       '',
       ...valores(total.recibido_centavos, total.gastado_centavos),
     ],
+    ...(total.de_prueba_centavos > 0
+      ? [
+          [
+            `Del total recibido, ${montoEnPesos(total.de_prueba_centavos)} es de prueba: no entró plata de verdad.`,
+          ],
+        ]
+      : []),
   ]);
 }

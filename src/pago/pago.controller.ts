@@ -431,7 +431,7 @@ export class PagoController {
     description: 'Contrato no encontrado o no pertenece al inquilino.',
   })
   @ApiConflictResponse({
-    description: `El contrato ya no está activo y el período indicado no quedó pendiente al cierre (CONTRATO_NO_ACTIVO), no hay períodos pendientes (SIN_PERIODOS_PENDIENTES), o el período indicado ya está pagado (PERIODO_YA_PAGADO). ${CONFLICTOS_POR_CONCEPTO}. Si algo cambió al mismo tiempo: PAGO_YA_PROCESADO (el reporte anterior se resolvió mientras tanto) o SOLICITUD_EN_PROCESO (la misma Idempotency-Key sigue en curso).`,
+    description: `El contrato ya no está activo y el período indicado no quedó pendiente al cierre (CONTRATO_NO_ACTIVO), no hay períodos pendientes (SIN_PERIODOS_PENDIENTES), o el período indicado ya está pagado (PERIODO_YA_PAGADO). ${CONFLICTOS_POR_CONCEPTO}. Si algo cambió al mismo tiempo: PAGO_YA_PROCESADO (el reporte anterior se resolvió mientras tanto), PAGO_EN_LINEA_EN_CURSO (eso mismo se está pagando en línea) o SOLICITUD_EN_PROCESO (la misma Idempotency-Key sigue en curso).`,
   })
   @ApiUnsupportedMediaTypeResponse({
     description:

@@ -43,48 +43,54 @@ export class ResumenGastoService {
     const hoy = hoyEnBogota();
     const rango = rangoDelAnio(anio ?? hoy.getUTCFullYear(), hoy);
     const { desde, hasta } = rango;
-    const [inmuebles, recibido, gastos, arreglos, arreglos_sin_fecha] =
-      await Promise.all([
-        this.prisma.inmueble.findMany({
-          where: { arrendador_id },
-          orderBy: [{ direccion: 'asc' }, { id: 'asc' }],
-          select: { id: true, direccion: true },
-        }),
-        leerRecibido(this.prisma, arrendador_id, rango),
-        this.prisma.gasto.findMany({
-          where: {
-            arrendador_id,
-            anulado_en: null,
-            dia: { gte: desde, lte: hasta },
-          },
-          orderBy: [{ dia: 'asc' }, { id: 'asc' }],
-          select: {
-            inmueble_id: true,
-            unidad: { select: { nombre: true } },
-            categoria: true,
-            en_que: true,
-            valor_centavos: true,
-            dia: true,
-          },
-        }),
-        leerArreglos(
-          this.prisma,
+    const [
+      inmuebles,
+      { recibido, de_prueba },
+      gastos,
+      arreglos,
+      arreglos_sin_fecha,
+    ] = await Promise.all([
+      this.prisma.inmueble.findMany({
+        where: { arrendador_id },
+        orderBy: [{ direccion: 'asc' }, { id: 'asc' }],
+        select: { id: true, direccion: true },
+      }),
+      leerRecibido(this.prisma, arrendador_id, rango),
+      this.prisma.gasto.findMany({
+        where: {
           arrendador_id,
-          resueltosEntre(desde, diaDelAnio(desde.getUTCFullYear() + 1, 0, 1)),
-        ),
-        this.prisma.solicitudMantenimiento.count({
-          where: {
-            arrendador_id,
-            estado: EstadoSolicitudMantenimiento.RESUELTO,
-            resuelta_en: null,
-            costo_centavos: { gt: 0 },
-          },
-        }),
-      ]);
+          anulado_en: null,
+          dia: { gte: desde, lte: hasta },
+        },
+        orderBy: [{ dia: 'asc' }, { id: 'asc' }],
+        select: {
+          inmueble_id: true,
+          unidad: { select: { nombre: true } },
+          categoria: true,
+          en_que: true,
+          valor_centavos: true,
+          dia: true,
+        },
+      }),
+      leerArreglos(
+        this.prisma,
+        arrendador_id,
+        resueltosEntre(desde, diaDelAnio(desde.getUTCFullYear() + 1, 0, 1)),
+      ),
+      this.prisma.solicitudMantenimiento.count({
+        where: {
+          arrendador_id,
+          estado: EstadoSolicitudMantenimiento.RESUELTO,
+          resuelta_en: null,
+          costo_centavos: { gt: 0 },
+        },
+      }),
+    ]);
     return {
       rango,
       inmuebles,
       recibido,
+      de_prueba,
       gastos: gastos.map(({ unidad, ...g }) => ({
         ...g,
         unidad: unidad?.nombre ?? null,

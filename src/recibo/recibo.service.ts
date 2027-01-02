@@ -50,6 +50,7 @@ const SELECT_PAGO_PARA_RECIBO = {
   registrado_por: true,
   entregado_por: true,
   recibido_por: true,
+  es_de_prueba: true,
   arrendador: { select: { nombre: true } },
   contrato: {
     select: {
@@ -83,6 +84,7 @@ const delPago = (
   lo_anoto: loAnoto,
   entregado_por: pago.entregado_por,
   recibido_por: pago.recibido_por,
+  es_de_prueba: pago.es_de_prueba,
   descuento_centavos:
     pago.concepto === 'CANON'
       ? sumar(
@@ -236,6 +238,7 @@ export class ReciboService {
       | 'hash_sha256'
       | 'codigo_verificacion'
     >,
+    es_de_prueba: boolean,
   ): Promise<ReciboRespuestaDto> {
     const etiqueta = etiquetaDocumento(documento.tipo, documento.numero);
     return {
@@ -250,6 +253,7 @@ export class ReciboService {
       ),
       hash_sha256: documento.hash_sha256,
       url_verificacion: urlVerificacion(documento.codigo_verificacion),
+      es_de_prueba,
     };
   }
 
@@ -260,7 +264,7 @@ export class ReciboService {
   ): Promise<ReciboRespuestaDto> {
     const pago = await this.prisma.pago.findFirst({
       where: { id: pagoId, arrendador_id: arrendadorId },
-      select: { id: true, estado: true },
+      select: { id: true, estado: true, es_de_prueba: true },
     });
     if (!pago) {
       throw new NotFoundException(
@@ -270,7 +274,10 @@ export class ReciboService {
     if (pago.estado !== EstadoPago.APROBADO) {
       throw errorPagoNoAprobado();
     }
-    return this.aRespuesta(await this.emitirParaPago(pago.id));
+    return this.aRespuesta(
+      await this.emitirParaPago(pago.id),
+      pago.es_de_prueba,
+    );
   }
 
   /**
@@ -362,6 +369,7 @@ export class ReciboService {
         periodo: true,
         concepto: true,
         monto_centavos: true,
+        es_de_prueba: true,
         documento_emitido: {
           select: {
             tipo: true,
@@ -380,8 +388,9 @@ export class ReciboService {
         periodo: pago.periodo,
         concepto: pago.concepto,
         monto_centavos: pago.monto_centavos,
+        es_de_prueba: pago.es_de_prueba,
         recibo: pago.documento_emitido
-          ? await this.aRespuesta(pago.documento_emitido)
+          ? await this.aRespuesta(pago.documento_emitido, pago.es_de_prueba)
           : null,
       })),
     );
@@ -398,7 +407,7 @@ export class ReciboService {
     });
     const pago = await this.prisma.pago.findFirst({
       where: { id: pagoId, contrato_id: contratoId },
-      select: { id: true, estado: true },
+      select: { id: true, estado: true, es_de_prueba: true },
     });
     if (!pago) {
       throw new NotFoundException('Pago no encontrado.');
@@ -406,7 +415,10 @@ export class ReciboService {
     if (pago.estado !== EstadoPago.APROBADO) {
       throw errorPagoNoAprobado();
     }
-    return this.aRespuesta(await this.emitirParaPago(pago.id));
+    return this.aRespuesta(
+      await this.emitirParaPago(pago.id),
+      pago.es_de_prueba,
+    );
   }
 
   /**
@@ -434,6 +446,7 @@ export class ReciboService {
             periodo: true,
             concepto: true,
             monto_centavos: true,
+            es_de_prueba: true,
           },
         },
       },
@@ -449,6 +462,7 @@ export class ReciboService {
       periodo: documento.pago.periodo,
       concepto: documento.pago.concepto,
       hash_sha256: documento.hash_sha256,
+      es_de_prueba: documento.pago.es_de_prueba,
     };
   }
 }

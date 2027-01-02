@@ -9,6 +9,7 @@ import { sumar } from '../../common/sumar';
 import { filaEnMes, SERVICIOS } from '../../servicio/al-dia.util';
 import { mesesDelContrato } from '../../servicio/mes-del-contrato';
 import { estadoDeParte } from '../../servicio/reparto/parte.util';
+import { mesesDePrueba, pagosDePruebaDe } from '../../pagos-en-linea/de-prueba';
 import {
   gruposDelPazYSalvo,
   type GruposDelServidor,
@@ -101,6 +102,7 @@ export async function leerCompleto(
     }
   }
 
+  const dePrueba = await pagosDePruebaDe(cliente, contratoId, new Date());
   const periodos = periodosDelContrato(contrato, hoy);
   const hay = new Set(
     servicios.map((s) => `${s.servicio}|${s.mes.toISOString()}`),
@@ -124,6 +126,7 @@ export async function leerCompleto(
       mesesPagados: periodos
         .filter((p) => p.estado === 'PAGADO')
         .map((p) => p.periodo),
+      mesesDePrueba: mesesDePrueba(dePrueba),
       servicios,
       arreglos: {
         sin_responder: contrato._count.cobros_arreglo,

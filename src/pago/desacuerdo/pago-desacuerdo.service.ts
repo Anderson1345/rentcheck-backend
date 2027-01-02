@@ -39,7 +39,12 @@ import { ReciboService } from '../../recibo/recibo.service';
 import { AnularPagoDto, validarMotivoAnulacion } from '../dto/anular-pago.dto';
 import { revisarAcuerdoDeCuota } from '../../acuerdo/revisar-acuerdo';
 import { AbonoPorAprobar, exigirAbonoPosible } from '../abono-saldo';
-import { devolverDeLoPerdonado, reabrirLoQueSeDebe } from '../cobro-perdonado';
+import {
+  marcarAnulado,
+  pazYSalvoQueLoCubre,
+  terminarDeAnular,
+} from '../anular-pago';
+import { devolverDeLoPerdonado } from '../cobro-perdonado';
 import { PagoService } from '../pago.service';
 import {
   abrirDesacuerdo,
@@ -213,6 +218,16 @@ export class PagoDesacuerdoService {
           mensaje: 'Aquí solo puedes decir algo de un pago que se anuló.',
         });
       }
+      const devuelto = await tx.intentoPagoEnLinea.count({
+        where: { pago_id: pagoId, devuelto_en: { not: null } },
+      });
+      if (devuelto > 0) {
+        throw new ConflictException({
+          codigo: 'PAGO_NO_ADMITE_DESACUERDO',
+          mensaje:
+            'Este pago de prueba se devolvió en línea: nadie lo anuló a mano.',
+        });
+      }
       if (await desacuerdoAbierto(tx, pagoId)) {
         throw errorDesacuerdoYaAbierto();
       }
@@ -373,68 +388,33 @@ export class PagoDesacuerdoService {
     const parte: Parte = { rol: RolSolicitante.ARRENDADOR, id: arrendadorId };
     await this.conPagoBloqueado(pagoId, parte, async (tx, pago) => {
       const ahora = new Date();
-      const { count } = await tx.pago.updateMany({
-        where: { id: pagoId, estado: EstadoPago.APROBADO },
-        data: {
-          estado: EstadoPago.ANULADO,
-          anulado_en: ahora,
-          motivo_anulacion: dto.motivo,
-          mensaje_anulacion: dto.mensaje ?? null,
-        },
-      });
-      if (count === 0) {
+      if (!(await marcarAnulado(tx, pagoId, dto, ahora))) {
         throw new ConflictException({
           codigo: 'PAGO_NO_APROBADO',
           mensaje: 'Solo se puede anular un pago aprobado.',
         });
       }
-      const pazYSalvo = await tx.documentoEmitido.findFirst({
-        where: {
-          contrato_id: pago.contrato_id,
-          tipo: 'PAZ_Y_SALVO',
-          anulado_en: null,
-          emitido_en: { gte: pago.resuelto_en ?? pago.creado_en },
-        },
-        select: { id: true },
-      });
-      if (pazYSalvo) {
+      if (await pazYSalvoQueLoCubre(tx, pago)) {
         throw new ConflictException({
           codigo: 'PAGO_CUBIERTO_POR_PAZ_Y_SALVO',
           mensaje:
             'Después de este pago emitiste un paz y salvo: ya no se puede anular.',
         });
       }
-      await tx.documentoEmitido.updateMany({
-        where: { pago_id: pagoId, anulado_en: null },
-        data: { anulado_en: ahora },
-      });
-
-      const quien = elArrendador(arrendadorId);
-      const abierto = await desacuerdoAbierto(tx, pagoId);
-      if (abierto) {
-        await cerrarDesacuerdo(tx, abierto, 'PAGO_ANULADO', quien);
-      }
-      const anulado = await tx.pago.findUniqueOrThrow({
-        where: { id: pagoId },
-      });
-      await registrarHecho(tx, {
-        tipo: 'PAGO_ANULADO',
-        contrato_id: pago.contrato_id,
-        pago_id: pagoId,
-        quien,
-        antes: { estado: EstadoPago.APROBADO },
-        despues: { ...pagoEnHecho(anulado), motivo: dto.motivo },
-      });
-      await revisarAcuerdoDeCuota(tx, pago.cuota_id);
-      await reabrirLoQueSeDebe(tx, pago.contrato_id);
-      await recalcularEstadoPagoContrato(tx, pago.contrato_id);
+      const { habia_desacuerdo } = await terminarDeAnular(
+        tx,
+        pago,
+        elArrendador(arrendadorId),
+        { tipo: 'PAGO_ANULADO', motivo: dto.motivo },
+        ahora,
+      );
       await alertarAlInquilinoDelContrato(tx, pago.contrato_id, {
         tipo: TipoAlerta.PAGO_ANULADO,
         mensaje: textoPagoAnulado(
           pago,
           dto.motivo,
           dto.mensaje ?? null,
-          abierto === null,
+          !habia_desacuerdo,
         ),
         ...vinculosDelPago(pago),
       });

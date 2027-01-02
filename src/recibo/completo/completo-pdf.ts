@@ -10,6 +10,11 @@ import {
   linea,
   MARGEN,
 } from '../pdf-comun';
+import {
+  CON_PAGOS_DE_PRUEBA,
+  franjaDePrueba,
+  PARTE_ES_DE_PRUEBA,
+} from '../marca-de-prueba';
 import type { GruposPazYSalvoDto } from './completo.dto';
 
 export const TITULOS = {
@@ -25,7 +30,7 @@ export function construirPdfCompleto(
 ): Promise<Buffer> {
   return generarPdf(
     {
-      titulo: `Paz y salvo ${datos.etiqueta}`,
+      titulo: `Paz y salvo ${datos.etiqueta}${datos.con_pagos_de_prueba ? ` (${CON_PAGOS_DE_PRUEBA})` : ''}`,
       asunto: 'Paz y salvo del arriendo',
     },
     (doc) => {
@@ -55,6 +60,15 @@ export function construirPdfCompleto(
         .fillColor(COLOR_TEXTO)
         .text('Paz y salvo del arriendo')
         .moveDown(0.4);
+      if (datos.con_pagos_de_prueba) {
+        doc.y = franjaDePrueba(
+          doc,
+          doc.y,
+          CON_PAGOS_DE_PRUEBA,
+          PARTE_ES_DE_PRUEBA,
+        );
+        doc.x = MARGEN;
+      }
       normal(`Hasta el ${fechaLarga(datos.fecha_corte)}`);
       normal(`Arrendador: ${datos.arrendador_nombre}`);
       normal(`Inquilino: ${datos.inquilino_nombre}`);

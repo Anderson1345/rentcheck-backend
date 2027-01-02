@@ -29,6 +29,7 @@ import {
   SELECT_OTROS_COBROS,
 } from '../common/otros-cobros.util';
 import { sumar } from '../common/sumar';
+import { pagosDePruebaDe } from '../pagos-en-linea/de-prueba';
 import { PrismaService } from '../prisma/prisma.service';
 import { ColaPorClave } from './cola-por-clave';
 import type {
@@ -92,7 +93,10 @@ export class PazYSalvoService {
    * Punto único de escritura de la fila (y de su hecho, en la misma transacción y solo si la fila es nueva);
    * separado para poder probar el fallo y la carrera.
    */
-  insertarFila(datos: Prisma.DocumentoEmitidoUncheckedCreateInput) {
+  insertarFila(
+    datos: Prisma.DocumentoEmitidoUncheckedCreateInput,
+    conPagosDePrueba = false,
+  ) {
     return this.prisma.$transaction(async (tx) => {
       // Mientras se armaba el PDF pudo cambiar un pago (anularse, o abrirse un desacuerdo): se comprueba otra vez con
       // el contrato bloqueado.
@@ -104,10 +108,15 @@ export class PazYSalvoService {
         hoyEnBogota(),
         completo,
       );
+      const dePrueba = await pagosDePruebaDe(tx, datos.contrato_id, new Date());
       // El PDF ya está hecho: si lo que dice cambió mientras tanto, no se guarda.
       if (
-        completo &&
-        !dicenLoMismo(grupos, datos.contenido as unknown as GruposPazYSalvoDto)
+        dePrueba.length > 0 !== conPagosDePrueba ||
+        (completo &&
+          !dicenLoMismo(
+            grupos,
+            datos.contenido as unknown as GruposPazYSalvoDto,
+          ))
       ) {
         throw new ConflictException({
           codigo: 'PAZ_Y_SALVO_CAMBIO',
@@ -306,7 +315,18 @@ export class PazYSalvoService {
       }),
       alcance: documento.alcance ?? AlcancePazYSalvo.CANONES,
       grupos: documento.contenido as unknown as GruposPazYSalvoDto | null,
+      con_pagos_de_prueba: await this.conPagosDePrueba(documento),
     };
+  }
+
+  /** Algo de lo que dio por pagado era de prueba. No se guarda: sale de los pagos que contaban cuando se emitió. */
+  private async conPagosDePrueba({
+    contrato_id,
+    emitido_en,
+  }: Pick<DocumentoEmitido, 'contrato_id' | 'emitido_en'>): Promise<boolean> {
+    return (
+      (await pagosDePruebaDe(this.prisma, contrato_id, emitido_en)).length > 0
+    );
   }
 
   /**
@@ -362,6 +382,7 @@ export class PazYSalvoService {
 
     if (!completo) await this.exigirProcedencia(this.prisma, contrato.id, hoy);
 
+    let conPagosDePrueba = false;
     const { documento, creado } = await this.cola.ejecutar(arrendadorId, () =>
       emitirNumerado({
         prisma: this.prisma,
@@ -378,9 +399,17 @@ export class PazYSalvoService {
           }),
         },
         existente: () => this.vigenteDelDia(contrato.id, hoy, contenido),
-        insertarFila: (datos) => this.insertarFila(datos),
+        insertarFila: (datos) => this.insertarFila(datos, conPagosDePrueba),
         descripcion: `de paz y salvo al contrato ${contrato.id}`,
-        construirPdf: (contexto) => {
+        construirPdf: async (contexto) => {
+          conPagosDePrueba =
+            (
+              await pagosDePruebaDe(
+                this.prisma,
+                contrato.id,
+                contexto.emitidoEn,
+              )
+            ).length > 0;
           const datos = {
             etiqueta: contexto.etiqueta,
             numero: contexto.numero,
@@ -392,6 +421,7 @@ export class PazYSalvoService {
             unidad_nombre: contrato.unidad.nombre,
             codigo_verificacion: contexto.codigo,
             url_verificacion: contexto.urlVerificacion,
+            con_pagos_de_prueba: conPagosDePrueba,
           };
           return contenido
             ? construirPdfCompleto({ ...datos, grupos: contenido })
@@ -499,6 +529,7 @@ export class PazYSalvoService {
         fecha_corte: true,
         emitido_en: true,
         contenido: true,
+        contrato_id: true,
       },
     });
     if (!documento) {
@@ -510,6 +541,7 @@ export class PazYSalvoService {
       fecha_corte: documento.fecha_corte ?? documento.emitido_en,
       hash_sha256: documento.hash_sha256,
       grupos: documento.contenido as unknown as GruposPazYSalvoDto | null,
+      con_pagos_de_prueba: await this.conPagosDePrueba(documento),
     };
   }
 }

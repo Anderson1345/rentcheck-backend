@@ -79,6 +79,7 @@ import {
 } from './desacuerdo/desacuerdo';
 import { DesacuerdoDto } from './desacuerdo/dto';
 import { SituacionPago, situacionDelPago } from './desacuerdo/situacion-pago';
+import { exigirSinPagoEnLinea } from '../pagos-en-linea/en-curso';
 import { periodoParaPago } from './resolver-periodo-pago';
 import {
   exigirMotivoCorresponde,
@@ -278,6 +279,11 @@ export class PagoService {
       RolSolicitante.INQUILINO,
       periodoElegido,
     );
+    await exigirSinPagoEnLinea(cliente, contrato.id, {
+      ...dto,
+      concepto: dto.concepto ?? ConceptoPago.CANON,
+      periodo,
+    });
     return { contrato, periodo };
   }
 

@@ -23,6 +23,11 @@ import {
   SOLO_DE_QUIEN_LO_HIZO,
   VISIBLE_PARA_INQUILINO,
 } from '../hecho/hecho.tipos';
+import {
+  contabanEn,
+  type PagoDePrueba,
+  SELECT_PAGOS_DE_PRUEBA,
+} from '../pagos-en-linea/de-prueba';
 import { PrismaService } from '../prisma/prisma.service';
 import type { Quien } from '../servicio/factura-servicio.service';
 import { agruparPagosATiempo, type MesPagado } from './agrupar.util';
@@ -47,7 +52,14 @@ const SELECT_HECHO = {
   pago_id: true,
   solicitud_id: true,
   documento_emitido_id: true,
-  documento_emitido: { select: { pago_id: true } },
+  documento_emitido: {
+    select: {
+      pago_id: true,
+      tipo: true,
+      emitido_en: true,
+      pago: { select: { es_de_prueba: true } },
+    },
+  },
   incremento_id: true,
   prorroga_id: true,
   antes: true,
@@ -132,7 +144,7 @@ export class HistoriaService {
       select: SELECT_HECHO,
     });
     // La ficha no la cambia quien ayuda.
-    for (const e of ficha.map((h) => deHecho(h, new Map()))) {
+    for (const e of ficha.map((h) => deHecho(h, new Map(), []))) {
       if (!query.grupo || e.grupo === query.grupo) {
         entradas.push({ ...e, contrato_id: null });
       }
@@ -186,8 +198,12 @@ export class HistoriaService {
       this.prisma,
       hechos.map((h) => h.ayudante_id),
     );
+    const dePrueba = await this.prisma.pago.findMany({
+      where: { contrato_id: contratoId, es_de_prueba: true },
+      select: SELECT_PAGOS_DE_PRUEBA.select,
+    });
     const entradas = [
-      ...hechos.map((h) => deHecho(h, nombres)),
+      ...hechos.map((h) => deHecho(h, nombres, dePrueba)),
       ...reconstruir(contrato, await this.arreglos(contrato), hechos),
     ].filter(
       ({ tipo, actor }) =>
@@ -258,9 +274,35 @@ export class HistoriaService {
   }
 }
 
+type Hecho = Prisma.HechoGetPayload<{ select: typeof SELECT_HECHO }>;
+
+/**
+ * Lo que un hecho no alcanza a decir de sí mismo: que su documento, o un acuerdo que se cumplió, es de pagos de prueba
+ * (BK4 J6). Los de un pago ya lo dicen solos.
+ */
+function loDePrueba(h: Hecho, dePrueba: PagoDePrueba[]): string {
+  const documento = h.documento_emitido;
+  if (h.tipo === 'RECIBO_EMITIDO' && documento?.pago?.es_de_prueba) {
+    return ' Es de un pago de prueba: no entró plata.';
+  }
+  if (h.tipo === 'PAZ_Y_SALVO_EMITIDO' && documento) {
+    return contabanEn(dePrueba, documento.emitido_en).length > 0
+      ? ' Cuenta pagos de prueba, en los que no entró plata.'
+      : '';
+  }
+  const seCumplio =
+    h.tipo === 'ACUERDO_CAMBIO_ESTADO' &&
+    (h.despues as { estado?: string } | null)?.estado === 'CUMPLIDO';
+  return seCumplio &&
+    contabanEn(dePrueba, h.ocurrido_en).some((p) => p.cuota_id !== null)
+    ? ' Cuenta pagos de prueba, en los que no entró plata.'
+    : '';
+}
+
 function deHecho(
-  h: Prisma.HechoGetPayload<{ select: typeof SELECT_HECHO }>,
+  h: Hecho,
   nombres: Map<string, string>,
+  dePrueba: PagoDePrueba[],
 ): Entrada {
   const nombre = h.ayudante_id && nombres.get(h.ayudante_id);
   const antes = h.antes as object | null;
@@ -274,7 +316,7 @@ function deHecho(
     ocurrido_en: h.ocurrido_en,
     actor: h.actor,
     medio: h.medio,
-    texto: textoDeHecho(h.tipo, antes, despues),
+    texto: textoDeHecho(h.tipo, antes, despues) + loDePrueba(h, dePrueba),
     lo_hizo: nombre
       ? `${DE_ANOTAR.has(h.tipo) ? 'Lo anotó' : 'Lo hizo'} ${nombre}`
       : null,

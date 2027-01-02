@@ -8,6 +8,7 @@ import { AlmacenamientoService } from '../almacenamiento/almacenamiento.service'
 import { firmarTolerante } from '../common/firma-tolerante';
 import { exigirContratoDe, type QuienMira } from '../common/quien-mira';
 import { sumar } from '../common/sumar';
+import { pagosDePruebaDe } from '../pagos-en-linea/de-prueba';
 import { PrismaService } from '../prisma/prisma.service';
 import { ColaPorClave } from '../recibo/cola-por-clave';
 import { emitirNumerado } from '../recibo/emision-numerada';
@@ -70,6 +71,11 @@ export class DocumentoAcuerdoService {
     });
     if (!acuerdo?.aceptado_en) return null;
     const { contrato, anterior, aceptado_en, ...resto } = acuerdo;
+    const dePrueba = await pagosDePruebaDe(
+      this.prisma,
+      contrato.id,
+      aceptado_en,
+    );
     const { documento } = await this.cola.ejecutar(contrato.arrendador_id, () =>
       emitirNumerado({
         prisma: this.prisma,
@@ -99,6 +105,7 @@ export class DocumentoAcuerdoService {
             emitido_en: contexto.emitidoEn,
             codigo_verificacion: contexto.codigo,
             url_verificacion: contexto.urlVerificacion,
+            con_pagos_de_prueba: dePrueba.length > 0,
           }),
       }),
     );
@@ -163,8 +170,10 @@ export class DocumentoAcuerdoService {
         numero: true,
         hash_sha256: true,
         emitido_en: true,
+        contrato_id: true,
         acuerdo: {
           select: {
+            id: true,
             estado: true,
             aceptado_en: true,
             cuotas: { select: { valor_centavos: true } },
@@ -174,13 +183,27 @@ export class DocumentoAcuerdoService {
     });
     if (!documento?.acuerdo) return null;
     const { acuerdo } = documento;
+    const aceptado_en = acuerdo.aceptado_en ?? documento.emitido_en;
+    const deSusCuotas = await this.prisma.pago.count({
+      where: {
+        es_de_prueba: true,
+        estado: 'APROBADO',
+        cuota: { acuerdo_id: acuerdo.id },
+      },
+    });
+    const deAntes = await pagosDePruebaDe(
+      this.prisma,
+      documento.contrato_id,
+      aceptado_en,
+    );
     return {
       etiqueta: etiquetaDocumento(documento.tipo, documento.numero),
-      aceptado_en: acuerdo.aceptado_en ?? documento.emitido_en,
+      aceptado_en,
       estado: acuerdo.estado,
       total_centavos: sumar(acuerdo.cuotas.map((c) => c.valor_centavos)),
       cuotas: acuerdo.cuotas.length,
       hash_sha256: documento.hash_sha256,
+      con_pagos_de_prueba: deSusCuotas + deAntes.length > 0,
     };
   }
 }

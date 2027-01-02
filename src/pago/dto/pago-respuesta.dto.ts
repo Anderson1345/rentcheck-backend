@@ -238,6 +238,10 @@ export class PagoCreadoDto {
   @ApiProperty({ enum: MedioPago, enumName: 'MedioPago', nullable: true })
   medio!: MedioPago | null;
 
+  /** `true`: se pagó en línea de prueba y no entró plata de verdad. Dilo siempre que muestres el pago. */
+  @ApiProperty()
+  es_de_prueba!: boolean;
+
   /** INQUILINO: lo reportó. ARRENDADOR: lo anotó y nació aprobado. */
   @ApiProperty({ enum: RolSolicitante, enumName: 'RolSolicitante' })
   quien_anoto!: RolSolicitante;

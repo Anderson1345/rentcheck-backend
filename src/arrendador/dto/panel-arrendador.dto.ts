@@ -444,6 +444,55 @@ export class ComparacionDeMesesPanelDto {
   anterior_centavos!: number;
 }
 
+export class MesDePruebaPanelDto {
+  @ApiProperty({ example: '2026-04' })
+  mes!: string;
+
+  @ApiProperty({ example: 0 })
+  actual_centavos!: number;
+
+  @ApiProperty({ example: 0 })
+  anterior_centavos!: number;
+}
+
+export class InmuebleDePruebaPanelDto {
+  @ApiProperty()
+  inmueble_id!: string;
+
+  @ApiProperty({ example: 0 })
+  ingresos_anio_centavos!: number;
+}
+
+/**
+ * Cuánto de las cifras del Panel se pagó en línea de prueba: no entró plata de verdad. Ya está sumado en ellas; muéstralo
+ * siempre que no sea cero. Todo en centavos y 0 si no hay nada.
+ */
+export class DePruebaDelPanelDto {
+  /** De `ingresos_mes_centavos`. */
+  @ApiProperty({ example: 0 })
+  ingresos_mes_centavos!: number;
+
+  /** De `recaudo.aprobado_centavos`. */
+  @ApiProperty({ example: 0 })
+  recaudo_aprobado_centavos!: number;
+
+  /** De `anio.total_actual_centavos`. */
+  @ApiProperty({ example: 0 })
+  total_anio_centavos!: number;
+
+  /** De `anio.total_anterior_centavos`. */
+  @ApiProperty({ example: 0 })
+  total_anio_anterior_centavos!: number;
+
+  /** De `ultimos_12_meses`, en el mismo orden. Sirve también para `tendencia` y `anio.meses`. */
+  @ApiProperty({ type: () => [MesDePruebaPanelDto] })
+  ultimos_12_meses!: MesDePruebaPanelDto[];
+
+  /** De `por_inmueble`, en el mismo orden. */
+  @ApiProperty({ type: () => [InmuebleDePruebaPanelDto] })
+  por_inmueble!: InmuebleDePruebaPanelDto[];
+}
+
 /** El Panel del arrendador, calculado para el día de hoy en Bogotá. */
 export class PanelArrendadorDto {
   /** Mes actual de Bogotá. */
@@ -498,6 +547,10 @@ export class PanelArrendadorDto {
   /** null si hace un año no se llevaban las cuentas aquí: no hay con qué comparar. */
   @ApiProperty({ type: () => ComparacionDeMesesPanelDto, nullable: true })
   comparacion_12_meses!: ComparacionDeMesesPanelDto | null;
+
+  /** Cuánto de todo lo anterior es de pagos en línea de prueba. */
+  @ApiProperty({ type: () => DePruebaDelPanelDto })
+  de_prueba!: DePruebaDelPanelDto;
 
   @ApiProperty({ type: () => PendientesPanelDto })
   pendientes!: PendientesPanelDto;

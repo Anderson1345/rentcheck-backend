@@ -18,6 +18,11 @@ import {
   linea,
   MARGEN,
 } from './pdf-comun';
+import {
+  franjaDePrueba,
+  NO_ENTRO_PLATA,
+  PAGO_DE_PRUEBA,
+} from './marca-de-prueba';
 
 export interface DatosPdfRecibo {
   /** "R-000123". */
@@ -44,10 +49,16 @@ export interface DatosPdfRecibo {
   recibido_por: string | null;
   /** Lo que se acordó descontar del mes que cubre. No es plata recibida: solo se menciona. */
   descuento_centavos?: number;
+  /** Se pagó en línea de prueba: lo dice de lado a lado y no lo presenta como plata recibida. */
+  es_de_prueba?: boolean;
   url_verificacion: string;
   /** Solo en la copia que se arma al pedir un recibo anulado. */
   anulado?: { en: Date; codigo: string };
 }
+
+const LEYENDA_DE_PRUEBA =
+  'Constancia generada por RentCheck de un pago de prueba hecho en línea. No entró plata de verdad: no demuestra que se haya pagado nada. ' +
+  'No es factura electrónica ni documento equivalente.';
 
 const LEYENDA: Record<RolSolicitante, string> = {
   INQUILINO:
@@ -67,10 +78,12 @@ const LEYENDA: Record<RolSolicitante, string> = {
 export function construirPdfRecibo(datos: DatosPdfRecibo): Promise<Buffer> {
   return generarPdf(
     {
-      titulo: `Recibo de pago ${datos.etiqueta}${datos.anulado ? ' (ANULADO)' : ''}`,
+      titulo: `Recibo de pago ${datos.etiqueta}${datos.es_de_prueba ? ` (${PAGO_DE_PRUEBA})` : ''}${datos.anulado ? ' (ANULADO)' : ''}`,
       asunto: datos.anulado
         ? 'Recibo anulado: ya no vale'
-        : 'Constancia de pago de arriendo',
+        : datos.es_de_prueba
+          ? 'Pago de prueba: no entró plata de verdad'
+          : 'Constancia de pago de arriendo',
     },
     (doc) => dibujar(doc, datos),
   );
@@ -129,6 +142,9 @@ function dibujar(doc: PDFKit.PDFDocument, datos: DatosPdfRecibo): void {
   let y = MARGEN + 56;
   linea(doc, y);
   y += 16;
+  if (datos.es_de_prueba) {
+    y = franjaDePrueba(doc, y, PAGO_DE_PRUEBA, NO_ENTRO_PLATA);
+  }
   if (datos.anulado) y = sello(doc, y, datos.anulado);
 
   // Datos del pago.
@@ -145,17 +161,28 @@ function dibujar(doc: PDFKit.PDFDocument, datos: DatosPdfRecibo): void {
   y = fila(
     doc,
     y,
-    datos.anotado_por === 'ARRENDADOR'
-      ? 'Fecha del pago'
-      : 'Fecha en que el inquilino reportó el pago',
+    datos.es_de_prueba
+      ? 'Fecha de la prueba'
+      : datos.anotado_por === 'ARRENDADOR'
+        ? 'Fecha del pago'
+        : 'Fecha en que el inquilino reportó el pago',
     fechaLarga(datos.fecha_reportada),
   );
   const anotado = datos.lo_anoto
     ? `${datos.lo_anoto}, en nombre del arrendador`
     : `Lo anotó ${datos.anotado_por === 'ARRENDADOR' ? 'el arrendador' : 'el inquilino'}`;
-  y = datos.medio
-    ? fila(doc, y, 'Medio de pago', `${medioEnTexto(datos.medio)}. ${anotado}.`)
-    : fila(doc, y, 'Registro', `${anotado}.`);
+  if (datos.es_de_prueba) {
+    y = fila(doc, y, 'Medio de pago', 'En línea, de prueba.');
+  } else if (datos.medio) {
+    y = fila(
+      doc,
+      y,
+      'Medio de pago',
+      `${medioEnTexto(datos.medio)}. ${anotado}.`,
+    );
+  } else {
+    y = fila(doc, y, 'Registro', `${anotado}.`);
+  }
   const manos = [
     ...(datos.entregado_por ? [`Entregó ${datos.entregado_por}.`] : []),
     ...(datos.recibido_por ? [`Recibió ${datos.recibido_por}.`] : []),
@@ -171,7 +198,15 @@ function dibujar(doc: PDFKit.PDFDocument, datos: DatosPdfRecibo): void {
       `${montoEnPesos(datos.descuento_centavos)}, por un arreglo que pagó el inquilino. No hace parte del monto recibido.`,
     );
   }
-  y = fila(doc, y, 'Monto recibido', montoEnPesos(datos.monto_centavos), true);
+  y = fila(
+    doc,
+    y,
+    datos.es_de_prueba
+      ? 'Valor de la prueba (no se recibió)'
+      : 'Monto recibido',
+    montoEnPesos(datos.monto_centavos),
+    true,
+  );
 
   // Código QR y cómo verificarlo.
   y += 4;
@@ -211,12 +246,14 @@ function dibujar(doc: PDFKit.PDFDocument, datos: DatosPdfRecibo): void {
     .fontSize(8.5)
     .fillColor(COLOR_SECUNDARIO)
     .text(
-      datos.lo_anoto
-        ? LEYENDA.ARRENDADOR.replace(
-            'que anotó el arrendador',
-            'que se anotó en nombre del arrendador',
-          )
-        : LEYENDA[datos.anotado_por],
+      datos.es_de_prueba
+        ? LEYENDA_DE_PRUEBA
+        : datos.lo_anoto
+          ? LEYENDA.ARRENDADOR.replace(
+              'que anotó el arrendador',
+              'que se anotó en nombre del arrendador',
+            )
+          : LEYENDA[datos.anotado_por],
       MARGEN,
       y,
       { width: ANCHO },

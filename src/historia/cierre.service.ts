@@ -12,6 +12,7 @@ import {
   quienEs,
   registrarHecho,
 } from '../hecho/registrar-hecho';
+import { mesesDePrueba, pagosDePruebaDe } from '../pagos-en-linea/de-prueba';
 import { PrismaService } from '../prisma/prisma.service';
 import { AlDiaService } from '../servicio/al-dia.service';
 import { mesDeTexto, primerDiaDe } from '../servicio/al-dia.util';
@@ -64,6 +65,10 @@ export class CierreService {
       desacuerdos: await this.desacuerdos(db, contratoId, mes),
     };
     const nuevo = await loNuevoDelMes(db, contratoId, mes);
+    // Va por fuera de la huella: los pagos ya la cambian, y un mes de antes conserva la suya.
+    const dePrueba = mesesDePrueba(
+      await pagosDePruebaDe(db, contratoId, new Date()),
+    );
     const huella = huellaDe({ ...resumen, ...soloLoQueHay(nuevo) });
     const conformes = await this.conformes(db, contratoId, textoMes, huella);
     const cambio = Object.values(conformes).some((c) => c.estado === 'CAMBIO');
@@ -73,6 +78,11 @@ export class CierreService {
       huella,
       conformes,
       aviso: cambio ? 'Cambió después de que lo aceptaron.' : null,
+      con_pagos_de_prueba:
+        dePrueba.has(textoMes) ||
+        [...nuevo.cobros, ...nuevo.cuotas].some(
+          (c) => c.pagado_de_prueba_centavos > 0,
+        ),
     };
   }
 
@@ -144,6 +154,7 @@ export class CierreService {
         estado: true,
         medio: true,
         registrado_por: true,
+        es_de_prueba: true,
         comprobante_ruta: true,
         documento_emitido: { select: { numero: true, anulado_en: true } },
       },
@@ -278,8 +289,10 @@ export class CierreService {
   }
 }
 
-/** Lo que se agregó a las facturas en BK2 y no cambia nada del mes: con ello, lo ya aceptado parecería otro. */
+/** Lo que se agregó en BK2 a las facturas y en BK4 a los pagos, y no cambia nada del mes: con ello, lo ya aceptado parecería otro. */
 const AGREGADO_DESPUES = new Set([
+  'es_de_prueba',
+  'pagado_de_prueba_centavos',
   'inmueble_id',
   'pago_confirmado',
   'foto_tipo',

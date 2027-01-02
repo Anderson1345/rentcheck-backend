@@ -79,14 +79,28 @@ function renglon(
  */
 export function gruposDelPazYSalvo(datos: {
   mesesPagados: Date[];
+  /** `AAAA-MM` que se pagaron, del todo o en parte, con pagos de prueba: nunca tienen respaldo. */
+  mesesDePrueba?: Set<string>;
   servicios: MesDeServicio[];
   arreglos?: LoDeArreglos;
 }): GruposDelServidor {
   const con_respaldo: RenglonPazYSalvo[] = [];
   const sin_comprobar: RenglonPazYSalvo[] = [];
   const pagados = [...new Set(datos.mesesPagados.map(textoDelMes))].sort();
-  if (pagados.length > 0) {
-    con_respaldo.push(renglon('ARRIENDO', 'Arriendo', pagados));
+  const dePrueba = (mes: string) => datos.mesesDePrueba?.has(mes) ?? false;
+  const conPlata = pagados.filter((mes) => !dePrueba(mes));
+  if (conPlata.length > 0) {
+    con_respaldo.push(renglon('ARRIENDO', 'Arriendo', conPlata));
+  }
+  const sinPlata = pagados.filter(dePrueba);
+  if (sinPlata.length > 0) {
+    sin_comprobar.push(
+      renglon(
+        'ARRIENDO',
+        'Arriendo con pagos de prueba, en los que no entró plata',
+        sinPlata,
+      ),
+    );
   }
   for (const [servicio, conArticulo] of Object.entries(NOMBRE_SERVICIO)) {
     const respaldo = new Map<string, boolean>();

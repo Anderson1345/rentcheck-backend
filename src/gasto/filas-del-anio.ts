@@ -47,20 +47,29 @@ export function filasDelAnio(datos: DatosDelAnio) {
   });
   const filas: FilaDelAnio[] = [
     ...datos.inmuebles.flatMap(({ id, direccion }) =>
-      (datos.recibido.get(id) ?? []).flatMap((recibido_centavos, mes) =>
-        recibido_centavos === 0
-          ? []
-          : {
-              mes: diaDelAnio(anio, mes, 1),
-              dia: null,
-              direccion,
-              unidad: null,
-              categoria: 'Recibido',
-              en_que: 'Pagos aprobados',
-              recibido_centavos,
-              gastado_centavos: 0,
-            },
-      ),
+      (datos.recibido.get(id) ?? []).flatMap((recibido, mes) => {
+        const de_prueba = datos.de_prueba?.get(id)?.[mes] ?? 0;
+        const fila = (en_que: string, recibido_centavos: number) =>
+          recibido_centavos === 0
+            ? []
+            : [
+                {
+                  mes: diaDelAnio(anio, mes, 1),
+                  dia: null,
+                  direccion,
+                  unidad: null,
+                  categoria: 'Recibido',
+                  en_que,
+                  recibido_centavos,
+                  gastado_centavos: 0,
+                },
+              ];
+        // Aparte, para que nadie tome lo de prueba por plata. Las dos suman lo recibido.
+        return [
+          ...fila('Pagos aprobados', recibido - de_prueba),
+          ...fila('PAGOS DE PRUEBA: no entró plata', de_prueba),
+        ];
+      }),
     ),
     ...datos.gastos.map((g) => ({
       ...gasto(g),
@@ -86,6 +95,7 @@ export function filasDelAnio(datos: DatosDelAnio) {
     ),
     total: {
       recibido_centavos: sumar(filas.map((f) => f.recibido_centavos)),
+      de_prueba_centavos: sumar([...(datos.de_prueba?.values() ?? [])].flat()),
       gastado_centavos: sumar(filas.map((f) => f.gastado_centavos)),
     },
   };

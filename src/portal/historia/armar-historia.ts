@@ -8,6 +8,10 @@ import {
 import { mesesDeTermino } from '../../common/fechas-contrato.util';
 import { hoyEnBogota } from '../../common/hoy-bogota.util';
 import { fechaFinParaEstadoCuenta } from '../../common/terminacion.util';
+import {
+  contabanEn,
+  SELECT_PAGOS_DE_PRUEBA,
+} from '../../pagos-en-linea/de-prueba';
 import { diasQueTomo } from '../../solicitud-mantenimiento/vista-arreglo';
 import type {
   ArregloResueltoDto,
@@ -40,6 +44,10 @@ export const SELECT_ARRIENDO = {
     where: { tipo: TipoDocumentoEmitido.PAZ_Y_SALVO, anulado_en: null },
     select: { fecha_corte: true, emitido_en: true },
   },
+  pagos: {
+    where: SELECT_PAGOS_DE_PRUEBA.where,
+    select: { resuelto_en: true, anulado_en: true },
+  },
 } as const satisfies Prisma.ContratoSelect;
 type Arriendo = Prisma.ContratoGetPayload<{ select: typeof SELECT_ARRIENDO }>;
 
@@ -69,13 +77,14 @@ const mesDe = (dia: Date) => dia.toISOString().slice(0, 7);
 
 /**
  * El paz y salvo se puede dar en cualquier mes del arriendo. «Terminó con paz y salvo» es solo si llega hasta el mes en que
- * terminó, o después.
+ * terminó, o después. Uno que cuenta pagos de prueba no vale aquí: no demuestra que se pagó (BK4 J6).
  */
 const terminoConPazYSalvo = (arriendo: Arriendo): boolean => {
   const ultimoMes = mesDe(fechaFinParaEstadoCuenta(arriendo));
   return arriendo.documentos_emitidos.some(
     ({ fecha_corte, emitido_en }) =>
-      mesDe(fecha_corte ?? hoyEnBogota(emitido_en)) >= ultimoMes,
+      mesDe(fecha_corte ?? hoyEnBogota(emitido_en)) >= ultimoMes &&
+      contabanEn(arriendo.pagos, emitido_en).length === 0,
   );
 };
 

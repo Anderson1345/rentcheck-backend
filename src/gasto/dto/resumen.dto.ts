@@ -6,6 +6,10 @@ class TotalesDto {
   @ApiProperty({ description: 'En centavos.' })
   recibido_centavos!: number;
 
+  /** De lo recibido, cuánto se pagó en línea de prueba: no entró plata de verdad. 0 si nada. Muéstralo siempre que no sea cero. */
+  @ApiProperty({ description: 'En centavos.' })
+  recibido_de_prueba_centavos!: number;
+
   @ApiProperty({ description: 'En centavos.' })
   gastado_centavos!: number;
 

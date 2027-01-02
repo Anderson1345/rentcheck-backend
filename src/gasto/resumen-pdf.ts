@@ -7,6 +7,7 @@ import {
   linea,
   MARGEN,
 } from '../recibo/pdf-comun';
+import { CON_PAGOS_DE_PRUEBA, franjaDePrueba } from '../recibo/marca-de-prueba';
 import { armarResumen, type DatosDelAnio } from './armar-resumen';
 import { filasDelAnio, NOMBRE_CATEGORIA } from './filas-del-anio';
 
@@ -78,10 +79,22 @@ export function pdfDelAnio(datos: DatosDelAnio): PDFKit.PDFDocument {
       escribir(titulo, { tamano: 18, negrita: true });
       escribir(ES_LO_ANOTADO, { negrita: true });
       nota(`Va hasta el ${deDia(resumen.hasta)}.`);
+      const dePrueba = resumen.recibido_de_prueba_centavos;
+      if (dePrueba > 0) {
+        doc.y = franjaDePrueba(
+          doc,
+          doc.y + 8,
+          CON_PAGOS_DE_PRUEBA,
+          `De lo recibido, ${pesos(dePrueba)} es de prueba: no entró plata de verdad.`,
+        );
+      }
       doc.moveDown(1);
       renglon('Recibido', pesos(resumen.recibido_centavos), {
         detalle: 'Los pagos aprobados, por el día en que se pagaron.',
       });
+      if (dePrueba > 0) {
+        renglon('De eso, de prueba (no entró plata)', pesos(dePrueba));
+      }
       renglon('Gastado', pesos(resumen.gastado_centavos));
       renglon('Lo que quedó', pesos(resumen.quedo_centavos), { negrita: true });
 
@@ -111,9 +124,10 @@ export function pdfDelAnio(datos: DatosDelAnio): PDFKit.PDFDocument {
 
       const cuenta = (t: {
         recibido_centavos: number;
+        recibido_de_prueba_centavos: number;
         gastado_centavos: number;
       }) =>
-        `Recibido ${pesos(t.recibido_centavos)}, gastado ${pesos(t.gastado_centavos)}`;
+        `Recibido ${pesos(t.recibido_centavos)}${t.recibido_de_prueba_centavos > 0 ? ` (de prueba: ${pesos(t.recibido_de_prueba_centavos)})` : ''}, gastado ${pesos(t.gastado_centavos)}`;
       const conAlgo = (t: {
         recibido_centavos: number;
         gastado_centavos: number;

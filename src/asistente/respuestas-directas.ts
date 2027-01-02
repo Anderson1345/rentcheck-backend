@@ -80,9 +80,13 @@ function textoDelAnio(datos: Record<string, unknown>): string {
   const comparacion = cero(anterior)
     ? ''
     : ` A esta altura de ${anio - 1} ibas en ${anterior}.`;
+  const dePrueba = texto(datos.pagos_de_prueba_cop);
+  const aparte = dePrueba
+    ? ` Aparte hay ${dePrueba} en pagos de prueba en línea, que no son plata de verdad.`
+    : '';
   return cero(recibido)
-    ? `En ${anio} todavía no hay pagos aprobados.${comparacion}`
-    : `En lo que va de ${anio} has recibido ${recibido}.${comparacion}`;
+    ? `En ${anio} todavía no hay pagos aprobados${dePrueba ? ' de plata de verdad' : ''}.${aparte}${comparacion}`
+    : `En lo que va de ${anio} has recibido ${recibido}.${aparte}${comparacion}`;
 }
 
 const NOMBRADAS = 5;

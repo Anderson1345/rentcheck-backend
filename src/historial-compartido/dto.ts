@@ -39,6 +39,13 @@ export class MesesPagadosDto {
       'En un acuerdo de pago que va al día: no cuentan como tarde ni como deuda.',
   })
   en_acuerdo!: number;
+
+  @ApiProperty({
+    example: 0,
+    description:
+      'Se pagaron, del todo o en parte, con pagos en línea de prueba: no dicen si la persona paga a tiempo y no suman en lo demás. Dilo si no es cero.',
+  })
+  de_prueba!: number;
 }
 
 /** Lo ÚNICO que ve quien lo recibe de cada arriendo. Sin id, dirección, nombres, fechas ni valores. */

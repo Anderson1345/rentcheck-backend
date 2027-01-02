@@ -14,6 +14,7 @@ import {
   LADO_QR,
   MARGEN,
 } from '../recibo/pdf-comun';
+import { CON_PAGOS_DE_PRUEBA, franjaDePrueba } from '../recibo/marca-de-prueba';
 
 export interface DatosPdfAcuerdo {
   /** "AP-000012". */
@@ -35,6 +36,8 @@ export interface DatosPdfAcuerdo {
   reemplaza: boolean;
   codigo_verificacion: string;
   url_verificacion: string;
+  /** Cuando se aceptó, la cuenta ya tenía pagos de prueba: lo que falta se calculó con ellos. */
+  con_pagos_de_prueba?: boolean;
 }
 
 /** Lo que el documento dice de sí mismo, y nada más: no promete efectos legales. */
@@ -75,6 +78,14 @@ function dibujar(doc: PDFKit.PDFDocument, datos: DatosPdfAcuerdo): void {
     .fillColor(COLOR_TEXTO)
     .text(`Acuerdo de pago ${datos.etiqueta}`, { width: ANCHO });
   doc.moveDown(0.6);
+  if (datos.con_pagos_de_prueba) {
+    doc.y = franjaDePrueba(
+      doc,
+      doc.y,
+      CON_PAGOS_DE_PRUEBA,
+      'Lo que falta se calculó contando pagos de prueba, en los que no entró plata de verdad.',
+    );
+  }
   parrafo(`Arrendador: ${datos.arrendador_nombre}`);
   parrafo(`Inquilino: ${datos.inquilino_nombre}`);
   parrafo(`Lugar: ${datos.lugar}`);

@@ -38,6 +38,7 @@ import { portalActivo } from '../portal/portal-activo';
 import { olvidarPermisosCerrados } from '../historial-compartido/permiso';
 import { publicarOpiniones } from '../opinion/publicar-opiniones';
 import { registrarHecho, SISTEMA } from '../hecho/registrar-hecho';
+import { PagosEnLineaService } from '../pagos-en-linea/pagos-en-linea.service';
 import { alertarAlInquilinoDelContrato, crearAlerta } from './crear-alerta';
 import { LimpiezaTecnicaService } from './limpieza-tecnica.service';
 import { fechaDeAlerta } from './textos-alerta';
@@ -107,6 +108,7 @@ export class AlertaSchedulerService {
     private readonly prisma: PrismaService,
     private readonly documentos: DocumentoContratoService,
     private readonly limpieza: LimpiezaTecnicaService,
+    private readonly pagosEnLinea: PagosEnLineaService,
   ) {}
 
   tareasEnCurso(): boolean {
@@ -161,6 +163,8 @@ export class AlertaSchedulerService {
           'activacion_contratos_programados',
           () => this.ejecutarActivacionContratosProgramados(hoy),
         ],
+        // Antes de los recordatorios y la mora: uno que se aprobó ya no se debe.
+        ['pagos_en_linea', () => this.pagosEnLinea.revisar(ahora)],
         ['aviso_contrato_por_vencer', () => this.ejecutarVencimiento(ahora)],
         ['aviso_contrato_por_decidir', () => this.ejecutarPorDecidir(ahora)],
         ['recordatorio_pago', () => this.ejecutarRecordatorioPago(hoy)],

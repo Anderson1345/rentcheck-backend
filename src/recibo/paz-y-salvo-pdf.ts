@@ -10,6 +10,11 @@ import {
   linea,
   MARGEN,
 } from './pdf-comun';
+import {
+  CON_PAGOS_DE_PRUEBA,
+  franjaDePrueba,
+  PARTE_ES_DE_PRUEBA,
+} from './marca-de-prueba';
 
 export interface DatosPdfPazYSalvo {
   /** "PS-000045". */
@@ -25,6 +30,8 @@ export interface DatosPdfPazYSalvo {
   unidad_nombre: string;
   codigo_verificacion: string;
   url_verificacion: string;
+  /** Algo de lo que da por pagado se pagó con pagos de prueba: lo dice de lado a lado. */
+  con_pagos_de_prueba?: boolean;
 }
 
 const AFIRMACION =
@@ -44,7 +51,7 @@ export function construirPdfPazYSalvo(
 ): Promise<Buffer> {
   return generarPdf(
     {
-      titulo: `Paz y salvo de cánones ${datos.etiqueta}`,
+      titulo: `Paz y salvo de cánones ${datos.etiqueta}${datos.con_pagos_de_prueba ? ` (${CON_PAGOS_DE_PRUEBA})` : ''}`,
       asunto: 'Constancia de paz y salvo de cánones de arrendamiento',
     },
     (doc) => dibujar(doc, datos),
@@ -77,6 +84,9 @@ function dibujar(doc: PDFKit.PDFDocument, datos: DatosPdfPazYSalvo): void {
   let y = MARGEN + 60;
   linea(doc, y);
   y += 16;
+  if (datos.con_pagos_de_prueba) {
+    y = franjaDePrueba(doc, y, CON_PAGOS_DE_PRUEBA, PARTE_ES_DE_PRUEBA);
+  }
 
   // Datos del contrato.
   y = fila(doc, y, 'Fecha de corte', fechaLarga(datos.fecha_corte));

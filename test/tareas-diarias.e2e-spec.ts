@@ -34,6 +34,8 @@ const TAREAS_ESPERADAS = [
   'terminaciones_programadas',
   'vencimientos_y_prorrogas',
   'activacion_contratos_programados',
+  // BK4 J6.
+  'pagos_en_linea',
   'aviso_contrato_por_vencer',
   'aviso_contrato_por_decidir',
   'recordatorio_pago',

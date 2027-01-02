@@ -6,6 +6,7 @@ import type { ConceptoPago } from '@prisma/client';
 import { hoyEnBogota } from '../../common/hoy-bogota.util';
 import { DefinicionHerramienta } from './herramientas.tipos';
 import { reemplazarUrls } from '../filtrar-respuesta';
+import { NOTA_DE_PRUEBA } from '../plata-de-verdad';
 import { ocultarDatosPersonales, recortarEtiqueta } from './etiquetas';
 import { formatearCop } from './formatear-cop';
 
@@ -311,6 +312,11 @@ export function mapearContratosPorVencer(
     };
   });
 }
+/** Nada si no hay: los datos son los mismos de siempre. */
+export const loDePrueba = (nombre: string, centavos: unknown) =>
+  numero(centavos)
+    ? { ...pesos(nombre, centavos), nota_de_prueba: NOTA_DE_PRUEBA }
+    : {};
 export function mapearPanel(valor: unknown): Record<string, unknown> {
   const r = comoRegistro(valor);
   const mora = comoRegistro(r.mora);
@@ -324,6 +330,10 @@ export function mapearPanel(valor: unknown): Record<string, unknown> {
     mes: texto(r.mes),
     calculado_para: texto(r.calculado_para),
     ...dinero('ingresos_mes', r.ingresos_mes_centavos),
+    ...loDePrueba(
+      'ingresos_mes_de_prueba',
+      comoRegistro(r.de_prueba).ingresos_mes_centavos,
+    ),
     mora: {
       contratos: mora.contratos,
       periodos: mora.periodos,
@@ -337,6 +347,10 @@ export function mapearPanel(valor: unknown): Record<string, unknown> {
     recaudo: {
       ...dinero('esperado', recaudo.esperado_centavos),
       ...dinero('aprobado', recaudo.aprobado_centavos),
+      ...loDePrueba(
+        'aprobado_de_prueba',
+        comoRegistro(r.de_prueba).recaudo_aprobado_centavos,
+      ),
       ...dinero('en_revision', recaudo.en_revision_centavos),
       ...dinero('sin_reportar', recaudo.sin_reportar_centavos),
     },
@@ -395,6 +409,9 @@ export function mapearPagos(valor: unknown): Record<string, unknown>[] {
         ? { unidad: nombreLimpio(unidad.nombre) }
         : {}),
       estado: texto(r.estado),
+      ...(r.es_de_prueba === true
+        ? { es_de_prueba: true, nota_de_prueba: NOTA_DE_PRUEBA }
+        : {}),
     };
   });
 }
@@ -524,6 +541,9 @@ export function mapearRecibos(valor: unknown): Record<string, unknown>[] {
       pagoId: texto(r.pago_id),
       ...periodoDePago(r),
       ...dinero('monto', r.monto_centavos),
+      ...(r.es_de_prueba === true
+        ? { es_de_prueba: true, nota_de_prueba: NOTA_DE_PRUEBA }
+        : {}),
       recibo: r.recibo
         ? {
             numero: texto(recibo.numero),
@@ -615,6 +635,10 @@ export function mapearIngresosDelAnio(valor: unknown): Record<string, unknown> {
   return {
     anio: numero(anio.anio),
     ...pesos('total_anio', anio.total_actual_centavos),
+    ...loDePrueba(
+      'pagos_de_prueba',
+      comoRegistro(r.de_prueba).total_anio_centavos,
+    ),
     ...pesos('total_anio_anterior', anio.total_anterior_centavos),
     variacion_porcentual: numero(anio.variacion_porcentual),
     nota: 'Pagos aprobados, por la fecha en que se pagaron. total_anio_anterior va del 1 de enero al mismo día del año pasado.',

@@ -40,6 +40,10 @@ export class ReciboRespuestaDto {
       'Enlace público (el del código QR) que dice si el recibo es auténtico.',
   })
   url_verificacion!: string;
+
+  /** `true`: el recibo es de un pago en línea de prueba y lo dice de lado a lado. No entró plata de verdad. */
+  @ApiProperty()
+  es_de_prueba!: boolean;
 }
 
 /** Recibo dentro de una lista: los mismos datos que el recibo individual. */
@@ -63,6 +67,10 @@ export class PagoConReciboDto {
 
   @ApiProperty({ example: 150000000 })
   monto_centavos!: number;
+
+  /** Se pagó en línea de prueba: no entró plata de verdad. */
+  @ApiProperty()
+  es_de_prueba!: boolean;
 
   @ApiProperty({
     type: () => ReciboEnListaDto,

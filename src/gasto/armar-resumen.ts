@@ -18,6 +18,8 @@ export interface DatosDelAnio {
   rango: RangoDelAnio;
   inmuebles: { id: string; direccion: string }[];
   recibido: RecibidoPorInmueble;
+  /** Cuánto de `recibido` es de pagos de prueba. Sin él, nada. */
+  de_prueba?: RecibidoPorInmueble;
   /** Los anotados y sin anular. */
   gastos: GastoDelAnio[];
   arreglos: ArregloResuelto[];
@@ -32,6 +34,8 @@ interface Movimiento {
   /** 0 es enero. */
   mes: number;
   recibido: number;
+  /** De lo recibido. */
+  de_prueba?: number;
   gastado: number;
   categoria: CategoriaGasto | null;
 }
@@ -44,6 +48,7 @@ function movimientosDe(datos: DatosDelAnio): Movimiento[] {
         inmueble_id,
         mes,
         recibido,
+        de_prueba: datos.de_prueba?.get(inmueble_id)?.[mes],
         gastado: 0,
         categoria: null,
       })),
@@ -70,6 +75,9 @@ const totalesDe = (movimientos: Movimiento[]) => {
   const gastado_centavos = sumar(movimientos.map((m) => m.gastado));
   return {
     recibido_centavos,
+    recibido_de_prueba_centavos: sumar(
+      movimientos.map((m) => m.de_prueba ?? 0),
+    ),
     gastado_centavos,
     quedo_centavos: recibido_centavos - gastado_centavos,
   };

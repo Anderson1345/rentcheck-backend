@@ -77,4 +77,8 @@ export class PazYSalvoRespuestaDto {
   /** Solo en COMPLETO. */
   @ApiProperty({ type: () => GruposPazYSalvoDto, nullable: true })
   grupos!: GruposPazYSalvoDto | null;
+
+  /** Algo de lo que da por pagado se pagó con pagos de prueba. El PDF y la página pública lo dicen en grande. */
+  @ApiProperty()
+  con_pagos_de_prueba!: boolean;
 }

@@ -1,6 +1,12 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsOptional, IsString, Matches } from 'class-validator';
+import {
+  IsBoolean,
+  IsOptional,
+  IsString,
+  Matches,
+  ValidateIf,
+} from 'class-validator';
 
 export class ActualizarPerfilArrendadorDto {
   @IsOptional()
@@ -55,4 +61,13 @@ export class ActualizarPerfilArrendadorDto {
     example: '20270145',
   })
   matricula_arrendador?: string | null;
+
+  /** Encender o apagar los pagos en línea de prueba en sus arriendos (BK4 J6). Es una demostración: no entra plata de verdad. */
+  @ValidateIf(
+    (dto: ActualizarPerfilArrendadorDto) =>
+      dto.acepta_pago_en_linea !== undefined,
+  )
+  @IsBoolean()
+  @ApiPropertyOptional()
+  acepta_pago_en_linea?: boolean;
 }

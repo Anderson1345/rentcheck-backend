@@ -15,4 +15,12 @@ export class PerfilArrendadorDto extends CuentaArrendadorDto {
   /** Todavía no ha aceptado la versión vigente de la política. No bloquea nada. */
   @ApiProperty()
   requiere_aceptar_politica!: boolean;
+
+  /** Encendió los pagos en línea de prueba. Apagado al principio. Además el servidor los debe tener encendidos (capacidades). */
+  @ApiProperty()
+  acepta_pago_en_linea!: boolean;
+
+  /** Qué significa encenderlo. Muéstralo junto al interruptor, tal cual. */
+  @ApiProperty()
+  explicacion_pago_en_linea!: string;
 }

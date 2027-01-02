@@ -11,6 +11,11 @@ import {
   crearPdfPorFlujo,
   MARGEN,
 } from '../recibo/pdf-comun';
+import {
+  CON_PAGOS_DE_PRUEBA,
+  franjaDePrueba,
+  PARTE_ES_DE_PRUEBA,
+} from '../recibo/marca-de-prueba';
 import type { EstadoAlDia } from '../servicio/al-dia.util';
 import { conDe, NOMBRE_SERVICIO } from '../servicio/reparto/textos-reparto';
 import type { CierreMesDto, ConformeDto } from './dto/historia.dto';
@@ -70,6 +75,16 @@ function renglon(doc: PDFKit.PDFDocument, texto: string, nota?: string): void {
   doc.moveDown(0.35);
 }
 
+const esDePrueba = ({ antes, despues }: Entrada): boolean =>
+  [antes, despues].some(
+    (x) => (x as { medio?: string } | null)?.medio === 'EN_LINEA',
+  );
+
+function marcar(doc: PDFKit.PDFDocument): void {
+  doc.y = franjaDePrueba(doc, doc.y, CON_PAGOS_DE_PRUEBA, PARTE_ES_DE_PRUEBA);
+  doc.x = MARGEN;
+}
+
 export function pdfDeHistoria(
   entradas: Entrada[],
   lugar: LugarDelPdf,
@@ -79,6 +94,8 @@ export function pdfDeHistoria(
     { titulo: 'Historia del arriendo', asunto: 'Resumen de la historia' },
     (doc) => {
       encabezado(doc, 'Historia del arriendo', lugar, ahora);
+      // También si después se anuló: la franja avisa que aquí se nombra alguno.
+      if (entradas.some(esDePrueba)) marcar(doc);
       if (entradas.length === 0) renglon(doc, 'No hay nada para mostrar.');
       for (const e of entradas) {
         const quien = e.reconstruido
@@ -132,6 +149,7 @@ export function pdfDeCierre(
     { titulo: `Resumen de ${mes}`, asunto: 'Resumen de un mes del arriendo' },
     (doc) => {
       encabezado(doc, `Resumen de ${mes}`, lugar, ahora);
+      if (cierre.con_pagos_de_prueba) marcar(doc);
       if (cierre.aviso) renglon(doc, cierre.aviso);
 
       apartado(doc, 'Arriendo');
@@ -143,12 +161,13 @@ export function pdfDeCierre(
       );
       for (const pago of cierre.pagos) {
         const respaldo = [
+          pago.es_de_prueba ? 'no entró plata de verdad' : null,
           pago.con_comprobante ? 'con comprobante' : 'sin comprobante',
           pago.recibo === null ? null : `recibo número ${pago.recibo}`,
         ];
         renglon(
           doc,
-          `Pago de ${montoEnPesos(pago.monto_centavos)} del ${deDia(pago.fecha)}: ${ESTADO_PAGO[pago.estado]}.`,
+          `Pago ${pago.es_de_prueba ? 'de prueba ' : ''}de ${montoEnPesos(pago.monto_centavos)} del ${deDia(pago.fecha)}: ${ESTADO_PAGO[pago.estado]}.`,
           respaldo.filter(Boolean).join(', '),
         );
       }

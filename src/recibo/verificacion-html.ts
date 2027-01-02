@@ -1,6 +1,14 @@
 import type { ConceptoPago } from '@prisma/client';
 import type { GruposPazYSalvoDto } from './completo/completo.dto';
 import { fechaLarga, loQueCubre, montoEnPesos } from './formato-recibo';
+import {
+  avisoDePruebaHtml,
+  CON_PAGOS_DE_PRUEBA,
+  ESTILO_DE_PRUEBA,
+  NO_ENTRO_PLATA,
+  PAGO_DE_PRUEBA,
+  PARTE_ES_DE_PRUEBA,
+} from './marca-de-prueba';
 
 /** Lo único que la página pública puede mostrar de un recibo: nada personal. */
 export interface ResultadoVerificacion {
@@ -15,6 +23,8 @@ export interface ResultadoVerificacion {
   concepto: ConceptoPago;
   /** SHA-256 del PDF emitido, en hexadecimal. */
   hash_sha256: string;
+  /** Se pagó en línea de prueba. */
+  es_de_prueba?: boolean;
 }
 
 const REEMPLAZOS_HTML: Record<string, string> = {
@@ -110,25 +120,36 @@ export function paginaVerificacion(
   }
   const estado = resultado.anulado
     ? '<p class="estado anulado">Anulado</p>'
-    : '<p class="estado ok">Auténtico</p>';
-  const titulo = resultado.anulado ? 'Recibo anulado' : 'Recibo auténtico';
+    : resultado.es_de_prueba
+      ? '<p class="estado anulado">Pago de prueba</p>'
+      : '<p class="estado ok">Auténtico</p>';
+  const titulo = resultado.es_de_prueba
+    ? `Recibo de un pago de prueba${resultado.anulado ? ', anulado' : ''}`
+    : resultado.anulado
+      ? 'Recibo anulado'
+      : 'Recibo auténtico';
   const aviso = resultado.anulado
     ? 'Este recibo fue emitido por RentCheck pero ya no es válido: el pago fue anulado.'
     : 'Este recibo fue emitido por RentCheck.';
+  const prueba = resultado.es_de_prueba
+    ? `${avisoDePruebaHtml(PAGO_DE_PRUEBA, NO_ENTRO_PLATA)}
+`
+    : '';
   return documento(
     titulo,
-    `<h1>${escaparHtml(titulo)}</h1>
+    `${prueba}<h1>${escaparHtml(titulo)}</h1>
 ${estado}
 <p>${escaparHtml(aviso)}</p>
 <dl>
 <dt>Número de recibo</dt><dd>${escaparHtml(resultado.etiqueta)}</dd>
 <dt>Fecha del pago</dt><dd>${escaparHtml(fechaLarga(resultado.fecha_pago))}</dd>
-<dt>Monto</dt><dd>${escaparHtml(montoEnPesos(resultado.monto_centavos))}</dd>
+<dt>${resultado.es_de_prueba ? 'Valor de la prueba (no se recibió)' : 'Monto'}</dt><dd>${escaparHtml(montoEnPesos(resultado.monto_centavos))}</dd>
 <dt>Período que cubre</dt><dd>${escaparHtml(loQueCubre(resultado))}</dd>
 <dt>Huella SHA-256 del PDF</dt><dd>${escaparHtml(resultado.hash_sha256)}</dd>
 </dl>
 <p class="nota">Este código prueba que RentCheck emitió el recibo y que no se ha cambiado. No prueba que la plata haya cambiado de manos.</p>
 <p class="nota">Para comprobar tu archivo, calcula su huella SHA-256 y compárala con la de arriba: deben ser idénticas.</p>`,
+    resultado.es_de_prueba ? ESTILO_DE_PRUEBA : '',
   );
 }
 
@@ -143,6 +164,8 @@ export interface ResultadoVerificacionPazYSalvo {
   hash_sha256: string;
   /** Solo en el completo. */
   grupos?: GruposPazYSalvoDto | null;
+  /** Algo de lo que da por pagado se pagó con pagos de prueba. */
+  con_pagos_de_prueba?: boolean;
 }
 
 /** Los tres grupos, siempre separados. De lo que escribió quien arrienda solo se dice que está en el documento. */
@@ -182,10 +205,18 @@ export function paginaVerificacionPazYSalvo(
   }
   const estado = resultado.anulado
     ? '<p class="estado anulado">Anulado</p>'
-    : '<p class="estado ok">Auténtico</p>';
-  const titulo = resultado.anulado
-    ? 'Paz y salvo anulado'
-    : 'Paz y salvo auténtico';
+    : resultado.con_pagos_de_prueba
+      ? '<p class="estado anulado">Con pagos de prueba</p>'
+      : '<p class="estado ok">Auténtico</p>';
+  const titulo = resultado.con_pagos_de_prueba
+    ? `Paz y salvo con pagos de prueba${resultado.anulado ? ', anulado' : ''}`
+    : resultado.anulado
+      ? 'Paz y salvo anulado'
+      : 'Paz y salvo auténtico';
+  const prueba = resultado.con_pagos_de_prueba
+    ? `${avisoDePruebaHtml(CON_PAGOS_DE_PRUEBA, PARTE_ES_DE_PRUEBA)}
+`
+    : '';
   const aviso = resultado.anulado
     ? 'Este paz y salvo fue emitido por RentCheck pero ya no es válido.'
     : resultado.grupos
@@ -193,7 +224,7 @@ export function paginaVerificacionPazYSalvo(
       : 'Este paz y salvo de cánones de arrendamiento fue emitido por RentCheck.';
   return documento(
     titulo,
-    `<h1>${escaparHtml(titulo)}</h1>
+    `${prueba}<h1>${escaparHtml(titulo)}</h1>
 ${estado}
 <p>${escaparHtml(aviso)}</p>
 <dl>
@@ -207,5 +238,6 @@ ${
 `
     : ''
 }<p class="nota">Para comprobar tu archivo, calcula su huella SHA-256 y compárala con la de arriba: deben ser idénticas.</p>`,
+    resultado.con_pagos_de_prueba ? ESTILO_DE_PRUEBA : '',
   );
 }

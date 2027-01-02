@@ -15,6 +15,7 @@ import { cuotasConEstado } from '../common/acuerdo-cuenta.util';
 import { tipoDeComprobante } from '../common/comprobante-tipo.util';
 import { hoyEnBogota } from '../common/hoy-bogota.util';
 import type { QuienMira } from '../common/quien-mira';
+import { sumar } from '../common/sumar';
 import { SELECT_ACUERDO } from '../acuerdo/vista-acuerdo';
 import {
   fechaLarga,
@@ -23,6 +24,8 @@ import {
   mesYAnio,
   montoEnPesos,
 } from '../recibo/formato-recibo';
+import { contabanEn } from '../pagos-en-linea/de-prueba';
+import { CON_PAGOS_DE_PRUEBA, PAGO_DE_PRUEBA } from '../recibo/marca-de-prueba';
 import { etiquetaDocumento } from '../recibo/recibo.util';
 import { NOMBRE_SERVICIO, conDe } from '../servicio/reparto/textos-reparto';
 import { COBRO_QUE_MUESTRA_EL_COSTO } from '../solicitud-mantenimiento/vista-cobro';
@@ -78,6 +81,8 @@ export const QUIEN: Record<RolSolicitante, string> = {
   INQUILINO: 'Quien vive ahí',
 };
 const ACTOR = { ...QUIEN, SISTEMA: 'RentCheck' };
+const HAY_DE_PRUEBA =
+  'Aquí hay pagos de prueba hechos en línea: no entró plata de verdad y no demuestran que se haya pagado. Cada uno lo dice.';
 export const RECONSTRUIDO =
   'Reconstruido con lo que ya estaba guardado: no se sabe quién ni a qué hora.';
 
@@ -197,6 +202,7 @@ async function pagos({ db, contratoId, entradas }: Lectura): Promise<Parte> {
       tipo: { in: ['RECIBO', 'PAZ_Y_SALVO'] },
     },
     select: {
+      pago: { select: { es_de_prueba: true } },
       tipo: true,
       numero: true,
       ruta: true,
@@ -205,8 +211,21 @@ async function pagos({ db, contratoId, entradas }: Lectura): Promise<Parte> {
       anulado_en: true,
     },
   });
+  const dePrueba = await db.pago.findMany({
+    where: { contrato_id: contratoId, es_de_prueba: true },
+    select: { resuelto_en: true, anulado_en: true },
+  });
+  if (dePrueba.length > 0) parte.intro.push(HAY_DE_PRUEBA);
   for (const d of emitidos) {
-    const que = `${d.tipo === 'RECIBO' ? 'Recibo' : 'Paz y salvo'} ${etiquetaDocumento(d.tipo, d.numero)}`;
+    const marca =
+      d.tipo === 'RECIBO'
+        ? d.pago?.es_de_prueba
+          ? ` (${PAGO_DE_PRUEBA})`
+          : ''
+        : contabanEn(dePrueba, d.emitido_en).length > 0
+          ? ` (${CON_PAGOS_DE_PRUEBA})`
+          : '';
+    const que = `${d.tipo === 'RECIBO' ? 'Recibo' : 'Paz y salvo'} ${etiquetaDocumento(d.tipo, d.numero)}${marca}`;
     const anulado = d.anulado_en
       ? ` Anulado el ${fechaLargaBogota(d.anulado_en)}.`
       : '';
@@ -506,7 +525,14 @@ async function desacuerdos({ db, contratoId }: Lectura): Promise<Parte> {
       tipo: true,
       abierto_en: true,
       resuelto_en: true,
-      pago: { select: { monto_centavos: true, periodo: true, concepto: true } },
+      pago: {
+        select: {
+          monto_centavos: true,
+          periodo: true,
+          concepto: true,
+          es_de_prueba: true,
+        },
+      },
       versiones: {
         orderBy: { creado_en: 'asc' },
         select: {
@@ -537,7 +563,7 @@ async function desacuerdos({ db, contratoId }: Lectura): Promise<Parte> {
       hasta: dia(
         d.resuelto_en ?? d.versiones.at(-1)?.creado_en ?? d.abierto_en,
       ),
-      texto: `${SOBRE_QUE[d.tipo]}${d.pago ? `: ${montoEnPesos(d.pago.monto_centavos)}, ${loQueCubre(d.pago)}` : ''}.`,
+      texto: `${SOBRE_QUE[d.tipo]}${d.pago ? `: ${montoEnPesos(d.pago.monto_centavos)}, ${loQueCubre(d.pago)}${d.pago.es_de_prueba ? ', un pago de prueba en el que no entró plata' : ''}` : ''}.`,
       nota: d.resuelto_en
         ? `Se cerró el ${fechaLargaBogota(d.resuelto_en)}.`
         : 'Sigue abierto.',
@@ -568,6 +594,22 @@ async function acuerdos({ db, contratoId, entradas }: Lectura): Promise<Parte> {
       },
     },
   });
+  const dePrueba = await db.pago.findMany({
+    where: {
+      contrato_id: contratoId,
+      es_de_prueba: true,
+      estado: 'APROBADO',
+      cuota_id: { not: null },
+    },
+    select: { cuota_id: true, monto_centavos: true },
+  });
+  if (dePrueba.length > 0) parte.intro.push(HAY_DE_PRUEBA);
+  const sinPlata = (cuotaId: string) => {
+    const suyos = dePrueba.filter((p) => p.cuota_id === cuotaId);
+    return suyos.length > 0
+      ? ` De eso, ${montoEnPesos(sumar(suyos.map((p) => p.monto_centavos)))} es de prueba: no entró plata.`
+      : '';
+  };
   for (const a of aceptados) {
     const { documento } = a;
     const que = documento
@@ -584,7 +626,7 @@ async function acuerdos({ db, contratoId, entradas }: Lectura): Promise<Parte> {
         ),
         ...cuotasConEstado(a.cuotas, hoyEnBogota()).map(
           (c) =>
-            `Cuota ${c.numero}, para el ${fechaLarga(c.vence)}: ${montoEnPesos(c.valor_centavos)}. Pagado: ${montoEnPesos(c.pagado_centavos)}.`,
+            `Cuota ${c.numero}, para el ${fechaLarga(c.vence)}: ${montoEnPesos(c.valor_centavos)}. Pagado: ${montoEnPesos(c.pagado_centavos)}.${sinPlata(c.id)}`,
         ),
       ],
     });

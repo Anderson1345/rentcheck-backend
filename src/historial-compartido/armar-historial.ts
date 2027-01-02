@@ -19,6 +19,11 @@ import { sumarDiasUTC, sumarMesesUTC } from '../common/fechas-contrato.util';
 import { hoyEnBogota } from '../common/hoy-bogota.util';
 import { puntualidad } from '../common/puntualidad.util';
 import { fechaFinParaEstadoCuenta } from '../common/terminacion.util';
+import {
+  contabanEn,
+  mesesDePrueba,
+  SELECT_PAGOS_DE_PRUEBA,
+} from '../pagos-en-linea/de-prueba';
 import type { OpinionDelArriendoDto } from '../opinion/dto';
 import { respuestasDe } from '../opinion/opinion.service';
 import { seVe } from '../opinion/reglas-opinion';
@@ -39,6 +44,8 @@ const SELECT = {
   pagos: {
     select: {
       ...SELECT_PARA_CUENTA.pagos.select,
+      ...SELECT_PAGOS_DE_PRUEBA.select,
+      es_de_prueba: true,
       fecha_reportada: true,
       creado_en: true,
     },
@@ -75,12 +82,27 @@ const enAcuerdoAlDia = (periodo: PeriodoEstadoCuenta): boolean =>
   !periodo.acuerdo.con_cuota_vencida &&
   faltaFueraDelAcuerdo(periodo) === 0;
 
-/** Con `puntualidad`, la misma del panel. Los que tienen un pago por revisar no cuentan todavía, como allá. */
+/**
+ * Con `puntualidad`, la misma del panel. Los que tienen un pago por revisar no cuentan todavía, como allá. Un mes que se pagó
+ * con algo de prueba no dice si la persona paga a tiempo: va aparte y no suma en lo demás (BK4 J6).
+ */
 export function contarMeses(
   contrato: Pick<Fila, keyof typeof SELECT_PARA_CUENTA>,
   hoy: Date,
 ): MesesPagadosDto {
-  const periodos = periodosDeContrato(contrato, hoy);
+  const dePrueba = mesesDePrueba(
+    contabanEn(
+      contrato.pagos.filter((p) => p.es_de_prueba),
+      new Date(),
+    ),
+  );
+  // Lo que todavía se debe se sigue debiendo, y lo que no ha vencido tampoco cuenta en lo demás.
+  const esDePrueba = (periodo: PeriodoEstadoCuenta) =>
+    periodo.estado === 'PAGADO' &&
+    periodo.fecha_limite < hoy &&
+    dePrueba.has(periodo.periodo.toISOString().slice(0, 7));
+  const todos = periodosDeContrato(contrato, hoy);
+  const periodos = todos.filter((periodo) => !esDePrueba(periodo));
   const { a_tiempo, total } = puntualidad(
     periodos.filter((periodo) => !enAcuerdoAlDia(periodo)),
     contrato.pagos.filter(
@@ -96,6 +118,7 @@ export function contarMeses(
     tarde: total - a_tiempo - debe,
     debe,
     en_acuerdo: periodos.filter(enAcuerdoAlDia).length,
+    de_prueba: todos.filter(esDePrueba).length,
   };
 }
 

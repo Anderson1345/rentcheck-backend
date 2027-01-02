@@ -6,6 +6,7 @@ import {
   requiereAceptarPolitica,
   SELECT_ACEPTACION_VIGENTE,
 } from '../legal/aceptacion-politica';
+import { EXPLICACION_PARA_QUIEN_ARRIENDA } from '../pagos-en-linea/textos';
 import { PrismaService } from '../prisma/prisma.service';
 import { ActualizarPerfilArrendadorDto } from './dto/actualizar-perfil-arrendador.dto';
 import { PerfilArrendadorDto } from './dto/perfil-arrendador.dto';
@@ -20,6 +21,7 @@ const CAMPOS_PERFIL = {
   foto_cedula_nit_url: true,
   llave_breb: true,
   matricula_arrendador: true,
+  acepta_pago_en_linea: true,
   creado_en: true,
   aceptaciones: SELECT_ACEPTACION_VIGENTE,
 } as const;
@@ -43,6 +45,7 @@ export class ArrendadorService {
     return {
       ...perfil,
       requiere_aceptar_politica: requiereAceptarPolitica(aceptaciones),
+      explicacion_pago_en_linea: EXPLICACION_PARA_QUIEN_ARRIENDA,
       foto_cedula_nit_url: await firmarFotoOpcional(
         this.almacenamiento,
         perfil.foto_cedula_nit_url,
@@ -70,7 +73,11 @@ export class ArrendadorService {
       cedula?: string;
       llave_breb?: string | null;
       matricula_arrendador?: string | null;
+      acepta_pago_en_linea?: boolean;
     } = {};
+    if (dto.acepta_pago_en_linea !== undefined) {
+      data.acepta_pago_en_linea = dto.acepta_pago_en_linea;
+    }
     if (dto.nombre !== undefined) data.nombre = dto.nombre;
     if (dto.telefono !== undefined) data.telefono = dto.telefono;
     if (dto.cedula !== undefined) data.cedula = dto.cedula;

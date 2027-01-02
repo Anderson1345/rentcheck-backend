@@ -14,6 +14,7 @@ import { InquilinoPanelService } from '../../inquilino-panel/inquilino-panel.ser
 import { TopeCanonService } from '../../tope-canon/tope-canon.service';
 import { formatearBaseLegalParaModelo } from '../../base-legal/formatear-base-legal';
 import { hoyEnBogota } from '../../common/hoy-bogota.util';
+import { conPlataDeVerdad } from '../plata-de-verdad';
 import {
   armarPrecargaArrendador,
   armarPrecargaInquilino,
@@ -148,7 +149,7 @@ export class HerramientasAsistenteService {
   ): Promise<Precarga> {
     if (contexto.rol === 'ARRENDADOR') {
       return armarPrecargaArrendador(
-        await this.panel.obtener(contexto.arrendadorId!),
+        conPlataDeVerdad(await this.panel.obtener(contexto.arrendadorId!)),
       );
     }
     return armarPrecargaInquilino(
@@ -200,7 +201,9 @@ export class HerramientasAsistenteService {
       let respuesta: ResultadoHerramienta;
       switch (nombre) {
         case 'resumen_panel': {
-          const panel = await this.panel.obtener(contexto.arrendadorId!);
+          const panel = conPlataDeVerdad(
+            await this.panel.obtener(contexto.arrendadorId!),
+          );
           const datos = mapearPanel(panel);
           const morososCompletos = Array.isArray(datos.morosos)
             ? datos.morosos
@@ -415,7 +418,9 @@ export class HerramientasAsistenteService {
           break;
         }
         case 'ingresos_del_anio': {
-          const panel = await this.panel.obtener(contexto.arrendadorId!);
+          const panel = conPlataDeVerdad(
+            await this.panel.obtener(contexto.arrendadorId!),
+          );
           respuesta = {
             ok: true,
             datos: mapearIngresosDelAnio(panel),

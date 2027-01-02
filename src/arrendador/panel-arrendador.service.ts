@@ -1,11 +1,14 @@
 import { Injectable } from '@nestjs/common';
-import { EstadoPago, EstadoSolicitudMantenimiento } from '@prisma/client';
+import {
+  EstadoPago,
+  EstadoSolicitudMantenimiento,
+  Prisma,
+} from '@prisma/client';
 import { hoyEnBogota } from '../common/hoy-bogota.util';
 import { anioIpcParaIncremento } from '../common/incremento-disponible.util';
 import { SELECT_EXTRAS_DE_CUENTA } from '../common/estado-cuenta.util';
 import {
   construirPanel,
-  type ContratoDelPanel,
   compararMeses,
   type ComparacionDeMeses,
   PanelArrendador,
@@ -16,12 +19,42 @@ import {
 } from '../common/por-decidir.util';
 import { PrismaService } from '../prisma/prisma.service';
 import {
+  type ContratoConMarcas,
+  dePruebaDelPanel,
+  sinLosDePrueba,
+} from './de-prueba-del-panel';
+import type { DePruebaDelPanelDto } from './dto/panel-arrendador.dto';
+import {
   pendientesPorResponder,
   type PendientesPorResponder,
 } from './pendientes-panel';
 
+const { acuerdos_pago, ...OTROS_EXTRAS } = SELECT_EXTRAS_DE_CUENTA;
+const { cuotas } = acuerdos_pago.select;
+/** Lo mismo de siempre y, en cada pago de una cuota, si es de prueba. */
+const EXTRAS_CON_MARCAS = {
+  ...OTROS_EXTRAS,
+  acuerdos_pago: {
+    ...acuerdos_pago,
+    select: {
+      ...acuerdos_pago.select,
+      cuotas: {
+        ...cuotas,
+        select: {
+          ...cuotas.select,
+          pagos: {
+            ...cuotas.select.pagos,
+            select: { ...cuotas.select.pagos.select, es_de_prueba: true },
+          },
+        },
+      },
+    },
+  },
+} as const satisfies Prisma.ContratoSelect;
+
 type PanelCompleto = PanelArrendador & {
   comparacion_12_meses: ComparacionDeMeses | null;
+  de_prueba: DePruebaDelPanelDto;
   pendientes: PendientesPorResponder & {
     contratos_por_decidir: ReturnType<typeof resumenPorDecidir>;
   };
@@ -69,7 +102,7 @@ export class PanelArrendadorService {
           dia_pago: true,
           canon_centavos: true,
           cuentas_desde: true,
-          ...SELECT_EXTRAS_DE_CUENTA,
+          ...EXTRAS_CON_MARCAS,
           ultimo_aumento_previo: true,
           terminacionAnticipadaSolicitada: true,
           terminacionAnticipadaSolicitadaPor: true,
@@ -101,6 +134,7 @@ export class PanelArrendadorService {
               monto_centavos: true,
               medio: true,
               concepto: true,
+              es_de_prueba: true,
               fecha_reportada: true,
             },
           },
@@ -147,7 +181,7 @@ export class PanelArrendadorService {
     ]);
 
     const direccionDe = new Map(inmuebles.map((i) => [i.id, i.direccion]));
-    const paraElPanel: ContratoDelPanel[] = contratos.map((c) => ({
+    const paraElPanel: ContratoConMarcas[] = contratos.map((c) => ({
       id: c.id,
       unidad_id: c.unidad_id,
       unidad: c.unidad.nombre,
@@ -175,30 +209,42 @@ export class PanelArrendadorService {
       acuerdos_pago: c.acuerdos_pago,
     }));
 
-    const panel = construirPanel(
-      {
-        contratos: paraElPanel,
-        inmuebles,
-        unidades: unidades.map((u) => ({
-          id: u.id,
-          nombre: u.nombre,
-          inmueble_id: u.inmueble_id,
-          inmueble_direccion: direccionDe.get(u.inmueble_id) ?? '',
-        })),
-        comprobantes_pendientes: comprobantesPendientes,
-        solicitudes: solicitudes.map((s) => ({
-          estado: s.estado,
-          urgencia: s.urgencia,
-          cantidad: s._count._all,
-        })),
-        ipc_configurado: ipc !== null,
-      },
-      hoy,
-      maximoMorosos,
+    const entradas = {
+      contratos: paraElPanel,
+      inmuebles,
+      unidades: unidades.map((u) => ({
+        id: u.id,
+        nombre: u.nombre,
+        inmueble_id: u.inmueble_id,
+        inmueble_direccion: direccionDe.get(u.inmueble_id) ?? '',
+      })),
+      comprobantes_pendientes: comprobantesPendientes,
+      solicitudes: solicitudes.map((s) => ({
+        estado: s.estado,
+        urgencia: s.urgencia,
+        cantidad: s._count._all,
+      })),
+      ipc_configurado: ipc !== null,
+    };
+    const panel = construirPanel(entradas, hoy, maximoMorosos);
+    const hayDePrueba = paraElPanel.some((c) =>
+      [
+        ...c.pagos,
+        ...c.acuerdos_pago.flatMap((a) => a.cuotas).flatMap((q) => q.pagos),
+      ].some((p) => p.es_de_prueba),
     );
     return {
       ...panel,
       comparacion_12_meses: compararMeses(panel.ultimos_12_meses, paraElPanel),
+      de_prueba: dePruebaDelPanel(
+        panel,
+        hayDePrueba
+          ? construirPanel(
+              { ...entradas, contratos: sinLosDePrueba(paraElPanel) },
+              hoy,
+            )
+          : undefined,
+      ),
       pendientes: {
         ...panel.pendientes,
         contratos_por_decidir: resumenPorDecidir(porDecidir, hoy),

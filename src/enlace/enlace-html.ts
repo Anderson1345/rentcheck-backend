@@ -12,6 +12,12 @@ import {
   medioEnTexto,
   montoEnPesos,
 } from '../recibo/formato-recibo';
+import {
+  avisoDePruebaHtml,
+  ESTILO_DE_PRUEBA,
+  NO_ENTRO_PLATA,
+  PAGO_DE_PRUEBA,
+} from '../recibo/marca-de-prueba';
 import { documento, escaparHtml } from '../recibo/verificacion-html';
 
 /** Lo que la página necesita. Los nombres llegan completos y aquí sale solo el primero. */
@@ -116,17 +122,22 @@ export function paginaEnlace(
   correccion?: Correccion,
 ): string {
   const anulado = pago.estado !== 'APROBADO';
-  const titulo = 'Recibo de pago del arriendo';
+  // Todo lo que se paga en línea es de prueba (BK4 J6).
+  const dePrueba = pago.medio === 'EN_LINEA';
+  const titulo = dePrueba
+    ? 'Recibo de un pago de prueba'
+    : 'Recibo de pago del arriendo';
   const quienRecibio = primerNombre(
     pago.recibido_por === null ? arrendador : pago.recibido_por,
   );
   const partes = [
+    dePrueba ? avisoDePruebaHtml(PAGO_DE_PRUEBA, NO_ENTRO_PLATA) : '',
     `<h1>${titulo}</h1>`,
     anulado
       ? '<p class="estado anulado">Anulado</p>\n<p>Este pago se anuló y el recibo ya no vale.</p>'
       : '',
     `<dl>
-${fila('Valor', montoEnPesos(pago.monto_centavos))}${fila('Qué cubre', loQueCubre(pago))}${fila('Fecha del pago', fechaLarga(pago.fecha_reportada))}${fila('Medio', pago.medio && medioEnTexto(pago.medio))}${fila('Quién recibió', quienRecibio)}${fila('Quién paga el arriendo', primerNombre(inquilino))}${fila('Quién arrienda', primerNombre(arrendador))}</dl>`,
+${fila('Valor', montoEnPesos(pago.monto_centavos))}${fila('Qué cubre', loQueCubre(pago))}${fila('Fecha del pago', fechaLarga(pago.fecha_reportada))}${fila('Medio', pago.medio && medioEnTexto(pago.medio))}${dePrueba ? '' : fila('Quién recibió', quienRecibio)}${fila('Quién paga el arriendo', primerNombre(inquilino))}${fila('Quién arrienda', primerNombre(arrendador))}</dl>`,
     datos.con_pdf
       ? `<a class="boton claro" href="/e/${escaparHtml(codigo)}/recibo.pdf">Descargar el recibo (PDF)</a>
 <p class="nota">El PDF trae nombres y la dirección. No lo reenvíes a otras personas.</p>`
@@ -140,6 +151,6 @@ ${fila('Valor', montoEnPesos(pago.monto_centavos))}${fila('Qué cubre', loQueCub
   return documento(
     titulo,
     partes.filter(Boolean).join('\n'),
-    ESTILOS_FORMULARIO,
+    dePrueba ? ESTILOS_FORMULARIO + ESTILO_DE_PRUEBA : ESTILOS_FORMULARIO,
   );
 }

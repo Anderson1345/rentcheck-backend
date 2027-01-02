@@ -36,6 +36,7 @@ import {
   comoLista,
   comoRegistro,
   fechaDeDia,
+  loDePrueba,
   numero,
   pesos,
   texto,
@@ -143,9 +144,17 @@ export function armarPrecargaArrendador(
       mes: texto(r.mes),
       ...pesos('esperado', recaudo.esperado_centavos),
       ...pesos('aprobado', recaudo.aprobado_centavos),
+      ...loDePrueba(
+        'aprobado_de_prueba',
+        comoRegistro(r.de_prueba).recaudo_aprobado_centavos,
+      ),
       ...pesos('en_revision', recaudo.en_revision_centavos),
       ...pesos('sin_reportar', recaudo.sin_reportar_centavos),
       ...pesos('ingresos_mes', r.ingresos_mes_centavos),
+      ...loDePrueba(
+        'ingresos_mes_de_prueba',
+        comoRegistro(r.de_prueba).ingresos_mes_centavos,
+      ),
     },
     mora: {
       contratos: numero(mora.contratos),

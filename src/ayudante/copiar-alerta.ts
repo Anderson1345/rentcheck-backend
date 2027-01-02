@@ -9,6 +9,10 @@ const { PAGOS, ARREGLOS, CONTRATOS } = PermisoAyudante;
 export const PERMISO_DE_ALERTA: Record<TipoAlerta, PermisoAyudante | null> = {
   PAGO_REPORTADO: PAGOS,
   INQUILINO_EN_MORA: PAGOS,
+  // Nadie los revisa, pero cambian lo que se debe: quien cobra tiene que saberlo para no cobrarlo otra vez.
+  PAGO_EN_LINEA_APROBADO: PAGOS,
+  PAGO_EN_LINEA_POR_ACLARAR: PAGOS,
+  PAGO_EN_LINEA_DEVUELTO: PAGOS,
 
   SOLICITUD_MANTENIMIENTO_CREADA: ARREGLOS,
   SOLICITUD_MANTENIMIENTO_SIN_ATENDER: ARREGLOS,
@@ -58,7 +62,7 @@ export const PERMISO_DE_ALERTA: Record<TipoAlerta, PermisoAyudante | null> = {
   PARTE_RECLAMADA: null,
   RECLAMO_RESPONDIDO: null,
 
-  // De la cuenta, del portal, de las opiniones y del pago en línea de prueba.
+  // De la cuenta, del portal y de las opiniones.
   INQUILINO_CERRO_CUENTA: null,
   INVITACION_ARRIENDO_MARCADA: null,
   INVITACION_ARRIENDO_TOMADA: null,
@@ -83,9 +87,6 @@ export const PERMISO_DE_ALERTA: Record<TipoAlerta, PermisoAyudante | null> = {
   OPINIONES_LISTAS: null,
   OPINION_RESPONDIDA: null,
   HISTORIAL_COMPARTIDO: null,
-  PAGO_EN_LINEA_APROBADO: null,
-  PAGO_EN_LINEA_POR_ACLARAR: null,
-  PAGO_EN_LINEA_DEVUELTO: null,
 
   // Solo le llegan a quien vive ahí.
   RECORDATORIO_PAGO_PROXIMO: null,
