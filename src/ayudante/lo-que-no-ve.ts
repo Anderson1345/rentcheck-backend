@@ -13,10 +13,11 @@ import { ayudaEnCurso } from './contexto';
 /**
  * Nunca le salen a quien ayuda, con ningún permiso: documentos de identidad, correos, los papeles que los llevan, la
  * matrícula, el avalúo y lo que lo revela (el tope legal es el 1 %), y los datos para recibir pagos. Por palabra y no por
- * lista: una columna nueva con uno de estos nombres queda tapada sin tocar nada.
+ * lista: una columna nueva con uno de estos nombres queda tapada sin tocar nada. Tampoco el id de quien vive ahí: es el mismo
+ * en todos sus contratos, y al hacer otro con un número diría si es el de esa persona (BK4 J7).
  */
 const NUNCA =
-  /cedula|documento|correo|contrasena|matricula|avaluo|valor_comercial|tope_(canon_)?centavos|recaudo|llave|fiador|pdf_contrato/i;
+  /cedula|documento|correo|contrasena|matricula|avaluo|valor_comercial|tope_(canon_)?centavos|recaudo|llave|fiador|pdf_contrato|^inquilino_id$/i;
 
 /** Para el `omit` de un contrato: a dónde se paga y quién lo respalda ni se leen si pide quien ayuda. */
 export const sinRecaudoNiFiador = () => {
@@ -56,6 +57,9 @@ export function seLeOculta(
   return NUNCA.test(campo) || (permiso !== null && !permisos.includes(permiso));
 }
 
+const esObjeto = (valor: unknown): valor is object =>
+  typeof valor === 'object' && valor !== null;
+
 /** La respuesta tal como saldría en JSON, con null en lo que esa persona no puede ver. */
 export function taparLoQueNoVe(
   respuesta: unknown,
@@ -65,9 +69,12 @@ export function taparLoQueNoVe(
   if (respuesta === undefined || respuesta instanceof StreamableFile) {
     return respuesta;
   }
-  return JSON.parse(JSON.stringify(respuesta), (campo, valor: unknown) =>
-    seLeOculta(campo, permisos, leyendo) ? null : valor,
-  ) as unknown;
+  return JSON.parse(JSON.stringify(respuesta), (campo, valor: unknown) => {
+    if (seLeOculta(campo, permisos, leyendo)) return null;
+    return campo === 'inquilino' && esObjeto(valor) && 'id' in valor
+      ? { ...valor, id: null }
+      : valor;
+  }) as unknown;
 }
 
 /**

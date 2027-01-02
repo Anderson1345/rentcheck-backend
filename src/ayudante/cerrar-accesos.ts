@@ -56,6 +56,10 @@ export async function cerrarAcceso(
   return true;
 }
 
+/** El aviso al dueño cuando alguien acepta. */
+export const yaTePuedeAyudar = (quien: string | null) =>
+  `${quien ?? 'Una persona'} ya te puede ayudar con tus arriendos.`;
+
 /**
  * La baja de una cuenta, en su transacción y con la cuenta ya bloqueada: cierra lo que siga vivo, por cualquiera de los dos
  * lados, y olvida cómo le decían a cada quien (BK4 J3).
@@ -86,6 +90,21 @@ export async function cerrarAccesosPorBaja(
       },
       ahora,
     );
+  }
+  // También en el aviso que lo decía.
+  const nombres = await tx.accesoAyudante.findMany({
+    where: { ...suyos, aceptado_en: { not: null }, nombre: { not: null } },
+    select: { arrendador_id: true, nombre: true },
+  });
+  for (const { arrendador_id, nombre } of nombres) {
+    await tx.alerta.updateMany({
+      where: {
+        arrendador_id,
+        tipo: TipoAlerta.AYUDANTE_ACEPTO,
+        mensaje: yaTePuedeAyudar(nombre),
+      },
+      data: { mensaje: yaTePuedeAyudar(null) },
+    });
   }
   await tx.accesoAyudante.updateMany({
     where: suyos,

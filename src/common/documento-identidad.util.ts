@@ -47,6 +47,14 @@ export const documentoSinNumero = () =>
     mensaje: 'Escribe también el número del documento.',
   });
 
+/** Sin nombrar el tipo guardado: a quien ayuda no se le dice (BK4 J3). */
+export const numeroDeOtroTipo = () =>
+  new BadRequestException({
+    codigo: 'DOCUMENTO_INVALIDO',
+    mensaje:
+      'Ese número no sirve para el tipo de documento que ya está guardado. Escribe también el tipo.',
+  });
+
 const PESOS_DEL_NIT = [3, 7, 13, 17, 19, 23, 29, 37, 41, 43];
 
 /** El de la DIAN, para un NIT de hasta 10 números. */
@@ -161,10 +169,5 @@ export function documentoCorregido(
   const bien = normalizado(tipo, numero.trim());
   if (bien !== null) return { numero: bien, tipo };
   if (llega.tipo_documento) throw documentoInvalido(tipo);
-  // Sin nombrar el tipo guardado: a quien ayuda no se le dice (BK4 J3).
-  throw new BadRequestException({
-    codigo: 'DOCUMENTO_INVALIDO',
-    mensaje:
-      'Ese número no sirve para el tipo de documento que ya está guardado. Escribe también el tipo.',
-  });
+  throw numeroDeOtroTipo();
 }

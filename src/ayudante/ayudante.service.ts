@@ -20,7 +20,7 @@ import type {
   InvitacionDeAyudaDto,
   InvitarAyudanteDto,
 } from './ayudante.dto';
-import { cerrarAcceso } from './cerrar-accesos';
+import { cerrarAcceso, yaTePuedeAyudar } from './cerrar-accesos';
 import { generarCodigoDeAyuda, huellaDeAyuda } from './codigo-ayuda';
 import type { AyudaEnCurso } from './contexto';
 
@@ -170,7 +170,7 @@ export class AyudanteService {
           await crearAlerta(tx, {
             arrendador_id: acceso.arrendador_id,
             tipo: TipoAlerta.AYUDANTE_ACEPTO,
-            mensaje: `${acceso.nombre} ya te puede ayudar con tus arriendos.`,
+            mensaje: yaTePuedeAyudar(acceso.nombre),
           });
           return paraQuienAyuda({ ...acceso, aceptado_en: ahora });
         });
