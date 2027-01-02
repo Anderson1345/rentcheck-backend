@@ -61,11 +61,9 @@ export class EventoPagoService {
     if (!leido.ok) return;
     const { datos } = leido;
 
-    // Lo que identifica al aviso: qué transacción, en qué estado y cuándo.
+    // Con todo lo que dice, también lo que la firma no cubre: uno alterado no ocupa el lugar del bueno.
     const { timestamp } = cuerpo as { timestamp: number };
-    const evento_id = huella(
-      [datos.transaccionId, datos.estado, timestamp].join('|'),
-    );
+    const evento_id = huella(JSON.stringify([datos, timestamp]));
     const { count } = await this.prisma.eventoPagoEnLinea.createMany({
       data: [
         {
