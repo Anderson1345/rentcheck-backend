@@ -209,3 +209,7 @@ export function avisoDe(
 
 export const avisar = (app: INestApplication<App>, cuerpo: object) =>
   request(app.getHttpServer()).post('/pagos-en-linea/evento').send(cuerpo);
+
+export interface PagosPorMes {
+  recibido_de_prueba_centavos: number;
+}

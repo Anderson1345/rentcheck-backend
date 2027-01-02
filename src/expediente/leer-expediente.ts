@@ -81,7 +81,8 @@ export const QUIEN: Record<RolSolicitante, string> = {
   INQUILINO: 'Quien vive ahí',
 };
 const ACTOR = { ...QUIEN, SISTEMA: 'RentCheck' };
-const HAY_DE_PRUEBA =
+/** Va en las secciones que nombran alguno; con ella, la portada también lo dice. */
+export const HAY_DE_PRUEBA =
   'Aquí hay pagos de prueba hechos en línea: no entró plata de verdad y no demuestran que se haya pagado. Cada uno lo dice.';
 export const RECONSTRUIDO =
   'Reconstruido con lo que ya estaba guardado: no se sabe quién ni a qué hora.';

@@ -11,7 +11,13 @@ import {
   MARGEN,
 } from '../recibo/pdf-comun';
 import { crearPdfConFotos, fotosEnDosColumnas } from '../recibo/pdf-con-fotos';
-import type { Cosa, Rango, SeccionLeida } from './leer-expediente';
+import { CON_PAGOS_DE_PRUEBA, franjaDePrueba } from '../recibo/marca-de-prueba';
+import {
+  type Cosa,
+  HAY_DE_PRUEBA,
+  type Rango,
+  type SeccionLeida,
+} from './leer-expediente';
 import { TITULO_DE_SECCION } from './secciones';
 
 export const LO_QUE_ES_EL_EXPEDIENTE =
@@ -128,6 +134,9 @@ function portada(doc: PDFKit.PDFDocument, datos: DatosDelExpediente): number {
     doc,
     `Lo pidió ${datos.lo_pidio.toLowerCase()} el ${fechaLargaBogota(datos.hecho_en)}. Trae lo que esa persona puede ver en la app.`,
   );
+  if (datos.secciones.some((s) => s.intro.includes(HAY_DE_PRUEBA))) {
+    doc.y = franjaDePrueba(doc, doc.y + 8, CON_PAGOS_DE_PRUEBA, HAY_DE_PRUEBA);
+  }
   doc.moveDown(0.8);
   escribir(doc, LO_QUE_ES_EL_EXPEDIENTE, {
     tamano: 9.5,

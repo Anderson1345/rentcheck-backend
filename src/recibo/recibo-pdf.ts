@@ -166,22 +166,21 @@ function dibujar(doc: PDFKit.PDFDocument, datos: DatosPdfRecibo): void {
       : datos.anotado_por === 'ARRENDADOR'
         ? 'Fecha del pago'
         : 'Fecha en que el inquilino reportó el pago',
-    fechaLarga(datos.fecha_reportada),
+    `${fechaLarga(datos.fecha_reportada)}${datos.es_de_prueba ? ', en línea' : ''}`,
   );
   const anotado = datos.lo_anoto
     ? `${datos.lo_anoto}, en nombre del arrendador`
     : `Lo anotó ${datos.anotado_por === 'ARRENDADOR' ? 'el arrendador' : 'el inquilino'}`;
-  if (datos.es_de_prueba) {
-    y = fila(doc, y, 'Medio de pago', 'En línea, de prueba.');
-  } else if (datos.medio) {
-    y = fila(
-      doc,
-      y,
-      'Medio de pago',
-      `${medioEnTexto(datos.medio)}. ${anotado}.`,
-    );
-  } else {
-    y = fila(doc, y, 'Registro', `${anotado}.`);
+  // En uno de prueba, la franja ya dice cómo se pagó: así cabe en una hoja.
+  if (!datos.es_de_prueba) {
+    y = datos.medio
+      ? fila(
+          doc,
+          y,
+          'Medio de pago',
+          `${medioEnTexto(datos.medio)}. ${anotado}.`,
+        )
+      : fila(doc, y, 'Registro', `${anotado}.`);
   }
   const manos = [
     ...(datos.entregado_por ? [`Entregó ${datos.entregado_por}.`] : []),
@@ -190,7 +189,7 @@ function dibujar(doc: PDFKit.PDFDocument, datos: DatosPdfRecibo): void {
   if (manos.length > 0) {
     y = fila(doc, y, 'Quién entregó y quién recibió', manos.join(' '));
   }
-  if (datos.descuento_centavos) {
+  if (datos.descuento_centavos && !datos.es_de_prueba) {
     y = fila(
       doc,
       y,
@@ -239,6 +238,7 @@ function dibujar(doc: PDFKit.PDFDocument, datos: DatosPdfRecibo): void {
   y += doc.heightOfString(datos.url_verificacion, { width: ANCHO }) + 14;
 
   // Leyenda.
+  if (datos.es_de_prueba && datos.anulado) return;
   linea(doc, y);
   y += 10;
   doc
