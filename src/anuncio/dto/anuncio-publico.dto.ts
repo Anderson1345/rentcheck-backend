@@ -5,6 +5,7 @@ import {
   RespaldoPedido,
   TipoUnidad,
 } from '@prisma/client';
+import { type EspacioDeFoto, ESPACIOS_DE_FOTO } from '../espacio-de-foto';
 import {
   CONCEPTOS_DEL_MES,
   type ConceptoDelMes,
@@ -55,6 +56,15 @@ export class FotoPublicaDto {
     description: 'La pequeña. Si no hay, es la misma de `url`.',
   })
   miniatura_url!: string | null;
+
+  @ApiProperty({
+    enum: ESPACIOS_DE_FOTO,
+    enumName: 'EspacioDeFoto',
+    nullable: true,
+    description:
+      'Qué muestra, si es uno de la lista. null si lo que se escribió no se reconoce: el texto nunca sale.',
+  })
+  espacio!: EspacioDeFoto | null;
 }
 
 export class AnuncioPublicoDto implements DatosPublicosDelLugar {
@@ -150,4 +160,19 @@ export class AnuncioPublicoDto implements DatosPublicosDelLugar {
     description: 'El primer nombre de quien arrienda. Nada más de esa persona.',
   })
   arrienda!: string;
+
+  @ApiProperty({
+    description:
+      'El lugar tiene algo que contar: un arriendo terminado o un arreglo resuelto. Es la misma regla del filtro `con_historia`; se abre en `GET /portal/anuncios/:codigo/historia`.',
+  })
+  con_historia!: boolean;
+
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description:
+      'Cuándo se publicó. Confirmarlo, pausarlo o cambiarle el precio no la mueve. null solo en la vista previa de algo que no se ha publicado.',
+  })
+  publicado_en!: Date | null;
 }

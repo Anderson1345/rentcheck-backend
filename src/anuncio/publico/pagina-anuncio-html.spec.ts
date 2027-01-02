@@ -32,7 +32,13 @@ const anuncio = (
   ciudad: 'Tunja',
   localidad: null,
   barrio: null,
-  fotos: [{ url: 'https://fotos.example/a.jpg?t=1&u=2', miniatura_url: null }],
+  fotos: [
+    {
+      url: 'https://fotos.example/a.jpg?t=1&u=2',
+      miniatura_url: null,
+      espacio: 'SALA',
+    },
+  ],
   metros_cuadrados: null,
   numero_habitaciones: null,
   numero_banos: null,
@@ -47,6 +53,8 @@ const anuncio = (
   libre_desde: null,
   al_mes: alMes(ARRIENDO),
   arrienda: 'Rosalba',
+  con_historia: false,
+  publicado_en: new Date(),
   ...datos,
 });
 

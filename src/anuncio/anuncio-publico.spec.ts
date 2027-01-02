@@ -10,6 +10,7 @@ const AHORA = new Date();
 const CARPETA = 'inmuebles/i1/unidades/u1/ficha/';
 const foto = (id: string, datos: object = {}) => ({
   id,
+  espacio: 'Sala',
   ruta: `${CARPETA}${id}.jpg`,
   miniatura_ruta: null as string | null,
   visible: true,
@@ -26,6 +27,7 @@ const fila = (unidad: object = {}, datos: object = {}): FilaAnuncioPublico => ({
   estado: 'PUBLICADO',
   confirmado_en: AHORA,
   oculto_en: null,
+  creado_en: AHORA,
   arrendador: { nombre: 'Rosalba Quintanilla' },
   unidad: {
     id: 'u1',
@@ -127,7 +129,7 @@ describe('armarAnuncioPublico', () => {
       fotos_ficha: [
         foto('a', { miniatura_ruta: `${CARPETA}mini.jpg` }),
         foto('escondida', { visible: false }),
-        foto('b'),
+        foto('b', { espacio: 'Cuarto de Eufrasia 3001234567' }),
         foto('ajena', { ruta: 'fotos-inventario/c1/x.jpg' }),
       ],
     });
@@ -135,10 +137,12 @@ describe('armarAnuncioPublico', () => {
       {
         url: `firmada:${CARPETA}a.jpg`,
         miniatura_url: `firmada:${CARPETA}mini.jpg`,
+        espacio: 'SALA',
       },
       {
         url: `firmada:${CARPETA}b.jpg`,
         miniatura_url: `firmada:${CARPETA}b.jpg`,
+        espacio: null,
       },
     ]);
     expect(rutasDelAnuncio(f)).toEqual([
