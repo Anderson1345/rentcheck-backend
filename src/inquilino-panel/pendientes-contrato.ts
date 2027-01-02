@@ -1,5 +1,6 @@
 import {
   ConceptoPago,
+  EstadoActaEntrega,
   EstadoPago,
   EstadoParte,
   Prisma,
@@ -10,6 +11,7 @@ import {
   type porResponder,
   SELECT_POR_RESPONDER_DEL_INQUILINO,
 } from '../common/por-responder';
+import { idsDeLasUltimas } from '../entrega/vista-entrega';
 import { textoDelMes } from '../servicio/al-dia.util';
 import { esDelUltimoReparto } from '../servicio/reparto/parte.util';
 import type { PendientesDelInquilinoDto } from './dto/contrato-lista-inquilino.dto';
@@ -26,6 +28,18 @@ export const SELECT_PAGO_POR_RESPONDER = {
 /** Va dentro de la lectura de los contratos: una consulta por tabla, no una por contrato. */
 export const SELECT_PENDIENTES_DEL_CONTRATO = {
   ...SELECT_POR_RESPONDER_DEL_INQUILINO,
+  // También las respondidas: una versión reemplazada sigue ENVIADA y solo se sabe mirando las otras (BK4 J1).
+  actas_entrega: {
+    where: { estado: { not: EstadoActaEntrega.EN_ARMADO } },
+    orderBy: [{ enviada_en: 'asc' }, { id: 'asc' }],
+    select: {
+      id: true,
+      momento: true,
+      version: true,
+      estado: true,
+      enviada_en: true,
+    },
+  },
   desacuerdos: {
     where: { resuelto_en: null },
     select: { id: true, pago_id: true, tipo: true, abierto_en: true },
@@ -96,6 +110,10 @@ export function pendientesDelContrato(
         p.respuesta_inquilino === null,
     )
     .sort((a, b) => a.creado_en.getTime() - b.creado_en.getTime());
+  const ultimas = idsDeLasUltimas(contrato.actas_entrega);
+  const entregas = contrato.actas_entrega.filter(
+    ({ id, estado }) => estado === EstadoActaEntrega.ENVIADA && ultimas.has(id),
+  );
   return {
     anulaciones_por_responder: resumirPendientes(
       contrato.anulaciones_paz_y_salvo,
@@ -106,7 +124,7 @@ export function pendientesDelContrato(
       resuelta_en: a.resuelta_en!,
     })),
     cobros_por_responder: suyos(espera.cobros),
-    entregas_por_responder: resumirPendientes(contrato.actas_entrega, (a) => ({
+    entregas_por_responder: resumirPendientes(entregas, (a) => ({
       acta_id: a.id,
       momento: a.momento,
       version: a.version,

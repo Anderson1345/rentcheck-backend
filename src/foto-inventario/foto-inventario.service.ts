@@ -11,8 +11,16 @@ import { randomUUID } from 'crypto';
 import { basename, extname } from 'path';
 import { AlmacenamientoService } from '../almacenamiento/almacenamiento.service';
 import { extensionDeRuta } from '../common/extension-de-ruta.util';
+import {
+  calcularHuellaDeCuerpo,
+  huellaDeArchivo,
+} from '../common/huella-idempotencia.util';
 import { bloquearContrato } from '../contrato/reglas-contrato';
 import { elArrendador, registrarHecho } from '../hecho/registrar-hecho';
+import {
+  type AlCrear,
+  IdempotenciaService,
+} from '../idempotencia/idempotencia.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CrearFotoInventarioDto } from './dto/crear-foto-inventario.dto';
 import { FotoInventarioDto } from './dto/fotos-desde-ficha.dto';
@@ -29,13 +37,50 @@ export class FotoInventarioService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly almacenamiento: AlmacenamientoService,
+    private readonly idempotencia: IdempotenciaService,
   ) {}
 
-  async crear(
+  /** La huella lleva el archivo: la misma clave con otra foto es otro contenido. */
+  crear(
     contratoId: string,
     arrendadorId: string,
     dto: CrearFotoInventarioDto,
     foto: Express.Multer.File,
+    clave?: string,
+  ) {
+    return this.idempotencia.unaVez(
+      clave
+        ? {
+            arrendadorId,
+            endpoint: 'POST /contratos/:id/fotos-inventario',
+            clave,
+            huella: calcularHuellaDeCuerpo({
+              contrato: contratoId,
+              momento: dto.momento,
+              zona: dto.zona,
+              foto: huellaDeArchivo(foto.buffer),
+            }),
+          }
+        : undefined,
+      {
+        repetir: async (id) =>
+          this.exponerUrlFirmada(
+            await this.prisma.fotoInventario.findUniqueOrThrow({
+              where: { id },
+            }),
+          ),
+        crear: (alCrear) =>
+          this.crearNueva(contratoId, arrendadorId, dto, foto, alCrear),
+      },
+    );
+  }
+
+  private async crearNueva(
+    contratoId: string,
+    arrendadorId: string,
+    dto: CrearFotoInventarioDto,
+    foto: Express.Multer.File,
+    alCrear: AlCrear,
   ) {
     const contrato = await this.prisma.contrato.findFirst({
       where: {
@@ -49,7 +94,7 @@ export class FotoInventarioService {
       );
     }
 
-    const rutaDestino = `fotos-inventario/${contratoId}/${Date.now()}-${this.sanitizarNombreArchivo(foto.originalname)}`;
+    const rutaDestino = `fotos-inventario/${contratoId}/${randomUUID()}-${this.sanitizarNombreArchivo(foto.originalname)}`;
 
     await this.almacenamiento.subirArchivo(
       foto.buffer,
@@ -68,6 +113,7 @@ export class FotoInventarioService {
             foto_ruta: rutaDestino,
           },
         });
+        await alCrear(tx, creada.id);
         await registrarHecho(tx, {
           tipo: 'FOTO_INVENTARIO_AGREGADA',
           contrato_id: contratoId,

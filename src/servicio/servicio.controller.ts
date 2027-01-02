@@ -65,6 +65,20 @@ export class ServicioController {
     private readonly alDia: AlDiaService,
   ) {}
 
+  @Get('inmuebles/:inmuebleId/servicios')
+  @ApiOperation({
+    summary: 'Quién paga cada servicio en todas las unidades del inmueble',
+    description:
+      'Cada una, igual que en `GET /inmuebles/:inmuebleId/unidades/:unidadId/servicios`.',
+  })
+  @ApiOkResponse({ type: [ServiciosDeUnidadDto] })
+  delInmueble(
+    @Param('inmuebleId', ParseIdPipe) inmuebleId: string,
+    @ArrendadorActual() arrendadorId: string,
+  ): Promise<ServiciosDeUnidadDto[]> {
+    return this.servicios.delInmueble(inmuebleId, arrendadorId);
+  }
+
   @Get('inmuebles/:inmuebleId/unidades/:unidadId/servicios')
   @ApiOperation({ summary: 'Quién paga cada servicio de la unidad' })
   @ApiOkResponse({ type: ServiciosDeUnidadDto })

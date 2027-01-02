@@ -3,6 +3,7 @@ import {
   ConflictException,
   Injectable,
   Logger,
+  NotFoundException,
 } from '@nestjs/common';
 import { firmarTolerante } from '../common/firma-tolerante';
 import {
@@ -29,8 +30,13 @@ import {
   prefijoFotoUnidad,
   reemplazarFoto,
 } from '../common/foto-perfil';
+import { calcularHuellaDeCuerpo } from '../common/huella-idempotencia.util';
 import { prefijoFotoFicha } from './ficha/ficha.util';
 import { bloquearUnidad } from '../contrato/reglas-contrato';
+import {
+  type AlCrear,
+  IdempotenciaService,
+} from '../idempotencia/idempotencia.service';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   centavosABigInt,
@@ -155,11 +161,39 @@ export class InmuebleService {
     private readonly prisma: PrismaService,
     private readonly almacenamiento: AlmacenamientoService,
     private readonly novedades: NovedadesDeAnuncio,
+    private readonly idempotencia: IdempotenciaService,
   ) {}
 
-  async crear(
+  /** Con la misma clave y el mismo cuerpo, el mismo inmueble: con mala señal la app lo vuelve a mandar (BK4 J1). */
+  crear(
     dto: CrearInmuebleDto,
     arrendadorId: string,
+    clave?: string,
+  ): Promise<{ valor: InmuebleConUnidadesConUrl; repetido: boolean }> {
+    return this.idempotencia.unaVez(
+      clave
+        ? {
+            arrendadorId,
+            endpoint: 'POST /inmuebles',
+            clave,
+            huella: calcularHuellaDeCuerpo(dto),
+          }
+        : undefined,
+      {
+        repetir: async (id) => {
+          const ya = await this.encontrarUno(id, arrendadorId);
+          if (!ya) throw new NotFoundException('Inmueble no encontrado.');
+          return ya;
+        },
+        crear: (alCrear) => this.crearNuevo(dto, arrendadorId, alCrear),
+      },
+    );
+  }
+
+  private async crearNuevo(
+    dto: CrearInmuebleDto,
+    arrendadorId: string,
+    alCrear: AlCrear,
   ): Promise<InmuebleConUnidadesConUrl> {
     const usoPrincipal = dto.uso_unidad_principal ?? UsoPermitido.RESIDENCIAL;
     if (usoPrincipal === UsoPermitido.RESIDENCIAL && !dto.estrato) {
@@ -203,6 +237,7 @@ export class InmuebleService {
           uso_permitido: usoPrincipal,
         },
       });
+      await alCrear(tx, inmueble.id);
 
       return tx.inmueble.findUniqueOrThrow({
         where: { id: inmueble.id },
@@ -351,36 +386,71 @@ export class InmuebleService {
     return respuesta;
   }
 
-  async crearUnidad(
+  crearUnidad(
     inmuebleId: string,
     dto: CrearUnidadDto,
     arrendadorId: string,
-  ): Promise<Prisma.UnidadGetPayload<object> | null> {
+    clave?: string,
+  ): Promise<{
+    valor: Prisma.UnidadGetPayload<object>;
+    repetido: boolean;
+  }> {
+    return this.idempotencia.unaVez(
+      clave
+        ? {
+            arrendadorId,
+            endpoint: 'POST /inmuebles/:id/unidades',
+            clave,
+            huella: calcularHuellaDeCuerpo({ inmueble: inmuebleId, ...dto }),
+          }
+        : undefined,
+      {
+        repetir: async (id) => {
+          const ya = await this.prisma.unidad.findFirst({
+            where: { id, inmueble: { arrendador_id: arrendadorId } },
+          });
+          if (!ya) throw new NotFoundException('Unidad no encontrada.');
+          return this.unidadConFotoFirmada(ya);
+        },
+        crear: (alCrear) =>
+          this.crearUnidadNueva(inmuebleId, dto, arrendadorId, alCrear),
+      },
+    );
+  }
+
+  private async crearUnidadNueva(
+    inmuebleId: string,
+    dto: CrearUnidadDto,
+    arrendadorId: string,
+    alCrear: AlCrear,
+  ): Promise<Prisma.UnidadGetPayload<object>> {
     const inmueble = await this.prisma.inmueble.findFirst({
       where: { id: inmuebleId, arrendador_id: arrendadorId },
     });
-    if (!inmueble) {
-      return null;
-    }
+    if (!inmueble) throw new NotFoundException('Inmueble no encontrado.');
     if (dto.uso_permitido === UsoPermitido.RESIDENCIAL) {
       validarCamposResidenciales(dto, true);
       if (inmueble.estrato === null) {
         throw errorEstratoRequerido();
       }
     }
-    const creada = await this.prisma.unidad.create({
-      data: {
-        inmueble_id: inmuebleId,
-        nombre: dto.nombre,
-        tipo: dto.tipo,
-        metros_cuadrados: dto.metros_cuadrados?.toString() ?? null,
-        numero_habitaciones: dto.numero_habitaciones ?? null,
-        numero_banos: dto.numero_banos ?? null,
-        canon_base_centavos: dto.canon_base_centavos,
-        ocupantes_maximos: dto.ocupantes_maximos ?? null,
-        acepta_mascotas: dto.acepta_mascotas,
-        uso_permitido: dto.uso_permitido,
-      },
+    const creada = await this.prisma.$transaction(async (tx) => {
+      const unidad = await tx.unidad.create({
+        data: {
+          inmueble_id: inmuebleId,
+          nombre: dto.nombre,
+          tipo: dto.tipo,
+          metros_cuadrados: dto.metros_cuadrados?.toString() ?? null,
+          numero_habitaciones: dto.numero_habitaciones ?? null,
+          numero_banos: dto.numero_banos ?? null,
+          canon_base_centavos: dto.canon_base_centavos,
+          ocupantes_maximos: dto.ocupantes_maximos ?? null,
+          acepta_mascotas: dto.acepta_mascotas,
+          uso_permitido: dto.uso_permitido,
+        },
+      });
+      await alCrear(tx, unidad.id);
+      return unidad;
     });
     return this.unidadConFotoFirmada(creada);
   }

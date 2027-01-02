@@ -34,6 +34,7 @@ import {
   IdempotenciaService,
 } from '../idempotencia/idempotencia.service';
 import type { UnidadDe } from '../inmueble/ficha/ficha.service';
+import { unidadesConHistoria } from '../portal/busqueda-sql';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   armarAnuncioPublico,
@@ -166,8 +167,13 @@ export class AnuncioService {
         descripcion: anuncio?.descripcion ?? null,
         arrendador: { nombre },
         unidad,
+        creado_en: anuncio?.creado_en ?? null,
       },
-      { ahora: new Date(), conUbicacion: anuncio === null },
+      {
+        ahora: new Date(),
+        conUbicacion: anuncio === null,
+        conHistoria: await unidadesConHistoria(this.prisma, [unidad.id]),
+      },
     );
   }
 
@@ -520,7 +526,13 @@ export class AnuncioService {
         ...SELECT_UNIDAD_PROPIA,
         anuncios: {
           where: { cerrado_en: null },
-          select: { id: true, codigo: true, titulo: true, descripcion: true },
+          select: {
+            id: true,
+            codigo: true,
+            titulo: true,
+            descripcion: true,
+            creado_en: true,
+          },
         },
       },
     });

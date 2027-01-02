@@ -107,14 +107,22 @@ const conHistoriaSql = (unidadId: Prisma.Sql): Prisma.Sql => Prisma.sql`(
     SELECT 1 FROM "SolicitudMantenimiento" s
     WHERE s.unidad_id = ${unidadId} AND s.estado = 'RESUELTO'))`;
 
-export async function tieneHistoria(
+/** De estas unidades, las que tienen historia. Una sola consulta. */
+export async function unidadesConHistoria(
+  db: Lector,
+  unidadIds: readonly string[],
+): Promise<Set<string>> {
+  if (unidadIds.length === 0) return new Set();
+  const filas = await db.$queryRaw<{ id: string }[]>`
+    SELECT l.id::text AS id FROM unnest(${unidadIds}::uuid[]) AS l(id)
+    WHERE ${conHistoriaSql(Prisma.sql`l.id`)}`;
+  return new Set(filas.map(({ id }) => id));
+}
+
+export const tieneHistoria = async (
   db: Lector,
   unidadId: string,
-): Promise<boolean> {
-  const [{ tiene }] = await db.$queryRaw<{ tiene: boolean }[]>`
-    SELECT ${conHistoriaSql(Prisma.sql`${unidadId}::uuid`)} AS tiene`;
-  return tiene;
-}
+): Promise<boolean> => (await unidadesConHistoria(db, [unidadId])).size > 0;
 
 /** Un lugar que trae un celular o una dirección no se muestra (`lugarPublico`), así que tampoco se puede buscar. */
 export const sePuedeBuscar = (lugar: string) => lugarPublico(lugar) !== null;

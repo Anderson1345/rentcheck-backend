@@ -29,6 +29,6 @@ import { ServicioController } from './servicio.controller';
     ReglaRepartoService,
     RepartoService,
   ],
-  exports: [AlDiaService, FacturaServicioService],
+  exports: [AlDiaService, FacturaServicioService, ServicioUnidadService],
 })
 export class ServicioModule {}

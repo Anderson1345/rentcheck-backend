@@ -171,10 +171,12 @@ export function razonDeFoto(
  * En orden. La primera es la que va en las listas y en la página. `conUbicacion` agrega las que todavía la traen: solo
  * para la vista previa, que nadie más ve, porque se limpian al publicar.
  */
-export function fotosQueSalen(
-  lugar: Lugar,
+export function fotosQueSalen<F extends Lugar['fotos_ficha'][number]>(
+  lugar: Pick<Lugar, 'id' | 'inmueble_id' | 'contratos'> & {
+    fotos_ficha: F[];
+  },
   { conUbicacion = false } = {},
-): Lugar['fotos_ficha'] {
+): F[] {
   // Solo lo que guardó la ficha en su carpeta: nunca un inventario, un daño, una factura ni un soporte.
   const prefijo = prefijoFotoFicha(lugar.inmueble_id, lugar.id);
   return lugar.fotos_ficha.filter((foto) => {

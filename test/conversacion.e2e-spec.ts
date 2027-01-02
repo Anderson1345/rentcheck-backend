@@ -152,6 +152,94 @@ describe('Conversaciones (BK3 H5)', () => {
       expect(await prueba.prisma.conversacion.count()).toBe(0);
     });
 
+    describe('cuántas personas y qué mascota (BK4 J1)', () => {
+      const CUANTAS = [
+        'personas must not be greater than 20',
+        'personas must not be less than 1',
+        'personas must be an integer number',
+      ];
+      const CUAL =
+        'mascota must be one of the following values: NO, GATO, PERRO, OTRA';
+      it.each<[string, object, string[]]>([
+        [
+          'sin ninguna',
+          { personas: undefined, mascota: undefined },
+          [...CUANTAS, CUAL],
+        ],
+        ['sin personas', { personas: undefined }, CUANTAS],
+        ['mascota en null', { mascota: null }, [CUAL]],
+      ])(
+        'en vivienda son obligatorias: %s, el 400 de siempre',
+        async (_, cambio, detalles) => {
+          const r = await preguntar(anuncio, persona, {
+            ...pregunta(),
+            ...cambio,
+          }).expect(400);
+          expect(r.body).toEqual({
+            statusCode: 400,
+            codigo: 'VALIDACION',
+            mensaje: 'Los datos enviados no son válidos.',
+            message: 'Los datos enviados no son válidos.',
+            detalles,
+          });
+          expect(await prueba.prisma.conversacion.count()).toBe(0);
+        },
+      );
+
+      it.each([
+        ['un local', { tipo: 'LOCAL', uso_permitido: 'COMERCIAL' }],
+        [
+          'un parqueadero',
+          { tipo: 'PARQUEADERO', uso_permitido: 'RESIDENCIAL' },
+        ],
+      ] as const)(
+        'en %s no se piden y, si llegan, no se guardan',
+        async (_, unidad) => {
+          await prueba.prisma.unidad.update({
+            where: { id: anuncio.unidadId },
+            data: unidad,
+          });
+          const { personas, mascota, ...sinEllas } = pregunta();
+          const otra = await quienBusca(e);
+          const ids = [
+            idDe(await preguntar(anuncio, persona, sinEllas).expect(201)),
+            idDe(
+              await preguntar(anuncio, otra, {
+                ...sinEllas,
+                personas,
+                mascota,
+              }).expect(201),
+            ),
+          ];
+          expect(
+            await prueba.prisma.conversacion.findMany({
+              select: { personas: true, mascota: true },
+            }),
+          ).toEqual([
+            { personas: null, mascota: null },
+            { personas: null, mascota: null },
+          ]);
+          for (const [i, quien] of [persona, otra].entries()) {
+            const nada = {
+              presentacion: {
+                personas: null,
+                mascota: null,
+                codeudor: 'LO_BUSCO',
+                mudanza_desde: enDias(20),
+              },
+            };
+            const suya = await e.get(
+              `/inquilino/conversaciones/${ids[i]}`,
+              quien.token,
+            );
+            expect(suya.body).toMatchObject(nada);
+            const laVe = await e.get(`/conversaciones/${ids[i]}`).expect(200);
+            expect(laVe.body).toMatchObject({ quien_busca: nada.presentacion });
+          }
+        },
+      );
+    });
+
     it('la misma clave devuelve la misma; con otro contenido, 422', async () => {
       const clave = randomUUID();
       const una = await preguntar(anuncio, persona)

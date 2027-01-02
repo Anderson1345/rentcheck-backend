@@ -169,7 +169,10 @@ export class SubirFacturaDto {
   )
   numero_cuenta?: string;
 
-  @TextoOpcional(MAXIMO_NUMERO, 'Con él se reconoce una factura repetida.')
+  @TextoOpcional(
+    MAXIMO_NUMERO,
+    'Con él se reconoce una factura repetida, sin contar espacios, puntos ni guiones: «G-1» y «G1» son la misma.',
+  )
   numero_factura?: string;
 
   @DiaOpcional('Hasta cuándo se puede pagar.')
@@ -243,7 +246,8 @@ export class FacturaServicioDto {
   @ApiProperty({ type: String, nullable: true })
   numero_cuenta!: string | null;
 
-  @ApiProperty({ type: String, nullable: true })
+  /** Como se escribió al subirla. */
+  @ApiProperty({ type: String, nullable: true, example: 'G-1' })
   numero_factura!: string | null;
 
   @ApiProperty({ type: String, format: 'date', nullable: true })

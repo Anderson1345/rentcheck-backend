@@ -17,6 +17,7 @@ import {
   RespuestaCrearContrato,
   RespuestaCrearInmueble,
 } from './helpers/crear-datos.helper';
+import { enDias } from './helpers/fechas.helper';
 import { limpiarBd } from './helpers/limpiar-bd';
 
 interface CuerpoError {
@@ -30,14 +31,6 @@ interface RecursoCreado {
 const CLAVE = 'clave-de-prueba-0001';
 const CREADO: number = HttpStatus.CREATED;
 const CONFLICTO: number = HttpStatus.CONFLICT;
-
-function ayerLocal(): string {
-  const fecha = new Date();
-  fecha.setDate(fecha.getDate() - 1);
-  const mes = String(fecha.getMonth() + 1).padStart(2, '0');
-  const dia = String(fecha.getDate()).padStart(2, '0');
-  return `${fecha.getFullYear()}-${mes}-${dia}`;
-}
 
 describe('Idempotency-Key (e2e)', () => {
   let app: INestApplication<App>;
@@ -226,7 +219,7 @@ describe('Idempotency-Key (e2e)', () => {
 
     const fallida = await enviarPago(inquilinoToken, contrato.id, {
       clave: CLAVE,
-      fechaReportada: ayerLocal(),
+      fechaReportada: enDias(-1),
     }).expect(HttpStatus.BAD_REQUEST);
     expect((fallida.body as CuerpoError).codigo).toBe(
       'FECHA_REPORTADA_ANTERIOR_A_INICIO',

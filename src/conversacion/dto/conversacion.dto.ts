@@ -33,6 +33,7 @@ export class MensajeDto {
 }
 
 export class PresentacionDto {
+  /** Como `mascota`, null si el lugar no es vivienda: ahí no se pregunta. */
   @ApiProperty({ type: Number, nullable: true, example: 2 })
   personas!: number | null;
 

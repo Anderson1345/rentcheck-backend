@@ -4,6 +4,7 @@ import { plantillaEsperadaParaUnidad } from '../contrato/plantilla-unidad';
 import { primerNombre } from '../enlace/enlace-html';
 import { datosDeFicha, noAplica } from '../inmueble/ficha/ficha.util';
 import type { AnuncioPublicoDto } from './dto/anuncio-publico.dto';
+import { espacioDeFoto } from './espacio-de-foto';
 import { datosEnTexto, lugarPublico } from './texto-con-datos';
 import { totalAlMes } from './total-al-mes';
 import {
@@ -21,8 +22,18 @@ export const SELECT_ANUNCIO_PUBLICO = {
   estado: true,
   confirmado_en: true,
   oculto_en: true,
+  creado_en: true,
   arrendador: { select: { nombre: true } },
-  unidad: { select: SELECT_LUGAR },
+  unidad: {
+    select: {
+      ...SELECT_LUGAR,
+      fotos_ficha: {
+        ...SELECT_LUGAR.fotos_ficha,
+        // Lo escribió una persona: solo se lee para `espacioDeFoto`.
+        select: { ...SELECT_LUGAR.fotos_ficha.select, espacio: true },
+      },
+    },
+  },
 } as const satisfies Prisma.AnuncioSelect;
 export type FilaAnuncioPublico = Prisma.AnuncioGetPayload<{
   select: typeof SELECT_ANUNCIO_PUBLICO;
@@ -31,7 +42,7 @@ export type FilaAnuncioPublico = Prisma.AnuncioGetPayload<{
 export type DatosDelAnuncio = Pick<
   FilaAnuncioPublico,
   'codigo' | 'titulo' | 'descripcion' | 'arrendador' | 'unidad'
->;
+> & { creado_en: Date | null };
 
 export const esVivienda = (
   unidad: Pick<Lugar, 'tipo' | 'uso_permitido'>,
@@ -76,6 +87,8 @@ export interface OpcionesDelCuerpo {
   maximoDeFotos?: number;
   /** Solo la vista previa: también las que se van a limpiar al publicar. */
   conUbicacion?: boolean;
+  /** Las unidades que tienen algo que contar (`unidadesConHistoria`). Solo falta donde ese dato no se muestra. */
+  conHistoria?: ReadonlySet<string>;
 }
 
 const fotosDelCuerpo = (
@@ -97,7 +110,7 @@ export const rutasDelAnuncio = (
 
 /**
  * El cuerpo que ve quien busca (R15 y R16): sale de la ficha en cada lectura y no tiene de dónde sacar nada privado, porque
- * `SELECT_ANUNCIO_PUBLICO` no lo lee. No firma archivos: recibe cómo convertir una ruta en dirección, para que una lista
+ * `SELECT_ANUNCIO_PUBLICO` no lo lee. Del espacio de una foto sale solo cuál de la lista es, nunca lo escrito. No firma archivos: recibe cómo convertir una ruta en dirección, para que una lista
  * los firme todos de una vez. Pura.
  */
 export function armarAnuncioPublico(
@@ -120,10 +133,13 @@ export function armarAnuncioPublico(
     ciudad: lugarPublico(unidad.inmueble.ciudad) ?? 'Colombia',
     localidad: lugarPublico(unidad.inmueble.localidad),
     barrio: lugarPublico(unidad.inmueble.barrio),
-    fotos: fotosDelCuerpo(fila, opciones).map(({ ruta, miniatura_ruta }) => ({
-      url: urlDe(ruta),
-      miniatura_url: urlDe(miniatura_ruta ?? ruta),
-    })),
+    fotos: fotosDelCuerpo(fila, opciones).map(
+      ({ ruta, miniatura_ruta, espacio }) => ({
+        url: urlDe(ruta),
+        miniatura_url: urlDe(miniatura_ruta ?? ruta),
+        espacio: espacioDeFoto(espacio),
+      }),
+    ),
     metros_cuadrados: ficha.metros_cuadrados,
     numero_habitaciones: ficha.numero_habitaciones,
     numero_banos: ficha.numero_banos,
@@ -139,5 +155,7 @@ export function armarAnuncioPublico(
     al_mes: totalAlMes(unidad),
     ...(esVivienda(unidad) ? { sin_deposito: true as const } : {}),
     arrienda: quienArrienda(fila.arrendador.nombre),
+    con_historia: opciones.conHistoria?.has(unidad.id) ?? false,
+    publicado_en: fila.creado_en,
   };
 }

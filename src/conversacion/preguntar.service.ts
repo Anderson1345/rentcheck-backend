@@ -12,7 +12,8 @@ import {
   RolSolicitante,
   TipoAlerta,
 } from '@prisma/client';
-import { SELECT_ANUNCIO_PUBLICO } from '../anuncio/anuncio-publico';
+import { validateSync } from 'class-validator';
+import { esVivienda, SELECT_ANUNCIO_PUBLICO } from '../anuncio/anuncio-publico';
 import { bloquearAnuncio } from '../anuncio/bloquear-anuncio';
 import { visibilidadDe } from '../anuncio/visibilidad';
 import { sumarDiasUTC } from '../common/fechas-contrato.util';
@@ -28,7 +29,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { bloqueoPropio, hayBloqueo } from '../reporte/bloqueo';
 import { avisarSiempre } from './avisar';
 import type { ConversacionDeQuienBuscaDto } from './dto/conversacion.dto';
-import type { PreguntarDto } from './dto/entrada.dto';
+import { type PreguntarDto, QuienVaAVivirDto } from './dto/entrada.dto';
 import { LeerConversacionesService } from './leer-conversaciones.service';
 
 export const MAXIMO_ABIERTAS = 10;
@@ -40,6 +41,25 @@ const demasiadas = (codigo: string, mensaje: string, maximo: number) =>
     { codigo, mensaje, detalles: { maximo } },
     HttpStatus.TOO_MANY_REQUESTS,
   );
+
+const noEsValido = (detalles: string[]) =>
+  new BadRequestException({
+    codigo: 'VALIDACION',
+    mensaje: 'Los datos enviados no son válidos.',
+    detalles,
+  });
+
+/** El mismo 400 que da el cuerpo cuando le falta un campo obligatorio. */
+function exigirQuienVaAVivir({ personas, mascota }: PreguntarDto) {
+  const quien = Object.assign(new QuienVaAVivirDto(), { personas, mascota });
+  const errores = validateSync(quien);
+  if (errores.length > 0) {
+    throw noEsValido(
+      errores.flatMap(({ constraints }) => Object.values(constraints ?? {})),
+    );
+  }
+  return quien;
+}
 
 /** Preguntar por un anuncio (BK3 H5): de ahí nace la conversación. */
 @Injectable()
@@ -61,11 +81,9 @@ export class PreguntarService {
       dto.mudanza_desde < hoy ||
       dto.mudanza_desde >= sumarDiasUTC(hoy, DIAS_PARA_MUDARSE)
     ) {
-      throw new BadRequestException({
-        codigo: 'VALIDACION',
-        mensaje: 'Los datos enviados no son válidos.',
-        detalles: ['mudanza_desde debe estar entre hoy y dentro de un año'],
-      });
+      throw noEsValido([
+        'mudanza_desde debe estar entre hoy y dentro de un año',
+      ]);
     }
     const { valor: id, repetido } = await this.idempotencia.unaVez(
       clave
@@ -97,7 +115,7 @@ export class PreguntarService {
   private async abrir(
     codigo: string,
     inquilinoId: string,
-    { mensaje, ...presentacion }: PreguntarDto,
+    dto: PreguntarDto,
     alCrear: AlCrear,
   ): Promise<string> {
     const anuncio = await this.prisma.anuncio.findUnique({
@@ -129,12 +147,17 @@ export class PreguntarService {
       if (!fila || !visibilidadDe(fila, ahora).se_ve) {
         throw anuncioNoDisponible();
       }
+      const quienVaAVivir = esVivienda(fila.unidad)
+        ? exigirQuienVaAVivir(dto)
+        : null;
       await this.exigirSinBloqueo(tx, anuncio.arrendador_id, inquilinoId);
       await this.exigirQueQuepa(tx, inquilinoId, ahora);
 
       const { id } = await tx.conversacion.create({
         data: {
-          ...presentacion,
+          ...quienVaAVivir,
+          codeudor: dto.codeudor,
+          mudanza_desde: dto.mudanza_desde,
           anuncio_id: anuncio.id,
           inquilino_id: inquilinoId,
           leida_inquilino_en: ahora,
@@ -142,7 +165,7 @@ export class PreguntarService {
           mensajes: {
             create: {
               autor: RolSolicitante.INQUILINO,
-              texto: mensaje,
+              texto: dto.mensaje,
               creado_en: ahora,
             },
           },

@@ -65,6 +65,26 @@ export class ServicioUnidadService {
     return this.vista(unidadId, unidad.servicios);
   }
 
+  /** Las de todas sus unidades, con una sola lectura (BK4 J1). */
+  async delInmueble(
+    inmuebleId: string,
+    arrendadorId: string,
+  ): Promise<ServiciosDeUnidadDto[]> {
+    const inmueble = await this.prisma.inmueble.findFirst({
+      where: { id: inmuebleId, arrendador_id: arrendadorId },
+      select: {
+        unidades: {
+          orderBy: [{ creado_en: 'asc' }, { id: 'asc' }],
+          select: { id: true, servicios: { select: SELECT_SERVICIO } },
+        },
+      },
+    });
+    if (!inmueble) throw new NotFoundException('Inmueble no encontrado');
+    return inmueble.unidades.map(({ id, servicios }) =>
+      this.vista(id, servicios),
+    );
+  }
+
   async verDelInquilino(
     contratoId: string,
     inquilinoId: string,

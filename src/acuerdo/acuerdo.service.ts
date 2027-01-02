@@ -18,12 +18,17 @@ import {
 } from '../common/acuerdo-cuenta.util';
 import type { RespuestaDeLaParte } from '../common/dto-respuesta-parte';
 import { hoyEnBogota } from '../common/hoy-bogota.util';
+import { calcularHuellaDeCuerpo } from '../common/huella-idempotencia.util';
 import { exigirInquilinoConCuenta } from '../common/inquilino-con-cuenta';
 import { exigirContratoDe, type QuienMira } from '../common/quien-mira';
 import { recalcularEstadoPagoContrato } from '../common/recalcular-estado-pago';
 import { sumar } from '../common/sumar';
 import { bloquearContrato } from '../contrato/reglas-contrato';
 import { quienEs, registrarHecho } from '../hecho/registrar-hecho';
+import {
+  type AlCrear,
+  IdempotenciaService,
+} from '../idempotencia/idempotencia.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { exigirSinPagosPorRevisar, leerDeuda } from './deuda-del-contrato';
 import { DocumentoAcuerdoService } from './documento-acuerdo.service';
@@ -65,6 +70,7 @@ export class AcuerdoService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly documentos: DocumentoAcuerdoService,
+    private readonly idempotencia: IdempotenciaService,
   ) {}
 
   async listar(
@@ -97,10 +103,41 @@ export class AcuerdoService {
     return this.plan(this.prisma, contratoId, dto);
   }
 
-  async proponer(
+  /** Con la misma clave y el mismo cuerpo no se propone otra vez: ni reemplaza la abierta ni avisa de nuevo (BK4 J1). */
+  proponer(
     contratoId: string,
     quien: QuienMira,
     dto: ProponerAcuerdoDto,
+    clave?: string,
+  ): Promise<{ valor: AcuerdoDto; repetido: boolean }> {
+    return this.idempotencia.unaVez(
+      clave
+        ? {
+            ...(quien.rol === RolSolicitante.ARRENDADOR
+              ? {
+                  arrendadorId: quien.id,
+                  endpoint: 'POST /contratos/:id/acuerdos',
+                }
+              : {
+                  inquilinoId: quien.id,
+                  endpoint: 'POST /inquilino/contratos/:id/acuerdos',
+                }),
+            clave,
+            huella: calcularHuellaDeCuerpo({ contrato: contratoId, ...dto }),
+          }
+        : undefined,
+      {
+        repetir: (id) => this.leer(id),
+        crear: (alCrear) => this.proponerNuevo(contratoId, quien, dto, alCrear),
+      },
+    );
+  }
+
+  private async proponerNuevo(
+    contratoId: string,
+    quien: QuienMira,
+    dto: ProponerAcuerdoDto,
+    alCrear: AlCrear,
   ): Promise<AcuerdoDto> {
     const id = await this.conContrato(contratoId, quien, async (tx) => {
       await exigirInquilinoConCuenta(tx, contratoId);
@@ -130,6 +167,7 @@ export class AcuerdoService {
         },
         select: { id: true },
       });
+      await alCrear(tx, creado.id);
       await registrarHecho(tx, {
         tipo: 'ACUERDO_PROPUESTO',
         contrato_id: contratoId,

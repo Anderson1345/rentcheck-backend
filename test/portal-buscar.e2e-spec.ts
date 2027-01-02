@@ -122,6 +122,103 @@ describe('Buscar en el portal (BK3 H4)', () => {
     });
   });
 
+  describe('con historia, cuándo se publicó y qué muestra cada foto (BK4 J1)', () => {
+    it('salen iguales en la vista previa, la lista, el detalle y comparar; lo escrito a mano no sale', async () => {
+      const nuevo = await unidadConFicha(e);
+      const previa = async ({ ruta }: { ruta: string }) =>
+        cuerpo<AnuncioPublicoDto>(
+          await e.get(`${ruta}/anuncio/vista-previa`).expect(200),
+        );
+      expect(await previa(nuevo)).toMatchObject({
+        con_historia: false,
+        publicado_en: null,
+        fotos: [{ espacio: 'SALA' }],
+      });
+
+      const creado_en = new Date(Date.now() - 3 * 86_400_000);
+      const uno = await anuncioPublicado(e, { creado_en }, nuevo);
+      const otro = await anuncioPublicado(e);
+      await e
+        .patch(`${otro.ruta}/fotos/${otro.fotoId}`, {
+          espacio: 'Rincón de Eufrasia',
+        })
+        .expect(200);
+      await prueba.prisma.solicitudMantenimiento.create({
+        data: {
+          unidad_id: otro.unidadId,
+          arrendador_id: e.arrendadorId,
+          inquilino_id: (await quienBusca(e)).id,
+          descripcion: 'Gotera',
+          urgencia: 'BAJO',
+          estado: 'RESUELTO',
+          anotada_por: 'ARRENDADOR',
+        },
+      });
+      const lista = await get('/portal/anuncios').expect(200);
+      const comparacion = await get(
+        `/portal/comparar?a=${uno.codigo}&b=${otro.codigo}`,
+      ).expect(200);
+      const { a, b } = cuerpo<ComparacionDto>(comparacion);
+      for (const [anuncio, comparado, esperado] of [
+        [
+          uno,
+          a,
+          {
+            con_historia: false,
+            publicado_en: creado_en.toISOString(),
+            fotos: [{ espacio: 'SALA' }],
+          },
+        ],
+        [otro, b, { con_historia: true, fotos: [{ espacio: null }] }],
+      ] as const) {
+        const detalle = await get(`/portal/anuncios/${anuncio.codigo}`);
+        expect(detalle.text).not.toContain('Eufrasia');
+        for (const visto of [
+          await previa(anuncio),
+          cuerpo<PaginaDeAnunciosDto>(lista).items.find(
+            ({ codigo }) => codigo === anuncio.codigo,
+          ),
+          cuerpo<AnuncioDetalleDto>(detalle),
+          comparado,
+        ]) {
+          expect(visto).toMatchObject(esperado);
+        }
+      }
+      expect(lista.text + comparacion.text).not.toContain('Eufrasia');
+
+      // Pausarlo y activarlo no lo vuelve nuevo.
+      await e.post(`/anuncios/${uno.id}/pausar`).expect(200);
+      await e.post(`/anuncios/${uno.id}/activar`).expect(200);
+      expect((await previa(uno)).publicado_en).toBe(creado_en.toISOString());
+    });
+
+    it('dice lo mismo que el filtro, con las mismas consultas para uno que para veinte', async () => {
+      const espia = jest.spyOn(Client.prototype, 'query');
+      const contar = async () => {
+        espia.mockClear();
+        const { items } = await buscar();
+        return [items.length, espia.mock.calls.length];
+      };
+      try {
+        await sembrar(1);
+        const [una, conUno] = await contar();
+        await sembrar(40, 31);
+        const [veinte, conVeinte] = await contar();
+        expect([una, veinte]).toEqual([1, 20]);
+        expect(conVeinte).toBe(conUno);
+      } finally {
+        espia.mockRestore();
+      }
+      for (const con_historia of [true, false]) {
+        const { items } = await buscar({ con_historia });
+        expect(items.length).toBeGreaterThan(3);
+        expect(new Set(items.map((i) => i.con_historia))).toEqual(
+          new Set([con_historia]),
+        );
+      }
+    });
+  });
+
   it('en la lista, una foto por anuncio; al abrirlo, todas. Los archivos se firman de una vez y se recuerdan', async () => {
     const lugar = await unidadConFicha(e);
     for (const espacio of ['Cocina', 'Baño']) {

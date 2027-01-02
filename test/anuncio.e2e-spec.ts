@@ -705,6 +705,7 @@ describe('Publicar un anuncio (BK3 H2)', () => {
       'fotos',
       'url',
       'miniatura_url',
+      'espacio',
       'metros_cuadrados',
       'numero_habitaciones',
       'numero_banos',
@@ -726,6 +727,8 @@ describe('Publicar un anuncio (BK3 H2)', () => {
       'origen',
       'sin_deposito',
       'arrienda',
+      'con_historia',
+      'publicado_en',
     ];
     /** Todas las llaves y todos los valores sueltos, a cualquier profundidad. */
     const recorrer = (
@@ -801,6 +804,7 @@ describe('Publicar un anuncio (BK3 H2)', () => {
       expect(await revisar()).toMatchObject({
         codigo: '',
         arrienda: 'Rosalba',
+        publicado_en: null,
       });
       const { codigo } = await publicado();
       const publico = await revisar();
@@ -816,6 +820,8 @@ describe('Publicar un anuncio (BK3 H2)', () => {
           {
             url: expect.any(String) as string,
             miniatura_url: expect.any(String) as string,
+            // «Cuarto de Eufrasia 3001234567» no es de la lista.
+            espacio: null,
           },
         ],
         metros_cuadrados: 54,
@@ -836,6 +842,9 @@ describe('Publicar un anuncio (BK3 H2)', () => {
         },
         sin_deposito: true,
         arrienda: 'Rosalba',
+        // Alguien vivió ahí; cuándo, no lo dice aquí.
+        con_historia: true,
+        publicado_en: expect.any(String) as string,
       });
     });
 
