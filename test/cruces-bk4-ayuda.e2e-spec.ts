@@ -121,6 +121,16 @@ describe('Cruces de la etapa 6: quien ayuda (BK4 J7)', () => {
     });
   });
 
+  it('si se cierra la cuenta de quien ayudaba, su nombre no sigue en los avisos del dueño', async () => {
+    const paola = await Ayudante.crear(prueba.app, dueno, ['PAGOS'], 'Paola');
+    await paola.cuenta
+      .post('/cuenta/baja', { contrasena: 'clave123', entiendo: true })
+      .expect(200);
+    for (const ruta of ['/alertas/feed', '/alertas', '/cuenta/mis-datos']) {
+      expect((await dueno.get(ruta).expect(200)).text).not.toContain('Paola');
+    }
+  });
+
   it('corregir un contrato del dueño no le da a quien ayuda un código para entrar a sus papeles', async () => {
     const { id } = await dueno.contrato({ inquilino_nuevo: persona(NUMERO) });
     const paola = await Ayudante.crear(prueba.app, dueno, ['CONTRATOS']);
