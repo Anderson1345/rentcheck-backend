@@ -50,21 +50,30 @@ export class EscribirMensajeDto {
   texto!: string;
 }
 
+const SOLO_EN_VIVIENDA =
+  'Obligatorio en vivienda. En un local o un parqueadero no se pregunta: si llega, no se guarda.';
+
 export class PreguntarDto {
-  @ApiProperty({
+  @ApiPropertyOptional({
     minimum: 1,
     maximum: MAXIMO_PERSONAS,
     example: 2,
-    description: 'Cuántas personas van a vivir.',
+    description: `Cuántas personas van a vivir. ${SOLO_EN_VIVIENDA}`,
   })
+  @IsOptional()
   @IsInt()
   @Min(1)
   @Max(MAXIMO_PERSONAS)
-  personas!: number;
+  personas?: number;
 
-  @ApiProperty({ enum: MascotaPresentacion, enumName: 'MascotaPresentacion' })
+  @ApiPropertyOptional({
+    enum: MascotaPresentacion,
+    enumName: 'MascotaPresentacion',
+    description: SOLO_EN_VIVIENDA,
+  })
+  @IsOptional()
   @IsEnum(MascotaPresentacion)
-  mascota!: MascotaPresentacion;
+  mascota?: MascotaPresentacion;
 
   @ApiProperty({ enum: CodeudorPresentacion, enumName: 'CodeudorPresentacion' })
   @IsEnum(CodeudorPresentacion)
@@ -89,6 +98,17 @@ export class PreguntarDto {
   @IsNotEmpty()
   @MaxLength(MAXIMO_TEXTO_MENSAJE)
   mensaje!: string;
+}
+
+/** Lo que en vivienda es obligatorio. Solo se sabe si es vivienda al leer el anuncio: por eso va aparte (BK4 J1). */
+export class QuienVaAVivirDto {
+  @IsInt()
+  @Min(1)
+  @Max(MAXIMO_PERSONAS)
+  personas!: number;
+
+  @IsEnum(MascotaPresentacion)
+  mascota!: MascotaPresentacion;
 }
 
 export class MarcarLeidaDto {

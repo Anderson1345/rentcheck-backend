@@ -30,7 +30,8 @@ const fila = (datos: Partial<FacturaLeida> = {}): FacturaLeida => ({
   mensaje_anulacion: null,
   ...datos,
 });
-const { vistaSinEnlaces } = FacturaServicioService.prototype;
+const vistaSinEnlaces = (factura: FacturaLeida) =>
+  FacturaServicioService.prototype.vistaSinEnlaces(factura);
 
 describe('El número de una factura se muestra como se escribió (BK4 J1)', () => {
   it('sale lo escrito, y el campo con que se guarda no', () => {
