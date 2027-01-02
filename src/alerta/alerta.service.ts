@@ -227,7 +227,7 @@ export class AlertaService {
 
   async marcarComoLeida(id: string, arrendadorId: string) {
     const alerta = await this.prisma.alerta.findFirst({
-      where: { id, arrendador_id: arrendadorId },
+      where: { id, arrendador_id: arrendadorId, ...DE_ACCESOS_VIVOS },
       select: { id: true },
     });
     if (!alerta) {

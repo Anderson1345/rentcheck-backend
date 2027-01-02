@@ -35,8 +35,8 @@ describe('Quien ayuda solo entra a lo marcado (e2e, BK4 J3)', () => {
     return acceso === undefined ? peticion : peticion.set('X-Ayudo-A', acceso);
   };
   const resultado = async (...args: Parameters<typeof pedir>) => {
-    const { status, body } = await pedir(...args);
-    return `${status} ${(body as { codigo?: string }).codigo}`;
+    const r = await pedir(...args);
+    return `${r.status} ${(r.body as { codigo?: string }).codigo}`;
   };
   const NO_PUEDES = '403 NO_LO_PUEDES_HACER';
   const NO_ESTA = '404 ACCESO_NO_ENCONTRADO';
@@ -125,8 +125,8 @@ describe('Quien ayuda solo entra a lo marcado (e2e, BK4 J3)', () => {
     const cuerpos = new Set<string>();
     for (const { ruta } of marcadas) {
       for (const [token, acceso] of malos) {
-        const { status, body } = await pedir(ruta, token, acceso);
-        cuerpos.add(`${status} ${JSON.stringify(body)}`);
+        const r = await pedir(ruta, token, acceso);
+        cuerpos.add(`${r.status} ${JSON.stringify(r.body)}`);
       }
     }
     expect([...cuerpos]).toHaveLength(1);
@@ -195,8 +195,7 @@ describe('Quien ayuda solo entra a lo marcado (e2e, BK4 J3)', () => {
   });
 
   it('sin el encabezado, su propia cuenta sigue siendo su cuenta', async () => {
-    const { body } = await paola.cuenta.get('/contratos').expect(200);
-    expect(body).toEqual([]);
+    expect((await paola.cuenta.get('/contratos').expect(200)).body).toEqual([]);
     expect((await paola.get('/contratos').expect(200)).body).toHaveLength(1);
   });
 });
