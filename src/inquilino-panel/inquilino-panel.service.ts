@@ -51,6 +51,7 @@ import {
 } from '../common/otros-cobros.util';
 import { aPagarDelMes } from '../common/valor-del-mes.util';
 import { sePagaDirecto } from '../pago/resolver-periodo-pago';
+import { MARCA_DE_PRUEBA, seHizoConPrueba } from '../pagos-en-linea/de-prueba';
 import { PrismaService } from '../prisma/prisma.service';
 import type { ContratoDeListaInquilinoDto } from './dto/contrato-lista-inquilino.dto';
 import {
@@ -89,11 +90,9 @@ const SELECT_CONTRATO_PORTAL = {
   // fecha_reportada y creado_en: la puntualidad (B-87) necesita la fecha del pago que completa el canon.
   pagos: {
     select: {
-      periodo: true,
+      ...MARCA_DE_PRUEBA,
       estado: true,
-      monto_centavos: true,
       medio: true,
-      concepto: true,
       fecha_reportada: true,
       creado_en: true,
     },
@@ -152,6 +151,9 @@ const SELECT_CONTRATO_LISTA = {
   },
 } as const satisfies Prisma.ContratoSelect;
 
+/** `de_prueba`: los que se pagaron con pagos en línea de prueba. No suman en los otros dos. */
+type PuntualidadDelPanel = Puntualidad & { de_prueba: number };
+
 type EstadoPagoPortal = 'al_dia' | 'en_mora' | 'pendiente';
 
 /** Un período del panel, con la referencia de pago que el inquilino escribe en su transferencia. */
@@ -179,7 +181,7 @@ export interface PanelContratoActivo {
   estado_pago: EstadoPagoPortal;
   proximo_periodo: PeriodoPanel | null;
   periodos_vencidos: DeudaVencidaPanel;
-  puntualidad: Puntualidad;
+  puntualidad: PuntualidadDelPanel;
 }
 
 export type PanelContrato =
@@ -195,7 +197,7 @@ export type PanelContrato =
       contratoFinalizado: true;
       estado: EstadoContrato;
       periodos_vencidos: DeudaVencidaPanel;
-      puntualidad: Puntualidad;
+      puntualidad: PuntualidadDelPanel;
     };
 
 @Injectable()
@@ -294,8 +296,10 @@ export class InquilinoPanelService {
     const periodos = this.periodosDe(contrato, hoy);
     const deuda = this.deudaVencida(contrato.id, periodos);
     // B-87: cuántos períodos ya vencidos se pagaron a tiempo (solo cuentan los pagos aprobados).
-    const puntual = puntualidad(
-      periodos,
+    // Uno con pagos de prueba va aparte: no dice si se pagó a tiempo (BK4 J6).
+    const conPrueba = seHizoConPrueba(contrato.pagos);
+    const cuenta = puntualidad(
+      periodos.filter((p) => !conPrueba(p)),
       contrato.pagos.filter(
         (pago) =>
           pago.estado === EstadoPago.APROBADO &&
@@ -303,6 +307,11 @@ export class InquilinoPanelService {
       ),
       hoy,
     );
+    const puntual = {
+      ...cuenta,
+      de_prueba: periodos.filter((p) => p.fecha_limite < hoy && conPrueba(p))
+        .length,
+    };
 
     // VENCIDO o TERMINADO (B-88): sigue siendo "finalizado", pero con lo que quedó debiendo, para
     // poder pagarlo (B-38). La fecha de terminación efectiva ya la respeta `periodosDe`.

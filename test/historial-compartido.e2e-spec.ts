@@ -54,7 +54,7 @@ describe('El historial que se comparte (BK4 J4, R24)', () => {
         localidad: 'Suba',
         barrio: DE_ANTES.barrio,
         meses: 12,
-        pagos: { a_tiempo: 8, tarde: 2, debe: 2, en_acuerdo: 0 },
+        pagos: { a_tiempo: 8, tarde: 2, debe: 2, en_acuerdo: 0, de_prueba: 0 },
         aviso: null,
         opinion: null,
       },
@@ -75,6 +75,7 @@ describe('El historial que se comparte (BK4 J4, R24)', () => {
       tarde: 2,
       debe: 0,
       en_acuerdo: 2,
+      de_prueba: 0,
     });
     // Pagada la primera cuota, el mes que cubrió sigue sin contar como tarde.
     const abono = {
@@ -87,6 +88,7 @@ describe('El historial que se comparte (BK4 J4, R24)', () => {
       tarde: 2,
       debe: 0,
       en_acuerdo: 2,
+      de_prueba: 0,
     });
     await prueba.prisma.cuotaAcuerdo.update({
       where: { id: cuotas[1].id },
@@ -97,6 +99,7 @@ describe('El historial que se comparte (BK4 J4, R24)', () => {
       tarde: 3,
       debe: 1,
       en_acuerdo: 0,
+      de_prueba: 0,
     });
   });
 

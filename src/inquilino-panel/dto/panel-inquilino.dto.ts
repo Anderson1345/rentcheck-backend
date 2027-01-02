@@ -47,6 +47,10 @@ export class PuntualidadDelPanelDto {
 
   @ApiProperty()
   total!: number;
+
+  /** Los que se pagaron, del todo o en parte, con pagos en línea de prueba: no suman en los otros dos. Dilo si no es cero. */
+  @ApiProperty({ example: 0 })
+  de_prueba!: number;
 }
 
 /** El arriendo está en curso. */

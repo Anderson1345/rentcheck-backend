@@ -138,7 +138,7 @@ export class PagoAnotadoController {
   @ApiConflictResponse({
     description:
       CONFLICTOS_POR_CONCEPTO +
-      '. Además: PAGO_POR_REVISAR (el mes tiene un reporte sin resolver; `detalles.pago_id`), POSIBLE_PAGO_DUPLICADO (ya hay uno aprobado del mismo mes y valor o, si no se dijo el mes, del mismo día y valor; `detalles.pago_id`; se repite con `confirmar_duplicado: true`), PERIODO_YA_PAGADO, SIN_PERIODOS_PENDIENTES, CONTRATO_NO_ACTIVO o SOLICITUD_EN_PROCESO.',
+      '. Además: PAGO_POR_REVISAR (el mes tiene un reporte sin resolver; `detalles.pago_id`), POSIBLE_PAGO_DUPLICADO (ya hay uno aprobado del mismo mes y valor o, si no se dijo el mes, del mismo día y valor; `detalles.pago_id`; se repite con `confirmar_duplicado: true`), PERIODO_YA_PAGADO, SIN_PERIODOS_PENDIENTES, CONTRATO_NO_ACTIVO, PAGO_EN_LINEA_EN_CURSO (se está pagando en línea) o SOLICITUD_EN_PROCESO.',
   })
   @ApiUnprocessableEntityResponse({
     description:

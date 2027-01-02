@@ -65,7 +65,7 @@ const Documentar = (
   );
 
 const DEL_PLAN =
-  'NO_SE_DEBE o DEUDA_CAMBIO (con la cuenta nueva en `detalles`), PAGO_POR_REVISAR o CONTRATO_NO_ACTIVO.';
+  'NO_SE_DEBE o DEUDA_CAMBIO (con la cuenta nueva en `detalles`), PAGO_POR_REVISAR, PAGO_EN_LINEA_EN_CURSO o CONTRATO_NO_ACTIVO.';
 const BAD_REQUEST = {
   description: 'VALIDACION o CUOTAS_INVALIDAS (`detalles.total_centavos`).',
 };
@@ -118,7 +118,7 @@ const Sobre = (
 const ACEPTAR = [
   'Aceptar el acuerdo',
   'Solo la otra parte, desde su cuenta y con `entiendo: true`. Queda vigente, sale el documento y, si había otro vigente, queda REEMPLAZADO.',
-  'RESPONDE_LA_OTRA_PARTE, PROPUESTA_CERRADA, DEUDA_CAMBIO (con la cuenta nueva en `detalles`), PAGO_POR_REVISAR o PRIMERA_CUOTA_VENCIDA.',
+  'RESPONDE_LA_OTRA_PARTE, PROPUESTA_CERRADA, DEUDA_CAMBIO (con la cuenta nueva en `detalles`), PAGO_POR_REVISAR, PAGO_EN_LINEA_EN_CURSO o PRIMERA_CUOTA_VENCIDA.',
 ] as const;
 const NO_ACEPTAR = [
   'No aceptar el acuerdo',
@@ -133,12 +133,12 @@ const RETIRAR = [
 const TERMINAR = [
   'Terminar el acuerdo, o pedirlo',
   'Quien arrienda lo termina de una vez si hay una cuota vencida. En los demás casos queda pedido (`terminar_pedido_por`) y sigue vigente hasta que el otro acepte. Al terminar, lo que falta vuelve a sus meses y lo pagado se queda donde cubrió.',
-  'ACUERDO_NO_VIGENTE, YA_SE_PIDIO o PAGO_POR_REVISAR.',
+  'ACUERDO_NO_VIGENTE, YA_SE_PIDIO, PAGO_POR_REVISAR o PAGO_EN_LINEA_EN_CURSO.',
 ] as const;
 const RESPONDER_TERMINAR = [
   'Responder si se termina el acuerdo',
   'Solo la otra parte. Con NO_ACEPTO sigue vigente.',
-  'ACUERDO_NO_VIGENTE, NADIE_LO_PIDIO, RESPONDE_LA_OTRA_PARTE o PAGO_POR_REVISAR.',
+  'ACUERDO_NO_VIGENTE, NADIE_LO_PIDIO, RESPONDE_LA_OTRA_PARTE, PAGO_POR_REVISAR o PAGO_EN_LINEA_EN_CURSO.',
 ] as const;
 const Documento = () =>
   applyDecorators(

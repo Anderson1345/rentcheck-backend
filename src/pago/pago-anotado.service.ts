@@ -35,7 +35,7 @@ import { ReciboService } from '../recibo/recibo.service';
 import { AnotarPagoDto } from './dto/anotar-pago.dto';
 import { PagoService } from './pago.service';
 import { SELECT_OTROS_COBROS } from '../common/otros-cobros.util';
-import { exigirSinPagoEnLinea } from '../pagos-en-linea/en-curso';
+import { exigirSinPagosEnLinea } from '../pagos-en-linea/en-curso';
 import { exigirNadaPorRevisar } from './por-revisar';
 import { periodoParaPago } from './resolver-periodo-pago';
 
@@ -168,7 +168,9 @@ export class PagoAnotadoService {
       cuota_id: dto.cuota_id ?? null,
     };
     await exigirNadaPorRevisar(cliente, { ...deLoMismo, periodo });
-    await exigirSinPagoEnLinea(cliente, contratoId, { ...deLoMismo, periodo });
+    await exigirSinPagosEnLinea(cliente, contratoId, [
+      { ...deLoMismo, periodo },
+    ]);
     if (!dto.confirmar_duplicado) {
       const repetido = await cliente.pago.findFirst({
         where: {

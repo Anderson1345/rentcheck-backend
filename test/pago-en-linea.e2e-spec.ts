@@ -2,6 +2,7 @@ import { Test } from '@nestjs/testing';
 import type { TipoAlerta, TipoHecho } from '@prisma/client';
 import { AppModule } from '../src/app.module';
 import { PagosEnLineaService } from '../src/pagos-en-linea/pagos-en-linea.service';
+import request from 'supertest';
 import { type AppDePrueba, levantarApp } from './helpers/app-de-prueba';
 import { Escenario, idDe, type Vinculado } from './helpers/escenario';
 import { enDias, primerDiaDelMes } from './helpers/fechas.helper';
@@ -265,7 +266,7 @@ describe('Pago en línea de prueba, con la pasarela de mentira (BK4 J6)', () => 
       const alla = await e.reportar(v, {
         monto_centavos: '1',
         ...cuerpo,
-      } as Record<string, string>);
+      });
       expect([alla.status, codigoDe(alla)]).toEqual([estado, codigo]);
     }
     await paga(v).empezar({ concepto: 'SALDO_ANTERIOR' });
@@ -546,22 +547,20 @@ describe('Pago en línea de prueba, con la pasarela de mentira (BK4 J6)', () => 
 
   describe('apagado', () => {
     it('sin la variable no se empieza nada, y lo que estaba en camino no se aprueba por ningún lado', async () => {
-      const aceptaAlla = new Escenario_(apagada, e);
+      const alla = request(apagada.app.getHttpServer());
       const v = await conDeuda();
+      const suyo = `Bearer ${v.inquilino}`;
       const p = await paga(v).empezar();
-      const r = await aceptaAlla
-        .post(
-          `/inquilino/contratos/${v.id}/pago-en-linea`,
-          {
-            concepto: 'SALDO_ANTERIOR',
-          },
-          v.inquilino,
-        )
+      const r = await alla
+        .post(`/inquilino/contratos/${v.id}/pago-en-linea`)
+        .set('Authorization', suyo)
+        .send({ concepto: 'SALDO_ANTERIOR' })
         .expect(409);
       expect(codigoDe(r)).toBe('PAGO_EN_LINEA_NO_DISPONIBLE');
       await pagina(p, apagada.app).enviar().expect(404);
-      await aceptaAlla
-        .get(`/inquilino/pagos-en-linea/${p.id}`, v.inquilino)
+      await alla
+        .get(`/inquilino/pagos-en-linea/${p.id}`)
+        .set('Authorization', suyo)
         .expect(200);
       await apagada.app.get(PagosEnLineaService).revisar();
       expect((await intento(p.id)).estado).toBe('CREADO');
@@ -572,15 +571,9 @@ describe('Pago en línea de prueba, con la pasarela de mentira (BK4 J6)', () => 
       ).toBeGreaterThanOrEqual(1);
       expect((await intento(p.id)).estado).toBe('VENCIDO');
       expect(await pagosDe(v.id)).toEqual([]);
-      const capacidades = async (app: AppDePrueba) =>
-        (
-          (await new Escenario_(app, e).get('/auth/capacidades').expect(200))
-            .body as { pagos_en_linea: object }
-        ).pagos_en_linea;
-      // La misma variable la leen las dos aquí: lo apagado se comprueba en `capacidades` y en la unitaria.
-      expect(await capacidades(prueba)).toEqual({
-        activo: true,
-        de_prueba: true,
+      const capacidades = await e.get('/auth/capacidades').expect(200);
+      expect(capacidades.body).toMatchObject({
+        pagos_en_linea: { activo: true, de_prueba: true },
       });
     });
 
@@ -849,24 +842,3 @@ describe('Pago en línea de prueba, con la pasarela de mentira (BK4 J6)', () => 
     configurar('de_mentira');
   });
 });
-
-/** Las mismas peticiones con el mismo token, pero a otra aplicación. */
-class Escenario_ {
-  constructor(
-    private readonly donde: AppDePrueba,
-    private readonly e: Escenario,
-  ) {}
-  get(...args: Parameters<Escenario['get']>) {
-    return Escenario.prototype.get.apply(this.como(), args);
-  }
-  post(...args: Parameters<Escenario['post']>) {
-    return Escenario.prototype.post.apply(this.como(), args);
-  }
-  private como(): Escenario {
-    return Object.assign(
-      Object.create(Escenario.prototype) as Escenario,
-      this.e,
-      { app: this.donde.app },
-    );
-  }
-}

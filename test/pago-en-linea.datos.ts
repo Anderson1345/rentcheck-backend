@@ -124,7 +124,10 @@ export class WompiFalso {
   private consecutivo = 0;
 
   constructor() {
-    globalThis.fetch = (destino, opciones) => {
+    globalThis.fetch = (
+      destino: string | URL | Request,
+      opciones?: RequestInit,
+    ) => {
       const url = destino instanceof Request ? destino.url : destino.toString();
       if (!url.includes('wompi.co')) return this.original(destino, opciones);
       this.pedidos.push({

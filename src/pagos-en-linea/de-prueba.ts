@@ -1,4 +1,5 @@
 import type { Prisma } from '@prisma/client';
+import type { PeriodoEstadoCuenta } from '../common/estado-cuenta.util';
 
 /*
  * Dónde hay un pago de prueba (BK4 J6): lo que necesitan los documentos, la puntualidad y las páginas públicas para no
@@ -53,6 +54,26 @@ export const mesesDePrueba = (pagos: PagoDePrueba[]): Set<string> =>
       .filter((p) => p.concepto === 'CANON' && p.periodo !== null)
       .map((p) => p.periodo!.toISOString().slice(0, 7)),
   );
+
+/** Para `select` de un contrato que además dice cómo se ha pagado: lo de siempre y lo que hace falta para apartar lo de prueba. */
+export const MARCA_DE_PRUEBA = {
+  ...SELECT_PAGOS_DE_PRUEBA.select,
+  es_de_prueba: true,
+} as const satisfies Prisma.PagoSelect;
+
+/** Si un mes de la cuenta se pagó, del todo o en parte, con pagos de prueba que hoy cuentan. */
+export function seHizoConPrueba(
+  pagos: (PagoDePrueba & { es_de_prueba: boolean })[],
+): (periodo: PeriodoEstadoCuenta) => boolean {
+  const meses = mesesDePrueba(
+    contabanEn(
+      pagos.filter((p) => p.es_de_prueba),
+      new Date(),
+    ),
+  );
+  return ({ estado, periodo }) =>
+    estado === 'PAGADO' && meses.has(periodo.toISOString().slice(0, 7));
+}
 
 /** Los de un contrato que contaban en ese instante. */
 export async function pagosDePruebaDe(

@@ -26,28 +26,47 @@ export const SIN_TERMINAR: EstadoIntentoPago[] = [
   EstadoIntentoPago.EN_PROCESO,
 ];
 
+/** Las columnas que dicen qué paga un intento. */
+const mismaCosa = ({
+  concepto,
+  periodo,
+  cobro_arreglo_id,
+  cuota_id,
+}: LoQueSePaga) => ({
+  concepto,
+  periodo: concepto === ConceptoPago.CANON ? periodo : null,
+  cobro_arreglo_id: cobro_arreglo_id ?? null,
+  cuota_id: cuota_id ?? null,
+});
+
+/** Uno que ya pasó su hora no cuenta, aunque nadie lo haya marcado todavía. */
+const enCurso = (ahora: Date) =>
+  ({
+    estado: { in: SIN_TERMINAR },
+    vence_en: { gt: ahora },
+  }) satisfies Prisma.IntentoPagoEnLineaWhereInput;
+
 /**
- * 409 si se está pagando lo mismo en línea. Uno que ya pasó su hora no cuenta, aunque nadie lo haya marcado todavía. Se
- * comprueba con el contrato bloqueado: un intento nuevo espera ese mismo bloqueo.
+ * 409 si algo de eso se está pagando en línea; `cualquierCuota`, también si es una cuota. Se comprueba con el contrato
+ * bloqueado: un intento nuevo espera ese mismo bloqueo.
  */
-export async function exigirSinPagoEnLinea(
+export async function exigirSinPagosEnLinea(
   cliente: Pick<Prisma.TransactionClient, 'intentoPagoEnLinea'>,
   contratoId: string,
-  { concepto, periodo, cobro_arreglo_id, cuota_id }: LoQueSePaga,
-  ahora = new Date(),
+  cuales: LoQueSePaga[],
+  { ahora = new Date(), cualquierCuota = false } = {},
 ): Promise<void> {
-  const enCurso = await cliente.intentoPagoEnLinea.count({
+  const cuantos = await cliente.intentoPagoEnLinea.count({
     where: {
       contrato_id: contratoId,
-      concepto,
-      periodo: concepto === ConceptoPago.CANON ? periodo : null,
-      cobro_arreglo_id: cobro_arreglo_id ?? null,
-      cuota_id: cuota_id ?? null,
-      estado: { in: SIN_TERMINAR },
-      vence_en: { gt: ahora },
+      ...enCurso(ahora),
+      OR: [
+        ...cuales.map(mismaCosa),
+        ...(cualquierCuota ? [{ concepto: ConceptoPago.CUOTA_ACUERDO }] : []),
+      ],
     },
   });
-  if (enCurso > 0) {
+  if (cuantos > 0) {
     throw new ConflictException({
       codigo: 'PAGO_EN_LINEA_EN_CURSO',
       mensaje:
@@ -55,6 +74,20 @@ export async function exigirSinPagoEnLinea(
     });
   }
 }
+
+/** Hay otro intento de pagar lo mismo que no ha terminado. */
+export const otroEnCurso = async (
+  tx: ClienteDeTransaccion,
+  intento: IntentoPagoEnLinea,
+): Promise<boolean> =>
+  (await tx.intentoPagoEnLinea.count({
+    where: {
+      contrato_id: intento.contrato_id,
+      id: { not: intento.id },
+      ...mismaCosa(intento),
+      ...enCurso(new Date()),
+    },
+  })) > 0;
 
 export const intentoEnHecho = ({
   concepto,

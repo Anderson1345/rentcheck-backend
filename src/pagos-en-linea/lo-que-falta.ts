@@ -149,7 +149,8 @@ export async function porQueNoSePuede(
     if (codigo === 'CONTRATO_NO_ACTIVO') {
       return MotivoPorAclarar.CONTRATO_NO_SIGUE;
     }
-    return falta === 0
+    // Lo que pasó a un acuerdo no se pagó: ahora se debe por cuotas.
+    return falta === 0 && !codigo?.endsWith('EN_ACUERDO')
       ? MotivoPorAclarar.YA_ESTABA_PAGADO
       : MotivoPorAclarar.CAMBIO_LO_QUE_FALTA;
   }

@@ -161,13 +161,13 @@ export function pdfDeCierre(
       );
       for (const pago of cierre.pagos) {
         const respaldo = [
-          pago.es_de_prueba ? 'no entró plata de verdad' : null,
+          pago.medio === 'EN_LINEA' ? 'no entró plata de verdad' : null,
           pago.con_comprobante ? 'con comprobante' : 'sin comprobante',
           pago.recibo === null ? null : `recibo número ${pago.recibo}`,
         ];
         renglon(
           doc,
-          `Pago ${pago.es_de_prueba ? 'de prueba ' : ''}de ${montoEnPesos(pago.monto_centavos)} del ${deDia(pago.fecha)}: ${ESTADO_PAGO[pago.estado]}.`,
+          `Pago ${pago.medio === 'EN_LINEA' ? 'de prueba ' : ''}de ${montoEnPesos(pago.monto_centavos)} del ${deDia(pago.fecha)}: ${ESTADO_PAGO[pago.estado]}.`,
           respaldo.filter(Boolean).join(', '),
         );
       }

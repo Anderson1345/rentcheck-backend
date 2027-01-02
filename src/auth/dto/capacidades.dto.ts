@@ -21,7 +21,7 @@ export class CapacidadPagosEnLineaDto {
   activo!: boolean;
 
   /** Siempre true: son una demostración y no mueven plata. */
-  @ApiProperty({ enum: [true] })
+  @ApiProperty({ type: Boolean, example: true })
   de_prueba!: true;
 }
 

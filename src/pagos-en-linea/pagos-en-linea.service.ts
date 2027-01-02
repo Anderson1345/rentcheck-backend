@@ -42,7 +42,7 @@ import type {
   PorAclararDto,
 } from './dto';
 import {
-  exigirSinPagoEnLinea,
+  exigirSinPagosEnLinea,
   intentoEnHecho,
   noPaso,
   SIN_TERMINAR,
@@ -62,8 +62,13 @@ import { NO_ENTRA_PLATA, porQuePorAclarar } from './textos';
 export const MINUTOS_PARA_PAGAR = 30;
 /** Cada cuánto, como mucho, se le pregunta al proveedor por el mismo pago cuando la app consulta. */
 const SEGUNDOS_ENTRE_CONSULTAS = 10;
-/** Un pago que venció aquí puede aprobarse después allá: se sigue preguntando por él estos días. */
-const DIAS_DESPUES_DE_VENCER = 3;
+/** Lo que terminó aquí puede cambiar allá (se aprueba tarde o lo devuelven): se sigue preguntando por él estos días. */
+const DIAS_DESPUES = 3;
+/** Terminó sin pago, pero todavía puede aprobarse. */
+const SIN_PAGO: EstadoIntentoPago[] = [
+  EstadoIntentoPago.VENCIDO,
+  EstadoIntentoPago.RECHAZADO,
+];
 const MAXIMO_POR_TAREA = 300;
 /** Si el proveedor no contesta tantas veces seguidas, la tarea no le pregunta más ese día. */
 const FALLOS_SEGUIDOS = 3;
@@ -184,7 +189,7 @@ export class PagosEnLineaService {
           cuota_id: dto.cuota_id ?? null,
         };
         const deLoMismo = { ...quePaga, periodo: periodo_del_pago };
-        await exigirSinPagoEnLinea(tx, contratoId, deLoMismo, ahora);
+        await exigirSinPagosEnLinea(tx, contratoId, [deLoMismo], { ahora });
         // `POST /pagos` cambia un reporte sin revisar por el nuevo. Aquí no: el comprobante puede ser de plata de verdad.
         await exigirNadaPorRevisar(
           tx,
@@ -342,27 +347,27 @@ export class PagosEnLineaService {
   }
 
   /**
-   * Para la tarea diaria: pregunta por lo que no terminó y marca lo que se pasó de hora. Con los pagos apagados no pregunta
+   * Para la tarea diaria: pregunta por lo que no terminó y por lo que terminó hace poco, y marca lo que se pasó de hora. Con los pagos apagados no pregunta
    * ni aprueba nada; solo vence. Uno que falle no detiene a los demás.
    */
   async revisar(
     ahora = new Date(),
   ): Promise<{ revisados: number; vencidos: number; errores: number }> {
-    const desde = new Date(
-      ahora.getTime() - DIAS_DESPUES_DE_VENCER * 86_400_000,
-    );
+    const desde = new Date(ahora.getTime() - DIAS_DESPUES * 86_400_000);
     const intentos = await this.prisma.intentoPagoEnLinea.findMany({
       where: {
         OR: [
           { estado: { in: SIN_TERMINAR } },
           {
-            estado: EstadoIntentoPago.VENCIDO,
+            estado: { in: [...SIN_PAGO, EstadoIntentoPago.APROBADO] },
+            devuelto_en: null,
             proveedor: ProveedorPagoEnLinea.WOMPI_PRUEBAS,
             resuelto_en: { gte: desde },
           },
         ],
       },
-      orderBy: [{ creado_en: 'asc' }, { id: 'asc' }],
+      // Primero lo que no ha terminado: así está en la lista de estados.
+      orderBy: [{ estado: 'asc' }, { creado_en: 'asc' }, { id: 'asc' }],
       take: MAXIMO_POR_TAREA,
     });
     const cuenta = { revisados: 0, vencidos: 0, errores: 0 };
@@ -409,10 +414,9 @@ export class PagosEnLineaService {
     sinPausa = false,
   ): Promise<void> {
     const reciente =
-      intento.estado === EstadoIntentoPago.VENCIDO &&
+      SIN_PAGO.includes(intento.estado) &&
       intento.resuelto_en !== null &&
-      Date.now() - intento.resuelto_en.getTime() <
-        DIAS_DESPUES_DE_VENCER * 86_400_000;
+      Date.now() - intento.resuelto_en.getTime() < DIAS_DESPUES * 86_400_000;
     const sinTerminar = SIN_TERMINAR.includes(intento.estado);
     if (!sinTerminar && !reciente) return;
     try {
@@ -456,9 +460,11 @@ export class PagosEnLineaService {
       return;
     }
     const { llaves } = this.config;
-    const dicho = intento.transaccion_id
-      ? await consultarTransaccion(intento.transaccion_id, llaves)
-      : await consultarReferencia(intento.referencia, llaves);
+    // Si una no pasó, en la misma página se pudo intentar otra vez: se pregunta por todas las de esa referencia.
+    const dicho =
+      intento.transaccion_id && !SIN_PAGO.includes(intento.estado)
+        ? await consultarTransaccion(intento.transaccion_id, llaves)
+        : await consultarReferencia(intento.referencia, llaves);
     if (dicho?.referencia === intento.referencia) {
       await this.resolver.aplicar(dicho);
     }

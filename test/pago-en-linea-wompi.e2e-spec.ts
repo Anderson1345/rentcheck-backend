@@ -288,7 +288,9 @@ describe('Pago en línea con la pasarela de pruebas de Wompi (BK4 J6)', () => {
     const { v, p } = await empezado();
     const t = wompi.pagar(p.direccion_para_pagar!);
     wompi.caido = true;
-    await avisar(prueba.app, avisoDe(t)).expect(200);
+    // Wompi repite un aviso solo si no le contestan 200. Con la firma mala no hay nada que repetir.
+    await avisar(prueba.app, avisoDe(t)).expect(503, { recibido: false });
+    await avisar(prueba.app, avisoDe(t, { secreto: 'otro' })).expect(200);
     expect((await paga(v).ver(p.id)).estado).toBe('CREADO');
     expect(codigoDe(await paga(v).cancelar(p.id).expect(503))).toBe(
       'PASARELA_SIN_RESPUESTA',
@@ -526,7 +528,7 @@ describe('Pago en línea con la pasarela de pruebas de Wompi (BK4 J6)', () => {
           )
           .expect(201);
         await devolver(t);
-        const visto = (await paga(v).ver(p.id)) as PagoEnLinea;
+        const visto = await paga(v).ver(p.id);
         expect(visto).toMatchObject({
           estado: 'APROBADO',
           por_aclarar: { motivo: 'DEVUELTO_CON_PAZ_Y_SALVO' },

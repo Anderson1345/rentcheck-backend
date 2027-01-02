@@ -19,11 +19,7 @@ import { sumarDiasUTC, sumarMesesUTC } from '../common/fechas-contrato.util';
 import { hoyEnBogota } from '../common/hoy-bogota.util';
 import { puntualidad } from '../common/puntualidad.util';
 import { fechaFinParaEstadoCuenta } from '../common/terminacion.util';
-import {
-  contabanEn,
-  mesesDePrueba,
-  SELECT_PAGOS_DE_PRUEBA,
-} from '../pagos-en-linea/de-prueba';
+import { MARCA_DE_PRUEBA, seHizoConPrueba } from '../pagos-en-linea/de-prueba';
 import type { OpinionDelArriendoDto } from '../opinion/dto';
 import { respuestasDe } from '../opinion/opinion.service';
 import { seVe } from '../opinion/reglas-opinion';
@@ -44,8 +40,7 @@ const SELECT = {
   pagos: {
     select: {
       ...SELECT_PARA_CUENTA.pagos.select,
-      ...SELECT_PAGOS_DE_PRUEBA.select,
-      es_de_prueba: true,
+      ...MARCA_DE_PRUEBA,
       fecha_reportada: true,
       creado_en: true,
     },
@@ -90,17 +85,10 @@ export function contarMeses(
   contrato: Pick<Fila, keyof typeof SELECT_PARA_CUENTA>,
   hoy: Date,
 ): MesesPagadosDto {
-  const dePrueba = mesesDePrueba(
-    contabanEn(
-      contrato.pagos.filter((p) => p.es_de_prueba),
-      new Date(),
-    ),
-  );
-  // Lo que todavía se debe se sigue debiendo, y lo que no ha vencido tampoco cuenta en lo demás.
+  const conPrueba = seHizoConPrueba(contrato.pagos);
+  // Lo que no ha vencido tampoco cuenta en lo demás.
   const esDePrueba = (periodo: PeriodoEstadoCuenta) =>
-    periodo.estado === 'PAGADO' &&
-    periodo.fecha_limite < hoy &&
-    dePrueba.has(periodo.periodo.toISOString().slice(0, 7));
+    periodo.fecha_limite < hoy && conPrueba(periodo);
   const todos = periodosDeContrato(contrato, hoy);
   const periodos = todos.filter((periodo) => !esDePrueba(periodo));
   const { a_tiempo, total } = puntualidad(

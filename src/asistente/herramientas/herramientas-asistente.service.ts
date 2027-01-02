@@ -57,6 +57,7 @@ import {
   mapearContratosArrendador,
   mapearContratosInquilino,
   mapearDocumentos,
+  loDePrueba,
   mapearEstadoCuenta,
   mapearPagos,
   mapearPanel,
@@ -296,7 +297,10 @@ export class HerramientasAsistenteService {
           );
           respuesta = {
             ok: true,
-            datos: mapearEstadoCuenta(estado),
+            datos: {
+              ...mapearEstadoCuenta(estado),
+              ...loDePrueba('pagado_de_prueba', de?.de_prueba_centavos),
+            },
             acciones: [
               crearAccion(
                 'ABRIR_PANTALLA',
@@ -463,7 +467,10 @@ export class HerramientasAsistenteService {
           );
           respuesta = {
             ok: true,
-            datos: mapearEstadoCuenta(estado),
+            datos: {
+              ...mapearEstadoCuenta(estado),
+              ...loDePrueba('pagado_de_prueba', de?.de_prueba_centavos),
+            },
             acciones: [
               crearAccion(
                 'ABRIR_PANTALLA',

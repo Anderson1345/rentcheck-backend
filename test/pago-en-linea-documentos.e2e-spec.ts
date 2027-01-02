@@ -139,9 +139,6 @@ describe('Ningún documento de un pago de prueba se confunde con uno real (BK4 J
       [dePrueba, true],
       [deVerdad, false],
     ] as const) {
-      expect(
-        (await l.e.get(`/pagos/${l.pagos[0]}/recibo`).expect(200)).body,
-      ).toMatchObject({ es_de_prueba });
       const lista = (
         await l.e
           .get(`/inquilino/contratos/${l.v.id}/recibos`, l.v.inquilino)
@@ -253,11 +250,11 @@ describe('Ningún documento de un pago de prueba se confunde con uno real (BK4 J
           await l.e.get(`${base}/meses/${mes}/cierre`, token).expect(200)
         ).body as {
           con_pagos_de_prueba: boolean;
-          pagos: { es_de_prueba: boolean }[];
+          pagos: { medio: string }[];
         };
         expect(cierre.con_pagos_de_prueba).toBe(l === dePrueba);
-        expect(cierre.pagos.map((p) => p.es_de_prueba)).toEqual([
-          l === dePrueba,
+        expect(cierre.pagos.map((p) => p.medio)).toEqual([
+          l === dePrueba ? 'EN_LINEA' : 'TRANSFERENCIA',
         ]);
         const { items } = (
           await l.e.get(`${base}/historia?limite=50`, token).expect(200)

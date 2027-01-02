@@ -59,7 +59,7 @@ class LoQueVenLosDosDto {
   valor_centavos!: number;
 
   /** Siempre `true`: no entra plata de verdad. Dilo donde lo muestres. */
-  @ApiProperty({ enum: [true] })
+  @ApiProperty({ type: Boolean, example: true })
   de_prueba!: true;
 
   /** El pago que quedó en la cuenta; null si no quedó ninguno. */
@@ -114,7 +114,7 @@ export class PagosEnLineaDelContratoDto {
   @ApiProperty()
   disponible!: boolean;
 
-  @ApiProperty({ enum: [true] })
+  @ApiProperty({ type: Boolean, example: true })
   de_prueba!: true;
 
   /** Para mostrar antes de pagar. */

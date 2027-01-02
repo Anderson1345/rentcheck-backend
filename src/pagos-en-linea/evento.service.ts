@@ -30,20 +30,22 @@ export class EventoPagoService {
     private readonly config: ConfiguracionPagoEnLinea,
   ) {}
 
-  /** Nunca lanza: quien avisa recibe siempre lo mismo. */
-  async recibir(cuerpo: unknown, firma: unknown): Promise<void> {
+  /** Falso solo si el aviso es bueno y no se pudo procesar: que lo repitan. No lanza ni dice por qué. */
+  async recibir(cuerpo: unknown, firma: unknown): Promise<boolean> {
     try {
       await this.procesar(cuerpo, firma);
+      return true;
     } catch (error) {
       if (error instanceof PasarelaSinRespuesta) {
         this.logger.warn(
           'La pasarela de prueba no contestó; el pago se vuelve a revisar después.',
         );
-        return;
+        return false;
       }
       this.logger.error(
         `No se pudo procesar un aviso de la pasarela de prueba: ${error instanceof Error ? error.name : 'Error'}`,
       );
+      return false;
     }
   }
 

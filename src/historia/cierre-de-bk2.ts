@@ -15,20 +15,6 @@ import { sumar } from '../common/sumar';
 import type { LoNuevoDelCierreDto } from './dto/historia.dto';
 
 const dia = (fecha: Date) => fecha.toISOString().slice(0, 10);
-const SELECT_CUOTA = SELECT_ACUERDOS_PARA_CUENTA.select.cuotas.select;
-
-const deLaPrueba = (
-  pagos: {
-    monto_centavos: number;
-    es_de_prueba: boolean;
-    estado?: EstadoPago;
-  }[],
-) =>
-  sumar(
-    pagos
-      .filter((p) => p.es_de_prueba && p.estado !== EstadoPago.PENDIENTE)
-      .map((p) => p.monto_centavos),
-  );
 
 /**
  * Lo que un mes puede tener desde BK2 (G8): descuentos del canon, cobros de arreglos, cuotas de un acuerdo y entregas. Va
@@ -70,7 +56,7 @@ export async function loNuevoDelMes(
       valor_centavos: true,
       pagos: {
         where: { estado: EstadoPago.APROBADO },
-        select: { monto_centavos: true, es_de_prueba: true },
+        select: { monto_centavos: true },
       },
     },
   });
@@ -84,11 +70,7 @@ export async function loNuevoDelMes(
     },
     orderBy: [{ vence: 'asc' }, { id: 'asc' }],
     select: {
-      ...SELECT_CUOTA,
-      pagos: {
-        ...SELECT_CUOTA.pagos,
-        select: { ...SELECT_CUOTA.pagos.select, es_de_prueba: true },
-      },
+      ...SELECT_ACUERDOS_PARA_CUENTA.select.cuotas.select,
       acuerdo_id: true,
       acuerdo: { select: { estado: true } },
     },
@@ -114,7 +96,6 @@ export async function loNuevoDelMes(
       cobro_id: id,
       ...c,
       pagado_centavos: sumar(pagos.map((p) => p.monto_centavos)),
-      pagado_de_prueba_centavos: deLaPrueba(pagos),
     })),
     // De un acuerdo que se dejó antes, solo las que se alcanzaron a pagar: lo demás volvió a sus meses.
     cuotas: cuotasConEstado(cuotas, hoyEnBogota())
@@ -130,7 +111,6 @@ export async function loNuevoDelMes(
         numero: c.numero,
         valor_centavos: c.valor_centavos,
         pagado_centavos: c.pagado_centavos,
-        pagado_de_prueba_centavos: deLaPrueba(c.pagos),
         vence: dia(c.vence),
         estado: c.estado,
       })),

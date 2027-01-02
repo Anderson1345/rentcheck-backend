@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
   EstadoContrato,
+  EstadoPago,
   EstadoSolicitudMantenimiento,
   Prisma,
 } from '@prisma/client';
@@ -10,6 +11,7 @@ import {
   ESTADOS_QUE_OCUPAN,
   SELECT_PARA_TRASLAPE,
 } from '../../contrato/reglas-contrato';
+import { sumar } from '../../common/sumar';
 import { PrismaService } from '../../prisma/prisma.service';
 
 /** De quién y de qué es un contrato, para la etiqueta de un botón. */
@@ -17,6 +19,8 @@ export interface ReferenciaContrato {
   inquilino?: string;
   unidad: string;
   direccion: string;
+  /** Cuánto de lo pagado en ese contrato es de prueba (BK4 J6): el estado de cuenta lo suma sin decirlo. */
+  de_prueba_centavos?: number;
 }
 
 /** Cuántas solicitudes se le entregan al modelo (los totales son siempre los reales). */
@@ -30,6 +34,13 @@ const ABIERTAS: EstadoSolicitudMantenimiento[] = [
 const SELECT_LUGAR = {
   select: { nombre: true, inmueble: { select: { direccion: true } } },
 } as const;
+
+const PAGOS_DE_PRUEBA = {
+  where: { es_de_prueba: true, estado: EstadoPago.APROBADO },
+  select: { monto_centavos: true },
+} as const;
+const sumaDe = (pagos: { monto_centavos: number }[]) =>
+  sumar(pagos.map((p) => p.monto_centavos));
 
 /**
  * Lecturas propias del asistente (IA2-BV5), con `select` explícito: solo lo que se le muestra a la persona, sin
@@ -49,13 +60,18 @@ export class LecturasAsistenteService {
         id: contratoId,
         unidad: { inmueble: { arrendador_id: arrendadorId } },
       },
-      select: { inquilino_nombre: true, unidad: SELECT_LUGAR },
+      select: {
+        inquilino_nombre: true,
+        unidad: SELECT_LUGAR,
+        pagos: PAGOS_DE_PRUEBA,
+      },
     });
     return c
       ? {
           inquilino: c.inquilino_nombre,
           unidad: c.unidad.nombre,
           direccion: c.unidad.inmueble.direccion,
+          de_prueba_centavos: sumaDe(c.pagos),
         }
       : null;
   }
@@ -69,9 +85,13 @@ export class LecturasAsistenteService {
       this.prisma,
       inquilinoId,
       contratoId,
-      { unidad: SELECT_LUGAR },
+      { unidad: SELECT_LUGAR, pagos: PAGOS_DE_PRUEBA },
     );
-    return { unidad: c.unidad.nombre, direccion: c.unidad.inmueble.direccion };
+    return {
+      unidad: c.unidad.nombre,
+      direccion: c.unidad.inmueble.direccion,
+      de_prueba_centavos: sumaDe(c.pagos),
+    };
   }
 
   /** Todos sus contratos vinculados y no cancelados, con lo justo para su cuenta. Una sola consulta. */

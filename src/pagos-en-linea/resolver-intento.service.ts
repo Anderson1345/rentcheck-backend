@@ -42,7 +42,7 @@ import {
   decidirAccionPorEvento,
   type EstadoPagoLocal,
 } from './decision-evento';
-import { intentoEnHecho, noPaso, SIN_TERMINAR } from './en-curso';
+import { intentoEnHecho, noPaso, otroEnCurso, SIN_TERMINAR } from './en-curso';
 import type { EstadoWompi } from './estados-wompi';
 import {
   periodoDelPago,
@@ -63,13 +63,16 @@ export interface Desenlace {
   codigo_hash?: string;
 }
 
-/** Uno vencido todavía puede aprobarse: la persona pudo pagar antes de la hora y el aviso llegar después. */
+/**
+ * Uno vencido o rechazado todavía puede aprobarse: la persona pudo pagar antes de la hora, o intentarlo otra vez en la misma
+ * página. Se aplica solo si se debe exactamente eso y nada más lo está pagando.
+ */
 const PARA_DECIDIR: Record<EstadoIntentoPago, EstadoPagoLocal> = {
   CREADO: 'PENDIENTE',
   EN_PROCESO: 'PENDIENTE',
   VENCIDO: 'PENDIENTE',
   APROBADO: 'APROBADO',
-  RECHAZADO: 'RECHAZADO',
+  RECHAZADO: 'PENDIENTE',
 };
 
 const SELECT_CONTRATO = {
@@ -182,12 +185,8 @@ export class ResolverIntentoService {
       case 'CONFIRMAR_PAGO':
         return this.aprobar(tx, intento, d);
       case 'REVISION_MANUAL':
-        if (motivo === 'ANULACION_DE_PAGO_APROBADO') {
-          return this.devolver(tx, intento, d);
-        }
-        // Se había dicho que no pasó y ahora dicen que sí: no se aplica solo, pero tampoco se pierde.
-        return motivo === 'ESTADO_PAGO_NO_PERMITE'
-          ? this.aprobar(tx, intento, d, MotivoPorAclarar.OTRO)
+        return motivo === 'ANULACION_DE_PAGO_APROBADO'
+          ? this.devolver(tx, intento, d)
           : { resultado: ResultadoEventoPago.NO_COINCIDE };
     }
   }
@@ -210,7 +209,6 @@ export class ResolverIntentoService {
     tx: ClienteDeTransaccion,
     intento: IntentoPagoEnLinea,
     d: Desenlace,
-    yaSeSabe?: MotivoPorAclarar,
   ): Promise<{ resultado: ResultadoEventoPago; pago_id?: string }> {
     const contrato = await tx.contrato.findUniqueOrThrow({
       where: { id: intento.contrato_id },
@@ -225,12 +223,12 @@ export class ResolverIntentoService {
     const { concepto, cobro_arreglo_id, cuota_id, contrato_id } = intento;
     const quePaga = { concepto, periodo, cobro_arreglo_id, cuota_id };
     const motivo =
-      yaSeSabe ??
-      (intento.cancelado_en ||
+      intento.cancelado_en ||
       !(await this.sigueSiendoSuyo(tx, contrato, intento)) ||
-      (await reportePorRevisar(tx, { contrato_id, ...quePaga }))
+      (await reportePorRevisar(tx, { contrato_id, ...quePaga })) ||
+      (await otroEnCurso(tx, intento))
         ? MotivoPorAclarar.OTRO
-        : await porQueNoSePuede(tx, contrato, intento, hoy));
+        : await porQueNoSePuede(tx, contrato, intento, hoy);
     const aprobado = {
       estado: EstadoIntentoPago.APROBADO,
       resuelto_en: new Date(),

@@ -24,6 +24,10 @@ export class ComoHaPagadoDto {
 
   @ApiProperty({ example: 0 })
   deuda_centavos!: number;
+
+  /** Meses que se pagaron, del todo o en parte, con pagos en línea de prueba: no suman en `a_tiempo` ni en `tarde`. Dilo si no es cero. */
+  @ApiProperty({ example: 0 })
+  de_prueba!: number;
 }
 
 export const COMO_SE_PAGO = [
@@ -43,6 +47,10 @@ export class MesPagadoDto {
   /** EN_ACUERDO: lo cubre un acuerdo de pago sin cuotas vencidas. EN_PARTE y SIN_PAGAR: ya venció. POR_CONFIRMAR: hay un pago que falta revisar. */
   @ApiProperty({ enum: COMO_SE_PAGO, enumName: 'ComoSePago' })
   como!: (typeof COMO_SE_PAGO)[number];
+
+  /** Se pagó, del todo o en parte, con pagos en línea de prueba: `como` no dice nada de la persona. Muéstralo siempre. */
+  @ApiProperty({ example: false })
+  de_prueba!: boolean;
 }
 
 export class ContratoPorDecidirDto {

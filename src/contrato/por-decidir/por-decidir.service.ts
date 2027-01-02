@@ -25,6 +25,10 @@ import {
   periodosDelContrato,
   SELECT_PARA_ESTADO_CUENTA,
 } from '../../common/recalcular-estado-pago';
+import {
+  MARCA_DE_PRUEBA,
+  seHizoConPrueba,
+} from '../../pagos-en-linea/de-prueba';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ContratoService } from '../contrato.service';
 import type { ContratoPorDecidirDto, MesPagadoDto } from './por-decidir.dto';
@@ -64,6 +68,7 @@ const SELECT = {
   pagos: {
     select: {
       ...SELECT_PARA_ESTADO_CUENTA.pagos.select,
+      ...MARCA_DE_PRUEBA,
       fecha_reportada: true,
       creado_en: true,
     },
@@ -205,7 +210,11 @@ function comoHaPagado(
   const aprobados = contrato.pagos.filter(
     (p) => p.estado === 'APROBADO' && p.concepto === 'CANON',
   );
-  const pagados = vencidos.filter((p) => p.estado === 'PAGADO');
+  // Un mes con pagos de prueba no dice si la persona paga a tiempo: va aparte (BK4 J6).
+  const conPrueba = seHizoConPrueba(contrato.pagos);
+  const pagados = vencidos.filter(
+    (p) => p.estado === 'PAGADO' && !conPrueba(p),
+  );
   const aTiempo = pagados.filter((p) => sePagoATiempo(p, aprobados)).length;
   const deuda = resumirDeuda(vencidos);
   return {
@@ -216,6 +225,7 @@ function comoHaPagado(
       por_confirmar: vencidos.filter((p) => p.estado === 'EN_REVISION').length,
       en_acuerdo: sinPagar(vencidos).length - deuda.cantidad,
       deuda_centavos: deuda.total_pendiente_centavos,
+      de_prueba: vencidos.filter(conPrueba).length,
     },
     ultimos_12_meses: periodos
       .filter((p) => p.periodo <= hoy)
@@ -223,6 +233,7 @@ function comoHaPagado(
       .map((p) => ({
         mes: p.periodo.toISOString().slice(0, 7),
         como: comoSePago(p, aprobados, hoy),
+        de_prueba: conPrueba(p),
       })),
   };
 }

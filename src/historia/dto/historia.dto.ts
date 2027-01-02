@@ -163,10 +163,6 @@ export class PagoDelCierreDto {
   /** Número del recibo vigente. */
   @ApiProperty({ type: Number, nullable: true })
   recibo!: number | null;
-
-  /** Se pagó en línea de prueba: no entró plata de verdad. */
-  @ApiProperty()
-  es_de_prueba!: boolean;
 }
 
 export class ArregloDelCierreDto {
@@ -244,10 +240,6 @@ export class CobroDelCierreDto {
 
   @ApiProperty()
   pagado_centavos!: number;
-
-  /** De lo pagado, cuánto se pagó en línea de prueba: no entró plata de verdad. */
-  @ApiProperty()
-  pagado_de_prueba_centavos!: number;
 }
 
 export class CuotaDelCierreDto {
@@ -265,10 +257,6 @@ export class CuotaDelCierreDto {
 
   @ApiProperty()
   pagado_centavos!: number;
-
-  /** De lo pagado, cuánto se pagó en línea de prueba: no entró plata de verdad. */
-  @ApiProperty()
-  pagado_de_prueba_centavos!: number;
 
   @ApiProperty({ example: '2026-11-15' })
   vence!: string;

@@ -238,7 +238,6 @@ export class ReciboService {
       | 'hash_sha256'
       | 'codigo_verificacion'
     >,
-    es_de_prueba: boolean,
   ): Promise<ReciboRespuestaDto> {
     const etiqueta = etiquetaDocumento(documento.tipo, documento.numero);
     return {
@@ -253,7 +252,6 @@ export class ReciboService {
       ),
       hash_sha256: documento.hash_sha256,
       url_verificacion: urlVerificacion(documento.codigo_verificacion),
-      es_de_prueba,
     };
   }
 
@@ -264,7 +262,7 @@ export class ReciboService {
   ): Promise<ReciboRespuestaDto> {
     const pago = await this.prisma.pago.findFirst({
       where: { id: pagoId, arrendador_id: arrendadorId },
-      select: { id: true, estado: true, es_de_prueba: true },
+      select: { id: true, estado: true },
     });
     if (!pago) {
       throw new NotFoundException(
@@ -274,10 +272,7 @@ export class ReciboService {
     if (pago.estado !== EstadoPago.APROBADO) {
       throw errorPagoNoAprobado();
     }
-    return this.aRespuesta(
-      await this.emitirParaPago(pago.id),
-      pago.es_de_prueba,
-    );
+    return this.aRespuesta(await this.emitirParaPago(pago.id));
   }
 
   /**
@@ -390,7 +385,7 @@ export class ReciboService {
         monto_centavos: pago.monto_centavos,
         es_de_prueba: pago.es_de_prueba,
         recibo: pago.documento_emitido
-          ? await this.aRespuesta(pago.documento_emitido, pago.es_de_prueba)
+          ? await this.aRespuesta(pago.documento_emitido)
           : null,
       })),
     );
@@ -407,7 +402,7 @@ export class ReciboService {
     });
     const pago = await this.prisma.pago.findFirst({
       where: { id: pagoId, contrato_id: contratoId },
-      select: { id: true, estado: true, es_de_prueba: true },
+      select: { id: true, estado: true },
     });
     if (!pago) {
       throw new NotFoundException('Pago no encontrado.');
@@ -415,10 +410,7 @@ export class ReciboService {
     if (pago.estado !== EstadoPago.APROBADO) {
       throw errorPagoNoAprobado();
     }
-    return this.aRespuesta(
-      await this.emitirParaPago(pago.id),
-      pago.es_de_prueba,
-    );
+    return this.aRespuesta(await this.emitirParaPago(pago.id));
   }
 
   /**

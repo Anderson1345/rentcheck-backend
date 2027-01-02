@@ -65,9 +65,11 @@ export class CierreService {
       desacuerdos: await this.desacuerdos(db, contratoId, mes),
     };
     const nuevo = await loNuevoDelMes(db, contratoId, mes);
-    // Va por fuera de la huella: los pagos ya la cambian, y un mes de antes conserva la suya.
-    const dePrueba = mesesDePrueba(
-      await pagosDePruebaDe(db, contratoId, new Date()),
+    const dePrueba = await pagosDePruebaDe(db, contratoId, new Date());
+    const deEsteMes = new Set(
+      [...nuevo.cobros, ...nuevo.cuotas].flatMap((x) =>
+        'cobro_id' in x ? x.cobro_id : x.cuota_id,
+      ),
     );
     const huella = huellaDe({ ...resumen, ...soloLoQueHay(nuevo) });
     const conformes = await this.conformes(db, contratoId, textoMes, huella);
@@ -78,10 +80,13 @@ export class CierreService {
       huella,
       conformes,
       aviso: cambio ? 'Cambió después de que lo aceptaron.' : null,
+      // Por fuera de la huella: los pagos ya la cambian, y un mes de antes conserva la suya.
       con_pagos_de_prueba:
-        dePrueba.has(textoMes) ||
-        [...nuevo.cobros, ...nuevo.cuotas].some(
-          (c) => c.pagado_de_prueba_centavos > 0,
+        mesesDePrueba(dePrueba).has(textoMes) ||
+        dePrueba.some(
+          (p) =>
+            deEsteMes.has(p.cobro_arreglo_id ?? '') ||
+            deEsteMes.has(p.cuota_id ?? ''),
         ),
     };
   }
@@ -154,7 +159,6 @@ export class CierreService {
         estado: true,
         medio: true,
         registrado_por: true,
-        es_de_prueba: true,
         comprobante_ruta: true,
         documento_emitido: { select: { numero: true, anulado_en: true } },
       },
@@ -289,10 +293,8 @@ export class CierreService {
   }
 }
 
-/** Lo que se agregó en BK2 a las facturas y en BK4 a los pagos, y no cambia nada del mes: con ello, lo ya aceptado parecería otro. */
+/** Lo que se agregó a las facturas en BK2 y no cambia nada del mes: con ello, lo ya aceptado parecería otro. */
 const AGREGADO_DESPUES = new Set([
-  'es_de_prueba',
-  'pagado_de_prueba_centavos',
   'inmueble_id',
   'pago_confirmado',
   'foto_tipo',

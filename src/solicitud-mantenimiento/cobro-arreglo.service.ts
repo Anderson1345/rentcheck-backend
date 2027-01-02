@@ -35,6 +35,7 @@ import type { QuienMira } from '../common/quien-mira';
 import { recalcularEstadoPagoContrato } from '../common/recalcular-estado-pago';
 import { sumar } from '../common/sumar';
 import { quienEs, registrarHecho } from '../hecho/registrar-hecho';
+import { exigirSinPagosEnLinea } from '../pagos-en-linea/en-curso';
 import { PrismaService } from '../prisma/prisma.service';
 import { bloquearArreglo } from './bloquear-arreglo';
 import { COBRO_VIVO } from './costo-y-cobro';
@@ -626,6 +627,9 @@ async function exigirQueSePuedaPerdonar(
       detalles: { pago_id: porRevisar.id },
     });
   }
+  await exigirSinPagosEnLinea(tx, contratoId, [
+    { concepto: 'ARREGLO', cobro_arreglo_id: cobroId },
+  ]);
   return cobro.pendiente;
 }
 

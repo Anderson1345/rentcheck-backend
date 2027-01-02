@@ -134,6 +134,7 @@ export class PagosEnLineaInquilinoController {
   }
 
   @Post('pagos-en-linea/:id/cancelar')
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   @HttpCode(HttpStatus.OK)
   @UnPago(
     'Cancelar un pago en línea que no ha empezado',

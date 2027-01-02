@@ -90,7 +90,7 @@ const RETIRAR = [
 const PERDONAR = [
   'Perdonar lo que falta de un cobro aceptado',
   'Solo quien arrienda y con `entiendo: true`: no se puede deshacer. Queda PERDONADO, con cuánto en `perdonado_centavos`. Lo ya pagado se queda pagado, con su recibo. No suma en Ingresos y deja de bloquear el paz y salvo. Si después se anula un pago de ese cobro, ese valor vuelve a deberse y lo perdonado sigue perdonado.',
-  'PAGO_POR_REVISAR (`detalles.pago_id`), COBRO_EN_ACUERDO, NADA_POR_PERDONAR o ARREGLO_SIN_CONTRATO.',
+  'PAGO_POR_REVISAR (`detalles.pago_id`), PAGO_EN_LINEA_EN_CURSO (se está pagando en línea), COBRO_EN_ACUERDO, NADA_POR_PERDONAR o ARREGLO_SIN_CONTRATO.',
 ] as const;
 const QUITAR = [
   'Pedir que no se descuente lo que falta',

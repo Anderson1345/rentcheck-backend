@@ -90,7 +90,10 @@ export class PaginaDePruebaController {
   }
 }
 
-/** El aviso de la pasarela de prueba. Pase lo que pase contesta lo mismo: por aquí no se averigua nada. */
+/**
+ * El aviso de la pasarela de prueba. Contesta siempre lo mismo, sirva o no: por aquí no se averigua nada. Solo si es bueno y no se
+ * pudo procesar contesta 503, para que lo repitan: así no se pierde un reverso.
+ */
 @ApiExcludeController()
 @Controller('pagos-en-linea')
 export class EventoPagoController {
@@ -102,8 +105,10 @@ export class EventoPagoController {
   async recibir(
     @Body() cuerpo: unknown,
     @Headers('x-event-checksum') firma: unknown,
-  ): Promise<{ recibido: true }> {
-    await this.eventos.recibir(cuerpo, firma);
-    return { recibido: true };
+    @Res({ passthrough: true }) respuesta: Response,
+  ): Promise<{ recibido: boolean }> {
+    const recibido = await this.eventos.recibir(cuerpo, firma);
+    if (!recibido) respuesta.status(HttpStatus.SERVICE_UNAVAILABLE);
+    return { recibido };
   }
 }

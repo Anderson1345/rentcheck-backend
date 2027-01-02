@@ -13,9 +13,13 @@ import {
 } from '../common/otros-cobros.util';
 import { saldoAnteriorDe } from '../common/saldo-anterior.util';
 import { faltaDelMes } from '../common/valor-del-mes.util';
+import { exigirSinPagosEnLinea } from '../pagos-en-linea/en-curso';
 import { type Deuda, ordenarDeudas } from './plan-acuerdo';
 
-type Cliente = Pick<Prisma.TransactionClient, 'contrato' | 'pago'>;
+type Cliente = Pick<
+  Prisma.TransactionClient,
+  'contrato' | 'pago' | 'intentoPagoEnLinea'
+>;
 
 /** Todo lo que se debe hoy y puede entrar en un acuerdo, de lo más viejo a lo más nuevo. */
 export async function leerDeuda(db: Cliente, contratoId: string) {
@@ -66,7 +70,10 @@ export async function leerDeuda(db: Cliente, contratoId: string) {
   return { contrato, hoy, deudas: ordenarDeudas(deudas) };
 }
 
-/** Mientras haya un pago sin responder no se sabe cuánto se debe. También uno en efectivo, y el de cualquier cuota. */
+/**
+ * Mientras haya un pago sin responder no se sabe cuánto se debe. También uno en efectivo, el de cualquier cuota y el que se está
+ * haciendo en línea.
+ */
 export async function exigirSinPagosPorRevisar(
   db: Cliente,
   contratoId: string,
@@ -95,4 +102,5 @@ export async function exigirSinPagosPorRevisar(
       detalles: { pago_id: pago.id },
     });
   }
+  await exigirSinPagosEnLinea(db, contratoId, cubre, { cualquierCuota: true });
 }
