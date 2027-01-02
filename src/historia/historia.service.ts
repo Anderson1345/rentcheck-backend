@@ -9,7 +9,7 @@ import {
   RolSolicitante,
   type TipoHecho,
 } from '@prisma/client';
-import { nombreDeQuienAyuda } from '../ayudante/lo-anoto';
+import { nombresDeQuienAyuda } from '../ayudante/lo-anoto';
 import { exigirContratoDelArrendador } from '../common/contrato-del-arrendador';
 import { contratoVinculadoDelInquilino } from '../common/contrato-vinculado-inquilino';
 import { hoyEnBogota } from '../common/hoy-bogota.util';
@@ -52,7 +52,7 @@ const SELECT_HECHO = {
   prorroga_id: true,
   antes: true,
   despues: true,
-  ayudante: { select: { nombre: true } },
+  ayudante_id: true,
 } as const satisfies Prisma.HechoSelect;
 
 const SELECT_CONTRATO = {
@@ -131,7 +131,8 @@ export class HistoriaService {
       },
       select: SELECT_HECHO,
     });
-    for (const e of ficha.map(deHecho)) {
+    // La ficha no la cambia quien ayuda.
+    for (const e of ficha.map((h) => deHecho(h, new Map()))) {
       if (!query.grupo || e.grupo === query.grupo) {
         entradas.push({ ...e, contrato_id: null });
       }
@@ -181,8 +182,12 @@ export class HistoriaService {
       orderBy: { secuencia: 'asc' },
       select: SELECT_HECHO,
     });
+    const nombres = await nombresDeQuienAyuda(
+      this.prisma,
+      hechos.map((h) => h.ayudante_id),
+    );
     const entradas = [
-      ...hechos.map(deHecho),
+      ...hechos.map((h) => deHecho(h, nombres)),
       ...reconstruir(contrato, await this.arreglos(contrato), hechos),
     ].filter(
       ({ tipo, actor }) =>
@@ -255,7 +260,9 @@ export class HistoriaService {
 
 function deHecho(
   h: Prisma.HechoGetPayload<{ select: typeof SELECT_HECHO }>,
+  nombres: Map<string, string>,
 ): Entrada {
+  const nombre = h.ayudante_id && nombres.get(h.ayudante_id);
   const antes = h.antes as object | null;
   const despues = h.despues as object | null;
   return {
@@ -268,9 +275,9 @@ function deHecho(
     actor: h.actor,
     medio: h.medio,
     texto: textoDeHecho(h.tipo, antes, despues),
-    lo_hizo:
-      h.ayudante &&
-      `${DE_ANOTAR.has(h.tipo) ? 'Lo anotó' : 'Lo hizo'} ${nombreDeQuienAyuda(h.ayudante)}`,
+    lo_hizo: nombre
+      ? `${DE_ANOTAR.has(h.tipo) ? 'Lo anotó' : 'Lo hizo'} ${nombre}`
+      : null,
     pago_id: h.pago_id ?? h.documento_emitido?.pago_id ?? null,
     solicitud_id: h.solicitud_id,
     antes,

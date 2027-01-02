@@ -9,10 +9,11 @@ import {
   DocumentoEmitido,
   EstadoPago,
   Prisma,
+  RolSolicitante,
   TipoDocumentoEmitido,
 } from '@prisma/client';
 import { AlmacenamientoService } from '../almacenamiento/almacenamiento.service';
-import { nombreDeQuienAyuda } from '../ayudante/lo-anoto';
+import { quienAnotoPagos } from '../ayudante/lo-anoto';
 import { exigirContratoDelArrendador } from '../common/contrato-del-arrendador';
 import { contratoVinculadoDelInquilino } from '../common/contrato-vinculado-inquilino';
 import { firmarTolerante } from '../common/firma-tolerante';
@@ -49,11 +50,6 @@ const SELECT_PAGO_PARA_RECIBO = {
   registrado_por: true,
   entregado_por: true,
   recibido_por: true,
-  // Quién lo anotó, si fue alguien que le ayuda a quien arrienda (BK4 J3).
-  hechos: {
-    where: { tipo: 'PAGO_ANOTADO', ayudante_id: { not: null } },
-    select: { ayudante: { select: { nombre: true } } },
-  },
   arrendador: { select: { nombre: true } },
   contrato: {
     select: {
@@ -72,6 +68,7 @@ const SELECT_PAGO_PARA_RECIBO = {
 /** Lo que el recibo dice del pago. */
 const delPago = (
   pago: Prisma.PagoGetPayload<{ select: typeof SELECT_PAGO_PARA_RECIBO }>,
+  loAnoto: string | null,
 ) => ({
   arrendador_nombre: pago.arrendador.nombre,
   inquilino_nombre: pago.contrato.inquilino_nombre,
@@ -83,9 +80,7 @@ const delPago = (
   fecha_reportada: pago.fecha_reportada,
   medio: pago.medio,
   anotado_por: pago.registrado_por,
-  anotado_en_su_nombre: pago.hechos[0]?.ayudante
-    ? nombreDeQuienAyuda(pago.hechos[0].ayudante)
-    : null,
+  lo_anoto: loAnoto,
   entregado_por: pago.entregado_por,
   recibido_por: pago.recibido_por,
   descuento_centavos:
@@ -158,6 +153,11 @@ export class ReciboService {
     });
   }
 
+  /** «Lo anotó Paola», si fue alguien que le ayuda a quien arrienda (BK4 J3). */
+  private async loAnoto(pago: { id: string; registrado_por: RolSolicitante }) {
+    return (await quienAnotoPagos(this.prisma, [pago])).get(pago.id) ?? null;
+  }
+
   private buscarPorPago(pagoId: string) {
     return this.prisma.documentoEmitido.findUnique({
       where: { pago_id: pagoId },
@@ -184,6 +184,7 @@ export class ReciboService {
       throw errorPagoNoAprobado();
     }
 
+    const loAnoto = await this.loAnoto(pago);
     const { documento } = await this.cola.ejecutar(pago.arrendador_id, () =>
       emitirNumerado({
         prisma: this.prisma,
@@ -198,7 +199,7 @@ export class ReciboService {
         descripcion: `de recibo al pago ${pagoId}`,
         construirPdf: (contexto) =>
           construirPdfRecibo({
-            ...delPago(pago),
+            ...delPago(pago, loAnoto),
             etiqueta: contexto.etiqueta,
             numero: contexto.numero,
             emitido_en: contexto.emitidoEn,
@@ -313,7 +314,7 @@ export class ReciboService {
     }
     const etiqueta = etiquetaDocumento(original.tipo, original.numero);
     const pdf = await construirPdfRecibo({
-      ...delPago(pago),
+      ...delPago(pago, await this.loAnoto(pago)),
       etiqueta,
       numero: original.numero,
       emitido_en: original.emitido_en,
