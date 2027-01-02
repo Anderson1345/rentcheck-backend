@@ -4,11 +4,13 @@ import {
   FranjaVisita,
   RespuestaArreglo,
   RolSolicitante,
+  type TipoDocumentoIdentidad,
   TipoSeguimientoArreglo,
   TipoUnidad,
   UrgenciaMantenimiento,
   UsoPermitido,
 } from '@prisma/client';
+import { QueDocumentoEs } from '../../inquilino/dto/tipo-documento.decorator';
 import { CobroArregloDto } from './cobro-arreglo.dto';
 
 // Respuestas de los endpoints de mantenimiento (B-67). Las clases solo DESCRIBEN lo que ya devuelve
@@ -260,6 +262,9 @@ export class InquilinoDeSolicitudDto {
 
   @ApiProperty({ type: String, nullable: true })
   cedula!: string | null;
+
+  @QueDocumentoEs()
+  tipo_documento!: TipoDocumentoIdentidad | null;
 
   @ApiProperty({ type: String, nullable: true })
   telefono!: string | null;

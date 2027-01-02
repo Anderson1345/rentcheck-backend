@@ -4,6 +4,7 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
+import { queDocumentoEs } from '../common/documento-identidad.util';
 import {
   AdjuntoTipo,
   extensionDeAdjunto,
@@ -372,6 +373,7 @@ export class SolicitudMantenimientoService {
         inquilino_nombre: true,
         // Lo de contactar a quien vive ahí lo tapa `taparLoQueNoVe` según el permiso; la cédula, nunca se lee.
         inquilino_cedula: !ayudaEnCurso(),
+        inquilino_tipo_documento: !ayudaEnCurso(),
         inquilino_telefono: true,
       },
     });
@@ -387,6 +389,10 @@ export class SolicitudMantenimientoService {
           id: solicitud.inquilino_id,
           nombre: copia?.inquilino_nombre ?? null,
           cedula: copia?.inquilino_cedula ?? null,
+          tipo_documento: queDocumentoEs(
+            copia?.inquilino_cedula,
+            copia?.inquilino_tipo_documento,
+          ),
           telefono: copia?.inquilino_telefono ?? null,
         },
       };

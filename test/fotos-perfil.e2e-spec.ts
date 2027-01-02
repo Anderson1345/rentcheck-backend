@@ -446,6 +446,7 @@ describe('Fotos de cédula y de unidad (e2e)', () => {
       'nombre',
       'requiere_aceptar_politica',
       'telefono',
+      'tipo_documento',
     ]);
     expect(
       (antes.body as { foto_cedula_url: unknown }).foto_cedula_url,

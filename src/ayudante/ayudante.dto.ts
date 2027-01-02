@@ -25,13 +25,16 @@ class PermisosDto {
     enumName: 'PermisoAyudante',
     isArray: true,
   })
-  @IsEnum(PermisoAyudante, { each: true })
-  @ArrayNotEmpty()
-  @ArrayUnique()
   permisos!: PermisoAyudante[];
 }
 
+/** El único cuerpo con permisos: los demás son respuestas y no se validan. */
 export class InvitarAyudanteDto extends PermisosDto {
+  @IsEnum(PermisoAyudante, { each: true })
+  @ArrayNotEmpty()
+  @ArrayUnique()
+  declare permisos: PermisoAyudante[];
+
   /** Cómo le dices. Quien vive en tus unidades ve este nombre en lo que esa persona anote. */
   @ApiProperty({ maxLength: 40, example: 'Paola' })
   @Transform(({ value }: { value: unknown }) =>

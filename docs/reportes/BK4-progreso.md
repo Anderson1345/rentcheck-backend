@@ -14,7 +14,7 @@ Estado: EN CURSO
 | J2 | hecha, revisada y unida | `037ca03` a `c09c205`; e2e `gasto`, `gasto-resumen`, `gasto-una-conexion` |
 | J3 | hecha, revisada y unida | `e03f2e9` a `f7f131f`; 7 e2e `ayudante*` y 2 unitarias |
 | J4 | hecha, revisada y unida | `be51fa1` a `aa3e2da`; e2e `opinion*`, `historial-compartido` y 2 unitarias |
-| J5 | en curso | |
+| J5 | hecha, revisada y unida | `93f6b96` a `5dc267e`; 2 e2e `tipo-documento*` y 3 unitarias |
 | J6 | en curso | |
 | J7 | pendiente | |
 
@@ -34,3 +34,6 @@ Estado: EN CURSO
 - J4: retirar una opinión es definitivo. Una que llega después de que salió la otra, dentro de los 60 días, sale de inmediato (riesgo de represalia: duda).
 - J4: el historial agrega `en_acuerdo` a los conteos para que cuadren.
 - Falta decidir en J6: qué alertas del pago en línea se copian a quien ayuda (`src/ayudante/copiar-alerta.ts`, hoy ninguna) y que lo de prueba no cuente como puntualidad real sin decirlo.
+- J5: recibo y paz y salvo siguen SIN documento de identidad: el encargo lo pide, pero `AGENTS.md` dice que la cédula no va en esos PDF. Manda `AGENTS.md`. Va como duda.
+- J5: un cuerpo sin `tipo_documento` se valida como siempre; la validación por tipo solo aplica si el tipo llega. El NIT se guarda con guion y dígito.
+- J5: quien ya tenía un número de extranjería guardado como cédula (sin tipo) no se puede vincular si ahora le hacen un contrato con «CE»: para el servidor es otra persona. Va como duda.
