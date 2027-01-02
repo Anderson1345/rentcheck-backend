@@ -7,6 +7,8 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { codificarCursor, decodificarCursor } from './alerta-cursor.util';
 import { derivarRecurso } from './alerta-recurso.util';
+import { DE_ACCESOS_VIVOS } from '../ayudante/copiar-alerta';
+import { duenosDeAccesos } from '../ayudante/lo-anoto';
 import { ClienteAlerta, crearAlerta, DatosAlerta } from './crear-alerta';
 import { AlertaDto, FeedAlertasDto } from './dto/alerta-respuesta.dto';
 import { LIMITE_FEED_POR_DEFECTO } from './dto/feed-alertas-query.dto';
@@ -29,6 +31,7 @@ const SELECT_ALERTA = {
   anuncio_id: true,
   conversacion_id: true,
   periodo: true,
+  acceso_ayudante_id: true,
 } satisfies Prisma.AlertaSelect;
 
 type FilaAlerta = Prisma.AlertaGetPayload<{ select: typeof SELECT_ALERTA }>;
@@ -74,7 +77,12 @@ function filtroVisibles(
   return { OR: [{ leida: false }, leidaReciente] };
 }
 
-function aAlertaDto(fila: FilaAlerta): AlertaDto {
+/** Con `deQuien`, el nombre de la persona de cada acceso; solo se pregunta si hay copias. */
+function aAlertaDto(
+  fila: FilaAlerta,
+  deQuien: Map<string, string> = new Map(),
+): AlertaDto {
+  const acceso_id = fila.acceso_ayudante_id;
   return {
     id: fila.id,
     tipo: fila.tipo,
@@ -83,6 +91,9 @@ function aAlertaDto(fila: FilaAlerta): AlertaDto {
     creado_en: fila.creado_en,
     factura_id: fila.factura_id,
     recurso: derivarRecurso(fila),
+    ayudo_a: acceso_id
+      ? { acceso_id, nombre: deQuien.get(acceso_id) ?? '' }
+      : null,
   };
 }
 
@@ -123,6 +134,7 @@ export class AlertaService {
     const where: Prisma.AlertaWhereInput = {
       ...destinatario,
       AND: [
+        DE_ACCESOS_VIVOS,
         filtroVisibles(opciones.leida, new Date()),
         ...(posicion
           ? [
@@ -150,8 +162,12 @@ export class AlertaService {
     const hayMas = filas.length > limite;
     const pagina = hayMas ? filas.slice(0, limite) : filas;
     const ultima = pagina[pagina.length - 1];
+    const deQuien = await duenosDeAccesos(
+      this.prisma,
+      pagina.map((fila) => fila.acceso_ayudante_id),
+    );
     return {
-      items: pagina.map(aAlertaDto),
+      items: pagina.map((fila) => aAlertaDto(fila, deQuien)),
       siguiente_cursor:
         hayMas && ultima
           ? codificarCursor({ creado_en: ultima.creado_en, id: ultima.id })
@@ -162,7 +178,7 @@ export class AlertaService {
 
   async contar(destinatario: DestinatarioAlerta): Promise<number> {
     return this.prisma.alerta.count({
-      where: { ...destinatario, leida: false },
+      where: { ...destinatario, leida: false, ...DE_ACCESOS_VIVOS },
     });
   }
 
@@ -172,7 +188,7 @@ export class AlertaService {
     id: string,
   ): Promise<AlertaDto> {
     const alerta = await this.prisma.alerta.findFirst({
-      where: { id, ...destinatario },
+      where: { id, ...destinatario, ...DE_ACCESOS_VIVOS },
       select: SELECT_ALERTA,
     });
     if (!alerta) {
@@ -203,10 +219,12 @@ export class AlertaService {
 
   // ---- Rutas antiguas del arrendador (obsoletas; misma forma de respuesta que siempre) ----
 
+  /** Sin las copias de quien ayuda: esta forma no dice de quién son y la app vieja no sabría abrirlas. */
   listar(arrendadorId: string, query: ListarAlertasQueryDto) {
     return this.prisma.alerta.findMany({
       where: {
         arrendador_id: arrendadorId,
+        acceso_ayudante_id: null,
         ...(query.leida !== undefined ? { leida: query.leida } : {}),
       },
       orderBy: { creado_en: 'desc' },
@@ -216,7 +234,7 @@ export class AlertaService {
 
   async marcarComoLeida(id: string, arrendadorId: string) {
     const alerta = await this.prisma.alerta.findFirst({
-      where: { id, arrendador_id: arrendadorId },
+      where: { id, arrendador_id: arrendadorId, ...DE_ACCESOS_VIVOS },
       select: { id: true },
     });
     if (!alerta) {

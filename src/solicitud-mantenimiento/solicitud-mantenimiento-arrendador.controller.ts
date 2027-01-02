@@ -18,6 +18,7 @@ import {
   ApiQuery,
   ApiTags,
 } from '@nestjs/swagger';
+import { PermiteAyudante } from '../ayudante/permite-ayudante';
 import {
   ArrendadorActual,
   ArrendadorGuard,
@@ -41,6 +42,7 @@ export class SolicitudMantenimientoArrendadorController {
     private readonly solicitudMantenimientoService: SolicitudMantenimientoService,
   ) {}
 
+  @PermiteAyudante('ARREGLOS')
   @Get()
   @ApiOperation({
     summary: 'Listar solicitudes de mantenimiento (vista del arrendador)',
@@ -76,6 +78,7 @@ export class SolicitudMantenimientoArrendadorController {
     return this.solicitudMantenimientoService.listar(arrendadorId, query);
   }
 
+  @PermiteAyudante('ARREGLOS')
   @Get(':id')
   @ApiOperation({
     summary: 'Obtener el detalle de una solicitud de mantenimiento',
@@ -96,6 +99,7 @@ export class SolicitudMantenimientoArrendadorController {
     return this.solicitudMantenimientoService.encontrarUno(id, arrendadorId);
   }
 
+  @PermiteAyudante('ARREGLOS')
   @Patch(':id/estado')
   @ApiOperation({
     summary: 'Actualizar el estado de una solicitud de mantenimiento',

@@ -5,6 +5,7 @@ import {
   ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
+import { PermiteAyudante } from '../../ayudante/permite-ayudante';
 import {
   ArrendadorActual,
   ArrendadorGuard,
@@ -21,6 +22,7 @@ import { PorDecidirService } from './por-decidir.service';
 export class PorDecidirController {
   constructor(private readonly porDecidir: PorDecidirService) {}
 
+  @PermiteAyudante('CONTRATOS')
   @Get()
   @ApiOperation({
     summary: 'Contratos cerca de su fin sin nada decidido',

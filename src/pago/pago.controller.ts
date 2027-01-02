@@ -15,6 +15,7 @@ import {
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
+import { PermiteAyudante } from '../ayudante/permite-ayudante';
 import { interceptorArchivo } from '../common/interceptor-archivo';
 import { interceptorContenidoArchivo } from '../common/validar-contenido-archivo';
 import { Throttle } from '@nestjs/throttler';
@@ -88,6 +89,7 @@ export class PagoController {
     private readonly lectorComprobante: LectorComprobanteService,
   ) {}
 
+  @PermiteAyudante('PAGOS')
   @Get()
   @UseGuards(ArrendadorGuard)
   @ApiOperation({
@@ -134,6 +136,7 @@ export class PagoController {
     return this.pagoService.listarMios(inquilinoId, query.contratoId);
   }
 
+  @PermiteAyudante('PAGOS')
   @Get(':id')
   @UseGuards(ArrendadorGuard)
   @ApiOperation({
@@ -155,6 +158,7 @@ export class PagoController {
     return this.pagoService.encontrarUno(id, arrendadorId);
   }
 
+  @PermiteAyudante('PAGOS')
   @Patch(':id/aprobar')
   @UseGuards(ArrendadorGuard)
   @ApiOperation({ summary: 'Aprobar un pago pendiente del arrendador' })
@@ -176,6 +180,7 @@ export class PagoController {
     return this.pagoService.aprobar(id, arrendadorId);
   }
 
+  @PermiteAyudante('PAGOS')
   @Patch(':id/rechazar')
   @UseGuards(ArrendadorGuard)
   @ApiOperation({

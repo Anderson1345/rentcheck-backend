@@ -18,6 +18,7 @@ import {
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
+import { PermiteAyudante } from '../ayudante/permite-ayudante';
 import { interceptorArchivo } from '../common/interceptor-archivo';
 import { interceptorContenidoArchivo } from '../common/validar-contenido-archivo';
 import {
@@ -72,6 +73,7 @@ export class InmuebleController {
 
   constructor(private readonly inmuebleService: InmuebleService) {}
 
+  @PermiteAyudante('SIEMPRE')
   @Get()
   @ApiOperation({ summary: 'Listar inmuebles del arrendador autenticado' })
   @ApiOkResponse({
@@ -81,6 +83,7 @@ export class InmuebleController {
     return this.inmuebleService.listar(arrendadorId);
   }
 
+  @PermiteAyudante('SIEMPRE')
   @Get(':id')
   @ApiOperation({ summary: 'Obtener detalle de un inmueble por ID' })
   @ApiOkResponse({

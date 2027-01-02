@@ -325,7 +325,8 @@ export class MisDatosService {
       },
     });
     const avisos = await this.prisma.alerta.findMany({
-      where: dueno,
+      // Los que le llegan por ayudar hablan de los arriendos de otra persona.
+      where: { ...dueno, acceso_ayudante_id: null },
       orderBy: { creado_en: 'asc' },
       select: { mensaje: true, creado_en: true },
     });

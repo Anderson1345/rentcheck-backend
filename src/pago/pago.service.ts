@@ -28,6 +28,9 @@ import {
   textoPagoReportado,
 } from '../alerta/textos-alerta';
 import { basename, extname } from 'path';
+import { soloElDueno } from '../ayudante/acceso-vivo';
+import { ayudaEnCurso } from '../ayudante/contexto';
+import { quienAnotoPagos } from '../ayudante/lo-anoto';
 import { AlmacenamientoService } from '../almacenamiento/almacenamiento.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { PeriodoEstadoCuenta } from '../common/estado-cuenta.util';
@@ -97,31 +100,34 @@ interface PagoPorResponder {
 @Injectable()
 export class PagoService {
   private readonly logger = new Logger(PagoService.name);
-  private readonly INCLUDE_PAGO = {
-    ...INCLUDE_DESACUERDO,
-    contrato: {
-      select: {
-        id: true,
-        tipo_plantilla: true,
-        canon_centavos: true,
-        dia_pago: true,
-        forma_pago: true,
-        deposito_centavos: true,
-        fecha_inicio: true,
-        fecha_fin: true,
-        estado: true,
-        unidad: {
-          include: {
-            inmueble: {
-              select: { id: true, direccion: true, ciudad: true },
+  private get INCLUDE_PAGO() {
+    return {
+      ...INCLUDE_DESACUERDO,
+      contrato: {
+        select: {
+          id: true,
+          tipo_plantilla: true,
+          canon_centavos: true,
+          dia_pago: true,
+          forma_pago: true,
+          deposito_centavos: true,
+          fecha_inicio: true,
+          fecha_fin: true,
+          estado: true,
+          unidad: {
+            include: {
+              inmueble: {
+                select: { id: true, direccion: true, ciudad: true },
+              },
             },
           },
+          // Nombre, cédula y teléfono del inquilino: la copia del contrato.
+          ...SELECT_COPIA_INQUILINO,
+          inquilino_cedula: !ayudaEnCurso(),
         },
-        // Nombre, cédula y teléfono del inquilino: la copia del contrato.
-        ...SELECT_COPIA_INQUILINO,
       },
-    },
-  } as const satisfies Prisma.PagoInclude;
+    } as const satisfies Prisma.PagoInclude;
+  }
 
   /** Arma `contrato.inquilino` con la copia del contrato (sin `inquilino_id` suelto). */
   private conInquilinoDeLaCopia<T extends { contrato: CopiaInquilino }>(
@@ -525,6 +531,8 @@ export class PagoService {
           );
         }
 
+        // Una cuota hace parte de un acuerdo, y los acuerdos son del dueño.
+        soloElDueno(pagoExistente.cuota_id !== null);
         exigirMotivoCorresponde(rechazo?.motivo ?? null, pagoExistente.medio);
 
         await bloquearContrato(tx, pagoExistente.contrato_id);
@@ -619,6 +627,7 @@ export class PagoService {
 
   private async exponerUrlFirmada<T extends PagoPorResponder>(
     pago: T,
+    loAnoto: string | null = null,
   ): Promise<
     Omit<T, 'comprobante_ruta' | 'registrado_por' | 'desacuerdos'> & {
       comprobante_url: string | null;
@@ -626,6 +635,7 @@ export class PagoService {
       referencia: string;
       situacion: SituacionPago;
       quien_anoto: RolSolicitante;
+      lo_anoto: string | null;
       desacuerdo: DesacuerdoDto | null;
     }
   > {
@@ -654,6 +664,7 @@ export class PagoService {
         desacuerdo !== null && desacuerdo.resuelto_en === null,
       ),
       quien_anoto: registrado_por,
+      lo_anoto: loAnoto,
       desacuerdo,
       // P1-B1: la referencia del período que cubre el pago, la misma que ve el inquilino en su cuenta.
       referencia: referenciaPago(
@@ -705,9 +716,13 @@ export class PagoService {
     T extends PagoPorResponder & { contrato: CopiaInquilino },
   >(pagos: T[]) {
     const conPeriodo = await this.conPeriodoCuenta(pagos);
+    const anotados = await quienAnotoPagos(this.prisma, pagos);
     return Promise.all(
       conPeriodo.map((p) =>
-        this.exponerUrlFirmada(this.conInquilinoDeLaCopia(p)),
+        this.exponerUrlFirmada(
+          this.conInquilinoDeLaCopia(p),
+          anotados.get(p.id) ?? null,
+        ),
       ),
     );
   }

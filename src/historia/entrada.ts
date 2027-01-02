@@ -17,6 +17,8 @@ export interface Entrada {
   actor: ActorHecho | null;
   medio: MedioHecho | null;
   texto: string;
+  /** Si lo hizo alguien que le ayuda a quien arrienda, la frase que lo dice. */
+  lo_hizo: string | null;
   pago_id: string | null;
   solicitud_id: string | null;
   antes: object | null;
@@ -60,6 +62,7 @@ export function reconstruida<T extends TipoHecho>(
     actor: null,
     medio: null,
     texto: textoDeHecho(tipo, datos.antes, datos.despues),
+    lo_hizo: null,
     pago_id: vinculos.pago_id ?? null,
     solicitud_id: vinculos.solicitud_id ?? null,
     antes: datos.antes,

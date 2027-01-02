@@ -10,9 +10,15 @@ const ARRENDADOR = '55555555-5555-4555-8555-555555555555';
 const INQUILINO = '66666666-6666-4666-8666-666666666666';
 const CONTRATO = '77777777-7777-4777-8777-777777777777';
 
+/** Nadie le ayuda a ese arrendador: no hay copias (BK4 J3). */
+const SIN_AYUDANTES = { findMany: () => Promise.resolve([]) };
+
 function clienteFalso() {
   const create = jest.fn().mockResolvedValue({ id: 'nueva' });
-  return { cliente: { alerta: { create } }, create };
+  return {
+    cliente: { alerta: { create }, accesoAyudante: SIN_AYUDANTES },
+    create,
+  };
 }
 
 describe('crearAlerta', () => {
@@ -79,7 +85,11 @@ describe('alertarAlArrendadorDelContrato', () => {
       unidad: { nombre: nombreUnidad },
     });
     return {
-      db: { alerta: { create }, contrato: { findUniqueOrThrow } },
+      db: {
+        alerta: { create },
+        accesoAyudante: SIN_AYUDANTES,
+        contrato: { findUniqueOrThrow },
+      },
       create,
       findUniqueOrThrow,
     };
@@ -135,7 +145,11 @@ describe('alertarAlInquilinoDelContrato', () => {
       unidad: { nombre: contrato.nombre ?? 'Apto 101' },
     });
     return {
-      db: { alerta: { create }, contrato: { findUniqueOrThrow } },
+      db: {
+        alerta: { create },
+        accesoAyudante: SIN_AYUDANTES,
+        contrato: { findUniqueOrThrow },
+      },
       create,
     };
   }
@@ -183,7 +197,11 @@ describe('alertarALaContraparte', () => {
       unidad: { nombre: 'Apto 101' },
     });
     return {
-      db: { alerta: { create }, contrato: { findUniqueOrThrow } },
+      db: {
+        alerta: { create },
+        accesoAyudante: SIN_AYUDANTES,
+        contrato: { findUniqueOrThrow },
+      },
       create,
     };
   }

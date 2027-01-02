@@ -242,6 +242,10 @@ export class PagoCreadoDto {
   @ApiProperty({ enum: RolSolicitante, enumName: 'RolSolicitante' })
   quien_anoto!: RolSolicitante;
 
+  /** Si lo anotó alguien que le ayuda a quien arrienda, la frase para mostrar; null en los demás. */
+  @ApiProperty({ type: String, nullable: true, example: 'Lo anotó Paola' })
+  lo_anoto!: string | null;
+
   @ApiProperty({ type: String, nullable: true })
   entregado_por!: string | null;
 

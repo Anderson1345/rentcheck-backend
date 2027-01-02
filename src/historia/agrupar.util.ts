@@ -67,6 +67,7 @@ export function agruparPagosATiempo(
         actor: null,
         medio: null,
         texto: textoPagosATiempo(tramo.length, desde, hasta),
+        lo_hizo: null,
         pago_id: null,
         solicitud_id: null,
         antes: null,

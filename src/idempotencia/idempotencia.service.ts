@@ -4,6 +4,7 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { ayudaEnCurso } from '../ayudante/contexto';
 import { PrismaService } from '../prisma/prisma.service';
 
 export type EndpointIdempotente =
@@ -52,6 +53,15 @@ export type AlCrear = (
   recursoId: string,
 ) => Promise<void>;
 
+/**
+ * Quien ayuda actúa con el id del dueño: su clave lleva además por cuál acceso, para que la de una persona no le sirva a
+ * otra ni choque con la del dueño (BK4 J3).
+ */
+function endpointDeQuienPide({ endpoint }: ParametrosClave): string {
+  const ayuda = ayudaEnCurso();
+  return ayuda ? `${endpoint} (ayuda ${ayuda.acceso_id})` : endpoint;
+}
+
 const MILISEGUNDOS_RECLAMO_ABANDONADO = 2 * 60 * 1000;
 
 @Injectable()
@@ -66,7 +76,8 @@ export class IdempotenciaService {
   async buscarRecursoExistente(
     parametros: ParametrosClave,
   ): Promise<string | null> {
-    const { endpoint, clave } = parametros;
+    const { clave } = parametros;
+    const endpoint = endpointDeQuienPide(parametros);
     const existente = await this.prisma.claveIdempotencia.findUnique({
       where:
         parametros.arrendadorId !== undefined
@@ -196,7 +207,7 @@ export class IdempotenciaService {
         data: {
           inquilino_id: parametros.inquilinoId,
           arrendador_id: parametros.arrendadorId,
-          endpoint: parametros.endpoint,
+          endpoint: endpointDeQuienPide(parametros),
           clave: parametros.clave,
           huella: parametros.huella,
         },

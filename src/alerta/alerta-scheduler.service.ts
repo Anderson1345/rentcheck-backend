@@ -259,6 +259,8 @@ export class AlertaSchedulerService {
     const existente = await this.prisma.alerta.findFirst({
       where: {
         ...evento,
+        // La copia de quien ayuda no cuenta: que no la lea no le quita el aviso al dueño.
+        acceso_ayudante_id: null,
         OR: [{ leida: false }, { creado_en: { gte: desde } }],
       },
       select: { id: true },
@@ -276,7 +278,11 @@ export class AlertaSchedulerService {
     desde: Date,
   ): Promise<boolean> {
     const existente = await this.prisma.alerta.findFirst({
-      where: { ...evento, creado_en: { gte: desde } },
+      where: {
+        ...evento,
+        acceso_ayudante_id: null,
+        creado_en: { gte: desde },
+      },
       select: { id: true },
     });
     return existente !== null;

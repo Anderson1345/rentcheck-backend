@@ -23,6 +23,7 @@ import { quitarAnunciosDeUnidad } from '../anuncio/al-eliminar-unidad';
 import { anotarSiBajoDePrecio } from '../anuncio/bajo-de-precio';
 import { NovedadesDeAnuncio } from '../anuncio/novedades-anuncio';
 import { AlmacenamientoService } from '../almacenamiento/almacenamiento.service';
+import { ayudaEnCurso } from '../ayudante/contexto';
 import { extensionDeRuta } from '../common/extension-de-ruta.util';
 import {
   borrarFotoPropia,
@@ -88,6 +89,17 @@ const INCLUDE_INMUEBLE_PARA_DESCARGA = {
     },
   },
 } as const satisfies Prisma.InmuebleInclude;
+
+/** El avalúo y la matrícula ni se leen si pide quien ayuda (BK4 J3). */
+const loQueNoVeQuienAyuda = () => {
+  const ayudando = ayudaEnCurso() !== null;
+  return {
+    matricula_inmobiliaria: ayudando,
+    avaluo_catastral_centavos: ayudando,
+    avaluo_anio: ayudando,
+    valor_comercial_centavos: ayudando,
+  };
+};
 
 /** Lo que no es el arriendo de un mes lo dice en el nombre del archivo. */
 const DE_QUE_ES: Partial<Record<ConceptoPago, string>> = {
@@ -251,6 +263,7 @@ export class InmuebleService {
   async listar(arrendadorId: string): Promise<InmuebleConUnidadesConUrl[]> {
     const inmuebles = await this.prisma.inmueble.findMany({
       where: { arrendador_id: arrendadorId },
+      omit: loQueNoVeQuienAyuda(),
       include: { unidades: true },
       orderBy: { creado_en: 'desc' },
     });
@@ -264,6 +277,7 @@ export class InmuebleService {
   ): Promise<InmuebleConUnidadesConUrl | null> {
     const inmueble = await this.prisma.inmueble.findFirst({
       where: { id, arrendador_id: arrendadorId },
+      omit: loQueNoVeQuienAyuda(),
       include: { unidades: true },
     });
     if (!inmueble) {

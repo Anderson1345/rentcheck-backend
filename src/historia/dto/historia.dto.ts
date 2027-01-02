@@ -90,6 +90,10 @@ export class EntradaHistoriaDto {
   @ApiProperty()
   texto!: string;
 
+  /** Lo hizo alguien que le ayuda a quien arrienda: la frase para mostrar. null en lo demás y en PAGOS_A_TIEMPO. */
+  @ApiProperty({ type: String, nullable: true, example: 'Lo anotó Paola' })
+  lo_hizo!: string | null;
+
   @ApiProperty({ type: String, nullable: true })
   pago_id!: string | null;
 

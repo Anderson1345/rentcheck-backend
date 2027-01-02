@@ -30,6 +30,7 @@ import {
 import { RolSolicitante } from '@prisma/client';
 import type { Response } from 'express';
 import { memoryStorage } from 'multer';
+import { PermiteAyudante } from '../../ayudante/permite-ayudante';
 import {
   ArrendadorActual,
   ArrendadorGuard,
@@ -111,6 +112,7 @@ export const CUERPO_VERSION = {
 export class PagoAnotadoController {
   constructor(private readonly anotados: PagoAnotadoService) {}
 
+  @PermiteAyudante('PAGOS')
   @Post(':id/pagos')
   @ApiOperation({
     summary: 'Anotar un pago que ya se recibió (arrendador)',

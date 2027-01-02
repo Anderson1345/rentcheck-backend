@@ -29,6 +29,7 @@ import {
   ApiUnsupportedMediaTypeResponse,
 } from '@nestjs/swagger';
 import type { Response } from 'express';
+import { PermiteAyudante } from '../../ayudante/permite-ayudante';
 import {
   ArrendadorActual,
   ArrendadorGuard,
@@ -64,6 +65,7 @@ const TAMANO_MAXIMO_MINIATURA = 100 * 1024;
 export class FichaController {
   constructor(private readonly ficha: FichaService) {}
 
+  @PermiteAyudante('SIEMPRE')
   @Get('ficha')
   @ApiOperation({
     summary: 'La ficha de la unidad: datos, fotos y lo que falta responder',

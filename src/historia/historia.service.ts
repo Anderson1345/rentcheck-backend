@@ -3,7 +3,13 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { EstadoContrato, Prisma, RolSolicitante } from '@prisma/client';
+import {
+  EstadoContrato,
+  Prisma,
+  RolSolicitante,
+  type TipoHecho,
+} from '@prisma/client';
+import { nombresDeQuienAyuda } from '../ayudante/lo-anoto';
 import { exigirContratoDelArrendador } from '../common/contrato-del-arrendador';
 import { contratoVinculadoDelInquilino } from '../common/contrato-vinculado-inquilino';
 import { hoyEnBogota } from '../common/hoy-bogota.util';
@@ -46,6 +52,7 @@ const SELECT_HECHO = {
   prorroga_id: true,
   antes: true,
   despues: true,
+  ayudante_id: true,
 } as const satisfies Prisma.HechoSelect;
 
 const SELECT_CONTRATO = {
@@ -54,6 +61,9 @@ const SELECT_CONTRATO = {
   unidad_id: true,
   inquilino_id: true,
 } as const satisfies Prisma.ContratoSelect;
+
+/** «Lo anotó Paola»; en lo demás, «Lo hizo Paola» (BK4 J3). */
+const DE_ANOTAR = new Set<TipoHecho>(['PAGO_ANOTADO', 'ARREGLO_ANOTADO']);
 
 const cursorMalo = () =>
   new BadRequestException({
@@ -121,7 +131,8 @@ export class HistoriaService {
       },
       select: SELECT_HECHO,
     });
-    for (const e of ficha.map(deHecho)) {
+    // La ficha no la cambia quien ayuda.
+    for (const e of ficha.map((h) => deHecho(h, new Map()))) {
       if (!query.grupo || e.grupo === query.grupo) {
         entradas.push({ ...e, contrato_id: null });
       }
@@ -171,8 +182,12 @@ export class HistoriaService {
       orderBy: { secuencia: 'asc' },
       select: SELECT_HECHO,
     });
+    const nombres = await nombresDeQuienAyuda(
+      this.prisma,
+      hechos.map((h) => h.ayudante_id),
+    );
     const entradas = [
-      ...hechos.map(deHecho),
+      ...hechos.map((h) => deHecho(h, nombres)),
       ...reconstruir(contrato, await this.arreglos(contrato), hechos),
     ].filter(
       ({ tipo, actor }) =>
@@ -245,7 +260,9 @@ export class HistoriaService {
 
 function deHecho(
   h: Prisma.HechoGetPayload<{ select: typeof SELECT_HECHO }>,
+  nombres: Map<string, string>,
 ): Entrada {
+  const nombre = h.ayudante_id && nombres.get(h.ayudante_id);
   const antes = h.antes as object | null;
   const despues = h.despues as object | null;
   return {
@@ -258,6 +275,9 @@ function deHecho(
     actor: h.actor,
     medio: h.medio,
     texto: textoDeHecho(h.tipo, antes, despues),
+    lo_hizo: nombre
+      ? `${DE_ANOTAR.has(h.tipo) ? 'Lo anotó' : 'Lo hizo'} ${nombre}`
+      : null,
     pago_id: h.pago_id ?? h.documento_emitido?.pago_id ?? null,
     solicitud_id: h.solicitud_id,
     antes,
