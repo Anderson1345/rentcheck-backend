@@ -58,10 +58,8 @@ describe('Lo que quien ayuda no puede ver (BK4 J3)', () => {
     });
   });
 
-  it('el código para entrar al contrato solo sale al crearlo, con el permiso', () => {
-    const creado = { codigo_acceso: { codigo: 'RC' } };
-    expect(taparLoQueNoVe(creado, todos, false)).toEqual(creado);
-    expect(taparLoQueNoVe(creado, ['PAGOS'], false)).toEqual({
+  it('el código para entrar al contrato no le sale con ningún permiso', () => {
+    expect(taparLoQueNoVe({ codigo_acceso: { codigo: 'RC' } }, todos)).toEqual({
       codigo_acceso: null,
     });
   });

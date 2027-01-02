@@ -29,7 +29,7 @@ Estado: EN CURSO
 - J2: lo que pagó quien vive ahí por un cobro aceptado NO se resta del costo del arreglo, aunque el encargo lo dice: Ingresos ya lo cuenta como recibido y restarlo lo contaría dos veces. Manda la casilla «ningún peso se cuenta dos veces». El resumen muestra ese valor aparte. El descuento del arriendo sí se resta. Va como duda en el reporte.
 - J3: a quien ayuda se le pide confirmar siempre el tope legal (409 `CONFIRMA_EL_TOPE_LEGAL`): uno que solo saliera al pasarse dejaría hallar el avalúo probando valores.
 - J3: quien ayuda no escribe `datos_recaudo`; salen de lo que ya puso el dueño. En OpenAPI ese campo dejó de ser obligatorio; al dueño se le sigue exigiendo.
-- J3: el código para entrar al contrato solo le sale a quien ayuda en la respuesta que lo crea. Cambiado al revisar.
+- J3: el código para entrar al contrato no le sale nunca a quien ayuda, tampoco al crearlo: lo entrega el dueño. Cambiado en J7: con él se entraba como quien vive ahí a la cédula y a los datos para pagarle al dueño.
 - J3: sin marcar por dudosas: arriendo existente, terminación anticipada, cancelar programado, regenerar código, enlaces, historia y desacuerdos.
 - J4: retirar una opinión es definitivo. Una que llega después de que salió la otra, dentro de los 60 días, sale de inmediato (riesgo de represalia: duda).
 - J4: el historial agrega `en_acuerdo` a los conteos para que cuadren.

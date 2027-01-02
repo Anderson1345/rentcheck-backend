@@ -80,10 +80,7 @@ describe('Nada de lo que no puede ver sale en ninguna respuesta (e2e, BK4 J3)', 
             if (valor.includes(TELEFONO) && !permisos.includes('PAGOS')) {
               malo.push(`${ruta}${camino} es el teléfono`);
             }
-            if (
-              /codigo_acceso/.test(camino) &&
-              (ruta.startsWith('GET') || !permisos.includes('CONTRATOS'))
-            ) {
+            if (/codigo_acceso/.test(camino)) {
               malo.push(`${ruta}${camino} deja entrar al contrato`);
             }
             if (
