@@ -281,12 +281,15 @@ describe('El historial que se comparte (BK4 J4, R24)', () => {
       hasta: enDias(30),
       arriendos: [{ pagos: { a_tiempo: 0, tarde: 12 } }],
     });
-    await Promise.all(
-      [[uno], [dos], [uno, dos], [uno]].map((contratos) =>
-        h.compartir({ contratos }),
-      ),
-    );
-    expect(await vivos()).toBe(1);
+    for (let vuelta = 0; vuelta < 5; vuelta += 1) {
+      const respuestas = await Promise.all(
+        [[uno], [dos], [uno, dos], [uno]].map((contratos) =>
+          h.compartir({ contratos }),
+        ),
+      );
+      expect(respuestas.map((r) => r.status)).toEqual([200, 200, 200, 200]);
+      expect(await vivos()).toBe(1);
+    }
     const { compartido } = await h.compartido();
     expect((await h.recibe()).body).toEqual(compartido!.se_ve);
     // Un solo aviso sin leer, el último.

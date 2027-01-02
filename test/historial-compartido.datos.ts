@@ -50,16 +50,23 @@ export class ConHistoria {
     readonly prueba: AppDePrueba,
     readonly antes: Escenario,
     readonly c: Conversando,
+    private readonly version: string,
   ) {}
 
   static async crear(
     prueba: AppDePrueba,
     { c, antes }: { c?: Conversando; antes?: Escenario } = {},
   ): Promise<ConHistoria> {
+    const conversacion =
+      c ?? (await Conversando.crear(prueba, await Escenario.crear(prueba.app)));
+    const leido = await conversacion.e
+      .get('/inquilino/historial', conversacion.persona.token)
+      .expect(200);
     return new ConHistoria(
       prueba,
       antes ?? (await Escenario.crear(prueba.app, DE_ANTES.dueno)),
-      c ?? (await Conversando.crear(prueba, await Escenario.crear(prueba.app))),
+      conversacion,
+      (leido.body as MiHistorial).autorizacion.version,
     );
   }
 
@@ -180,15 +187,14 @@ export class ConHistoria {
       { dias: 7, ...cuerpo },
       this.c.persona.token,
     );
-  compartir = async (cuerpo: object) => {
-    const { autorizacion } = await this.mio();
-    return this.c.post('busca', '/historial', {
+  /** Como la app: con la versión del texto que trajo `GET /inquilino/historial`. Se lee una vez. */
+  compartir = (cuerpo: object) =>
+    this.c.post('busca', '/historial', {
       dias: 7,
       entiendo: true,
-      version_texto: autorizacion.version,
+      version_texto: this.version,
       ...cuerpo,
     });
-  };
   quitar = () =>
     this.c.e.eliminar(this.c.ruta('busca', '/historial'), this.c.persona.token);
   compartido = async (): Promise<Compartido> =>
@@ -204,10 +210,9 @@ export class ConHistoria {
   /** Otra conversación de la misma persona, con otro dueño. */
   async conOtro(): Promise<ConHistoria> {
     const e = await Escenario.crear(this.prueba.app, 'Eulalia Ardila');
-    return new ConHistoria(
-      this.prueba,
-      this.antes,
-      await Conversando.crear(this.prueba, e, { persona: this.c.persona }),
-    );
+    return ConHistoria.crear(this.prueba, {
+      antes: this.antes,
+      c: await Conversando.crear(this.prueba, e, { persona: this.c.persona }),
+    });
   }
 }

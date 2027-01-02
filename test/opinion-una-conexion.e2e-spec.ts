@@ -85,7 +85,7 @@ describe('Opiniones e historial con una sola conexión (BK4 J4)', () => {
     const respuestas = await Promise.all([
       h.compartir({ contratos: [id] }),
       h.compartir({ contratos: [id], dias: 15 }),
-      h.mio().then(() => ({ status: 200 })),
+      h.c.e.get('/inquilino/historial', h.c.persona.token),
       h.vistaPrevia({ contratos: [id] }),
     ]);
     expect(respuestas.map((r) => r.status)).toEqual([200, 200, 200, 200]);
