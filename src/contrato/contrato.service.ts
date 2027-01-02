@@ -140,6 +140,8 @@ const SELECT_INMUEBLE_RESUMEN = {
 /** Columnas del contrato que son solo para adentro: no salen en ninguna respuesta. */
 const NO_SALE = {
   ficha_al_crear: true,
+  // Sale con el documento de la persona, no suelto.
+  inquilino_tipo_documento: true,
 } as const satisfies Prisma.ContratoOmit;
 
 @Injectable()

@@ -71,5 +71,6 @@ export function conInquilinoResumido<T extends CopiaInquilino>(
 export const OMITIR_COPIA_INQUILINO = {
   inquilino_nombre: true,
   inquilino_cedula: true,
+  inquilino_tipo_documento: true,
   inquilino_telefono: true,
 } as const;

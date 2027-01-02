@@ -233,7 +233,8 @@ describe('Valor máximo del dinero (BK3 H1)', () => {
       cubre: [
         { concepto: 'SALDO_ANTERIOR' },
         ...periodos
-          .slice(3, 6)
+          // Los dos meses de antes de este: el de este todavía no se debe antes del día de pago.
+          .slice(3, 5)
           .map(({ periodo }) => ({ concepto: 'CANON', periodo })),
       ],
       iguales: { cantidad: 2, primera: enDias(5) },

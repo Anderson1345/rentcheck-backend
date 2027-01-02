@@ -16,6 +16,7 @@ import {
   RespuestaCrearContrato,
   RespuestaCrearInmueble,
 } from './helpers/crear-datos.helper';
+import { enDias } from './helpers/fechas.helper';
 import { limpiarBd } from './helpers/limpiar-bd';
 
 interface CuerpoError {
@@ -45,8 +46,9 @@ function formatearFechaLocal(fecha: Date): string {
   return `${anio}-${mes}-${dia}`;
 }
 
+/** El día de Bogotá, al mediodía de la máquina: entre las 7 p. m. y la medianoche, en UTC ya es mañana. */
 function hoyLocal(): Date {
-  return new Date();
+  return new Date(`${enDias(0)}T12:00:00`);
 }
 
 function sumarDiasLocal(base: Date, dias: number): Date {
