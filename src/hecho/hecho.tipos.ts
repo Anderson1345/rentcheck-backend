@@ -1,8 +1,10 @@
 import {
+  CategoriaGasto,
   ConceptoPago,
   EstadoAcuerdoPago,
   EstadoCobroArreglo,
   EstadoContrato,
+  EstadoIntentoPago,
   EstadoPago,
   EstadoSolicitudMantenimiento,
   EstadoVisita,
@@ -18,10 +20,13 @@ import {
   MotivoAnulacionPazYSalvo,
   MotivoCierreAnuncio,
   MotivoCierreConversacion,
+  MotivoPorAclarar,
   MotivoRechazoPago,
   OrigenContrato,
+  PermisoAyudante,
   Prisma,
   PropositoEnlace,
+  QuienQuitoAyudante,
   ResolucionDesacuerdo,
   SentidoCobroArreglo,
   RespuestaInquilinoPago,
@@ -123,6 +128,31 @@ interface CambioDeEstadoContrato {
 interface SaldoDeAntesEnHecho {
   saldo_anterior_centavos: number | null;
   cuentas_desde?: Dia;
+}
+
+/** De un gasto (BK4 J2), con `contrato_id: null`. En qué se gastó y el motivo los escribe una persona: no van. */
+interface DeUnGasto {
+  gasto: string;
+}
+interface GastoEnHecho {
+  inmueble: string;
+  unidad: string | null;
+  categoria: CategoriaGasto;
+  valor_centavos: number;
+  dia: Dia;
+}
+
+/** Por dónde entró quien ayuda (BK4 J3), con `contrato_id: null`. Nunca cómo le dicen ni el código. */
+interface DeUnAcceso {
+  acceso: string;
+}
+
+/** Qué se quería pagar en línea (BK4 J6). Nunca la referencia, el código ni nada del proveedor. */
+interface IntentoEnHecho {
+  concepto: ConceptoPago;
+  /** Solo si es un mes. */
+  periodo?: Dia;
+  valor_centavos: number;
 }
 
 interface CobroEnHecho {
@@ -434,6 +464,66 @@ export interface DatosDeHecho {
     antes: { estado: EstadoVisita };
     despues: DeUnaConversacion & { estado: EstadoVisita };
   };
+  GASTO_ANOTADO: {
+    antes: null;
+    despues: DeUnGasto & GastoEnHecho & { con_archivo: boolean };
+  };
+  /** Solo lo que cambió; `campos` nombra también los textos. */
+  GASTO_CORREGIDO: {
+    antes: Partial<GastoEnHecho>;
+    despues: DeUnGasto &
+      Partial<GastoEnHecho> & {
+        campos: (keyof GastoEnHecho | 'en_que' | 'archivo')[];
+      };
+  };
+  GASTO_ANULADO: {
+    antes: null;
+    despues: DeUnGasto & { valor_centavos: number };
+  };
+  AYUDANTE_INVITADO: {
+    antes: null;
+    despues: DeUnAcceso & { permisos: PermisoAyudante[] };
+  };
+  /** Su actor es la cuenta de quien ayuda; el dueño va en `arrendador_id`. */
+  AYUDANTE_ACEPTADO: {
+    antes: null;
+    despues: DeUnAcceso & { permisos: PermisoAyudante[] };
+  };
+  AYUDANTE_QUITADO: {
+    antes: null;
+    despues: DeUnAcceso & { por: QuienQuitoAyudante };
+  };
+  /** Sin nada de lo que dice. Hasta que salen las dos, solo lo puede ver quien lo hizo. */
+  OPINION_ENVIADA: { antes: null; despues: null };
+  OPINION_CAMBIADA: { antes: null; despues: null };
+  OPINION_RETIRADA: { antes: null; despues: null };
+  /** Quien arrienda respondió la del lugar. */
+  OPINION_RESPONDIDA: { antes: null; despues: null };
+  /** Con `contrato_id: null`. `arriendos` es cuántos. */
+  HISTORIAL_COMPARTIDO: {
+    antes: null;
+    despues: DeUnaConversacion & { hasta: Dia; arriendos: number };
+  };
+  HISTORIAL_QUITADO: { antes: null; despues: DeUnaConversacion };
+  PAGO_EN_LINEA_EMPEZADO: { antes: null; despues: IntentoEnHecho };
+  PAGO_EN_LINEA_NO_PASO: {
+    antes: null;
+    despues: IntentoEnHecho & {
+      estado: Extract<EstadoIntentoPago, 'RECHAZADO' | 'VENCIDO'>;
+      /** Solo si lo canceló quien lo empezó. */
+      cancelado?: true;
+    };
+  };
+  PAGO_EN_LINEA_APROBADO: { antes: null; despues: PagoEnHecho };
+  PAGO_EN_LINEA_POR_ACLARAR: {
+    antes: null;
+    despues: IntentoEnHecho & { motivo: MotivoPorAclarar };
+  };
+  /** El proveedor lo devolvió y el pago quedó anulado. */
+  PAGO_EN_LINEA_DEVUELTO: {
+    antes: { estado: EstadoPago };
+    despues: PagoEnHecho;
+  };
 }
 
 // Falla al compilar si el enum de la base tiene un tipo sin describir, o al revés.
@@ -544,15 +634,47 @@ export const VISIBLE_PARA_INQUILINO: Record<TipoHecho, boolean> = {
   WHATSAPP_COMPARTIDO: false,
   VISITA_PROPUESTA: false,
   VISITA_CAMBIO_ESTADO: false,
+  // Lo que gasta y quién le ayuda a quien arrienda es suyo.
+  GASTO_ANOTADO: false,
+  GASTO_CORREGIDO: false,
+  GASTO_ANULADO: false,
+  AYUDANTE_INVITADO: false,
+  AYUDANTE_ACEPTADO: false,
+  AYUDANTE_QUITADO: false,
+  // Cada quien ve los suyos: `SOLO_DE_QUIEN_LO_HIZO`.
+  OPINION_ENVIADA: true,
+  OPINION_CAMBIADA: true,
+  OPINION_RETIRADA: true,
+  OPINION_RESPONDIDA: true,
+  HISTORIAL_COMPARTIDO: true,
+  HISTORIAL_QUITADO: true,
+  PAGO_EN_LINEA_EMPEZADO: true,
+  PAGO_EN_LINEA_NO_PASO: true,
+  PAGO_EN_LINEA_APROBADO: true,
+  PAGO_EN_LINEA_POR_ACLARAR: true,
+  PAGO_EN_LINEA_DEVUELTO: true,
 };
 
 export const TIPOS_VISIBLES_PARA_INQUILINO: TipoHecho[] = Object.values(
   TipoHecho,
 ).filter((tipo) => VISIBLE_PARA_INQUILINO[tipo]);
 
-/** Solo los ve quien los hizo. Todo lector de hechos lo agrega a su filtro. */
+/**
+ * Solo los ve quien los hizo. De una opinión, porque antes de que salgan nadie puede saber si la otra parte ya opinó; del
+ * historial, porque es de quien lo comparte (R24).
+ */
+export const SOLO_DE_QUIEN_LO_HIZO: readonly TipoHecho[] = [
+  TipoHecho.EXPEDIENTE_PEDIDO,
+  TipoHecho.OPINION_ENVIADA,
+  TipoHecho.OPINION_CAMBIADA,
+  TipoHecho.OPINION_RETIRADA,
+  TipoHecho.HISTORIAL_COMPARTIDO,
+  TipoHecho.HISTORIAL_QUITADO,
+];
+
+/** Todo lector de hechos lo agrega a su filtro. */
 export const soloLoQueVe = (rol: RolSolicitante): Prisma.HechoWhereInput => ({
-  NOT: { tipo: TipoHecho.EXPEDIENTE_PEDIDO, actor: { not: rol } },
+  NOT: { tipo: { in: [...SOLO_DE_QUIEN_LO_HIZO] }, actor: { not: rol } },
   ...(rol === RolSolicitante.INQUILINO
     ? { tipo: { in: TIPOS_VISIBLES_PARA_INQUILINO } }
     : {}),

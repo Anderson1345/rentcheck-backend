@@ -13,7 +13,10 @@ import {
   SELECT_PARA_ESTADO_CUENTA,
 } from '../common/recalcular-estado-pago';
 import { LIMITE_HECHOS_POR_DEFECTO } from '../hecho/dto/hechos.dto';
-import { VISIBLE_PARA_INQUILINO } from '../hecho/hecho.tipos';
+import {
+  SOLO_DE_QUIEN_LO_HIZO,
+  VISIBLE_PARA_INQUILINO,
+} from '../hecho/hecho.tipos';
 import { PrismaService } from '../prisma/prisma.service';
 import type { Quien } from '../servicio/factura-servicio.service';
 import { agruparPagosATiempo, type MesPagado } from './agrupar.util';
@@ -173,8 +176,10 @@ export class HistoriaService {
       ...reconstruir(contrato, await this.arreglos(contrato), hechos),
     ].filter(
       ({ tipo, actor }) =>
-        // Quién pidió un expediente solo lo ve quien lo pidió.
-        (tipo !== 'EXPEDIENTE_PEDIDO' || actor === rol) &&
+        // Un expediente pedido o una opinión: solo lo ve quien lo hizo.
+        (tipo === PAGOS_A_TIEMPO ||
+          !SOLO_DE_QUIEN_LO_HIZO.includes(tipo) ||
+          actor === rol) &&
         (!esInquilino ||
           tipo === PAGOS_A_TIEMPO ||
           VISIBLE_PARA_INQUILINO[tipo]),

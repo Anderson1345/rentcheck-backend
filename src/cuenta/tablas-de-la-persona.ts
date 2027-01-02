@@ -84,6 +84,7 @@ export const TABLAS_DE_LA_PERSONA: Record<
           'foto_cedula_nit_url',
           'correo_verificado_en',
           'matricula_arrendador',
+          'tipo_documento',
         ],
       },
       INQUILINO: SOLO_DE_QUIEN_ARRIENDA,
@@ -99,6 +100,7 @@ export const TABLAS_DE_LA_PERSONA: Record<
           'correo',
           'telefono',
           'cedula',
+          'tipo_documento',
           'contrasena_hash',
           'foto_cedula_url',
           'correo_verificado_en',
@@ -305,6 +307,34 @@ export const TABLAS_DE_LA_PERSONA: Record<
       INQUILINO: { hace: 'BORRA', solo: { bloqueado_por: 'INQUILINO' } },
     },
   },
+
+  // ---- Etapa 6 (BK4) ----
+  Gasto: {
+    mis_datos: { sale_en: 'gastos', solo_para: 'ARRENDADOR' },
+    baja: { ARRENDADOR: BORRA, INQUILINO: SOLO_DE_QUIEN_ARRIENDA },
+  },
+  AccesoAyudante: {
+    // Del otro lado sale en `a_quien_ayudas`.
+    mis_datos: { sale_en: 'quienes_te_ayudan', solo_para: 'ARRENDADOR' },
+    baja: {
+      // Por cualquiera de los dos lados, y el acceso se cierra.
+      ARRENDADOR: { hace: 'VACIA', columnas: ['nombre'] },
+      INQUILINO: SOLO_DE_QUIEN_ARRIENDA,
+    },
+  },
+  Opinion: {
+    mis_datos: { sale_en: 'contratos.opiniones' },
+    baja: {
+      ARRENDADOR: { hace: 'VACIA', columnas: ['respuesta'] },
+      // Lo que opinaron de ella. Lo que ella opinó del lugar se queda, sin dueño.
+      INQUILINO: { hace: 'BORRA', solo: { autor: 'ARRENDADOR' } },
+    },
+  },
+  HistorialCompartido: deQuienBusca('historiales_compartidos'),
+  IntentoPagoEnLinea: delArriendo({ sale_en: 'contratos.pagos_en_linea' }),
+  EventoPagoEnLinea: delArriendo({
+    no_sale: 'Es una huella de lo que avisó la pasarela de prueba.',
+  }),
 
   ConfiguracionIpc: null,
 };

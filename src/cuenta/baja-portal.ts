@@ -205,6 +205,11 @@ export async function olvidarLoQueBuscaba(
     await cerrarPorBaja(tx, id, yo);
   }
   const suyo = { inquilino_id: inquilinoId };
+  await tx.historialCompartido.deleteMany({ where: suyo });
+  // Lo que opinaron de esta persona solo lo veía ella. Lo que ella opinó del lugar se queda, sin dueño.
+  await tx.opinion.deleteMany({
+    where: { autor: RolSolicitante.ARRENDADOR, contrato: suyo },
+  });
   await tx.conversacion.updateMany({
     where: suyo,
     data: {

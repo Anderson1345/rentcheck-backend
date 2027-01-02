@@ -36,6 +36,7 @@ import {
   ApiUnsupportedMediaTypeResponse,
 } from '@nestjs/swagger';
 import { ConceptoPago, MedioPago } from '@prisma/client';
+import { MEDIOS_QUE_SE_ESCRIBEN } from '../common/medio-escrito';
 import type { Response } from 'express';
 import { memoryStorage } from 'multer';
 import {
@@ -390,7 +391,7 @@ export class PagoController {
         },
         medio: {
           type: 'string',
-          enum: Object.values(MedioPago),
+          enum: MEDIOS_QUE_SE_ESCRIBEN,
           description:
             'Cómo se pagó. Un EFECTIVO queda por confirmar: no pone el mes en revisión ni saca el contrato de mora hasta que el arrendador lo apruebe.',
         },

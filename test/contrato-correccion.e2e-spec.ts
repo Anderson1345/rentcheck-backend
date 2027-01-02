@@ -685,7 +685,7 @@ describe('Corrección de contratos sin vincular (B-35, e2e)', () => {
     expect(fila.inquilino_id).not.toBe(contrato.inquilinoId);
     expect(fila.inquilino_cedula).toBe(cedula);
     expect(await prisma.inquilino.count()).toBe(identidadesAntes + 1);
-    const identidad = await prisma.inquilino.findUniqueOrThrow({
+    const identidad = await prisma.inquilino.findFirstOrThrow({
       where: { cedula },
     });
     expect(identidad.id).toBe(fila.inquilino_id);
@@ -1041,7 +1041,7 @@ describe('Corrección de contratos sin vincular (B-35, e2e)', () => {
           ],
           skipDuplicates: true,
         });
-        const otra = await tx.inquilino.findUniqueOrThrow({
+        const otra = await tx.inquilino.findFirstOrThrow({
           where: { cedula: otraCedula },
         });
         await tx.contrato.update({

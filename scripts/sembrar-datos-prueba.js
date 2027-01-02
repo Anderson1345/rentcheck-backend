@@ -97,6 +97,12 @@ async function limpiarDatosDeNegocio() {
   await prisma.dispositivoPush.deleteMany();
   await prisma.preferenciaAviso.deleteMany();
   await prisma.alerta.deleteMany();
+  await prisma.accesoAyudante.deleteMany();
+  await prisma.gasto.deleteMany();
+  await prisma.opinion.deleteMany();
+  await prisma.historialCompartido.deleteMany();
+  await prisma.eventoPagoEnLinea.deleteMany();
+  await prisma.intentoPagoEnLinea.deleteMany();
   await prisma.bloqueo.deleteMany();
   await prisma.reporteAnuncio.deleteMany();
   await prisma.visita.deleteMany();

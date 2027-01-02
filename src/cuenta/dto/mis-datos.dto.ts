@@ -1,9 +1,11 @@
 import { ApiProperty, PickType } from '@nestjs/swagger';
 import {
+  CategoriaGasto,
   ConceptoPago,
   EstadoAnuncio,
   EstadoContrato,
   EstadoConversacion,
+  EstadoIntentoPago,
   EstadoPago,
   EstadoParte,
   EstadoSolicitudMantenimiento,
@@ -15,9 +17,12 @@ import {
   MotivoCierreAnuncio,
   MotivoCierreConversacion,
   MotivoReclamoParte,
+  PermisoAyudante,
   RespuestaInquilinoPago,
   RespuestaArreglo,
+  RespuestaOpinion,
   RolSolicitante,
+  TipoDocumentoIdentidad,
   TipoHecho,
   TipoSeguimientoArreglo,
   TipoServicio,
@@ -61,8 +66,20 @@ export class MiCuentaDto {
   @ApiProperty({ type: String, nullable: true })
   cedula!: string | null;
 
+  /** Qué documento es `cedula`; nulo si no la tiene. */
+  @ApiProperty({
+    enum: TipoDocumentoIdentidad,
+    enumName: 'TipoDocumentoIdentidad',
+    nullable: true,
+  })
+  tipo_documento!: TipoDocumentoIdentidad | null;
+
   @ApiProperty()
   tiene_foto_de_cedula!: boolean;
+
+  /** Solo quien arrienda: si dejó que le hagan pagos de prueba en línea. */
+  @ApiProperty()
+  acepta_pago_en_linea!: boolean;
 
   /** Solo quien arrienda. */
   @ApiProperty({ type: String, nullable: true })
@@ -257,6 +274,14 @@ export class PersonaDelContratoDto {
   @ApiProperty({ type: String, nullable: true })
   cedula!: string | null;
 
+  /** Qué documento es `cedula`; nulo si no la tiene. */
+  @ApiProperty({
+    enum: TipoDocumentoIdentidad,
+    enumName: 'TipoDocumentoIdentidad',
+    nullable: true,
+  })
+  tipo_documento!: TipoDocumentoIdentidad | null;
+
   @ApiProperty()
   telefono!: string;
 }
@@ -279,6 +304,10 @@ export class MiPagoDto {
 
   @ApiProperty({ enum: MedioPago, enumName: 'MedioPago', nullable: true })
   medio!: MedioPago | null;
+
+  /** Se hizo en línea, de prueba: no entró plata de verdad. */
+  @ApiProperty()
+  es_de_prueba!: boolean;
 
   @ApiProperty({ enum: RolSolicitante, enumName: 'RolSolicitante' })
   registrado_por!: RolSolicitante;
@@ -466,6 +495,62 @@ export class MiSoporteDto extends PickType(SoporteDto, [
   'motivo_retiro',
 ] as const) {}
 
+export class MiRespuestaDeOpinionDto {
+  /** `agua`, `humedad`, `ruido`, `seguridad` y `arreglos`, del lugar; las demás, del arriendo. */
+  @ApiProperty({ example: 'humedad' })
+  pregunta!: string;
+
+  @ApiProperty({
+    enum: RespuestaOpinion,
+    enumName: 'RespuestaOpinion',
+    nullable: true,
+  })
+  respuesta!: RespuestaOpinion | null;
+}
+
+export class MiOpinionDto {
+  @ApiProperty({ enum: RolSolicitante, enumName: 'RolSolicitante' })
+  autor!: RolSolicitante;
+
+  @ApiProperty({ type: () => [MiRespuestaDeOpinionDto] })
+  respuestas!: MiRespuestaDeOpinionDto[];
+
+  @ApiProperty()
+  enviada_en!: Date;
+
+  @ApiProperty({ type: Date, nullable: true })
+  publicada_en!: Date | null;
+
+  @ApiProperty({ type: Date, nullable: true })
+  retirada_en!: Date | null;
+
+  /** Lo que respondió quien arrienda a la opinión del lugar. */
+  @ApiProperty({ type: String, nullable: true })
+  respuesta_de_quien_arrienda!: string | null;
+}
+
+export class MiPagoEnLineaDto {
+  @ApiProperty({ enum: ConceptoPago, enumName: 'ConceptoPago' })
+  concepto!: ConceptoPago;
+
+  /** Solo si era un mes. */
+  @ApiProperty({ type: String, nullable: true, example: '2026-12' })
+  mes!: string | null;
+
+  @ApiProperty()
+  valor_centavos!: number;
+
+  @ApiProperty({ enum: EstadoIntentoPago, enumName: 'EstadoIntentoPago' })
+  estado!: EstadoIntentoPago;
+
+  @ApiProperty()
+  creado_en!: Date;
+
+  /** Se aprobó o se devolvió y no se pudo aplicar a la cuenta. */
+  @ApiProperty()
+  por_aclarar!: boolean;
+}
+
 export class MiContratoDto {
   @ApiProperty()
   unidad!: string;
@@ -549,6 +634,14 @@ export class MiContratoDto {
 
   @ApiProperty({ type: () => [MiVersionDto] })
   versiones_de_desacuerdos!: MiVersionDto[];
+
+  /** La tuya, y la de la otra parte cuando ya salió. */
+  @ApiProperty({ type: () => [MiOpinionDto] })
+  opiniones!: MiOpinionDto[];
+
+  /** Los pagos de prueba que se empezaron en línea. */
+  @ApiProperty({ type: () => [MiPagoEnLineaDto] })
+  pagos_en_linea!: MiPagoEnLineaDto[];
 
   @ApiProperty({ type: () => [MiFacturaServicioDto] })
   facturas_de_servicios!: MiFacturaServicioDto[];
@@ -801,6 +894,86 @@ export class MiBloqueoDto {
   desde!: Date;
 }
 
+export class MiGastoDto {
+  @ApiProperty()
+  direccion!: string;
+
+  /** Nula si es de todo el inmueble. */
+  @ApiProperty({ type: String, nullable: true })
+  unidad!: string | null;
+
+  @ApiProperty({ enum: CategoriaGasto, enumName: 'CategoriaGasto' })
+  categoria!: CategoriaGasto;
+
+  @ApiProperty()
+  en_que!: string;
+
+  @ApiProperty()
+  valor_centavos!: number;
+
+  @ApiProperty({ example: '2026-12-05' })
+  dia!: string;
+
+  @ApiProperty()
+  tiene_archivo!: boolean;
+
+  @ApiProperty({ type: Date, nullable: true })
+  anulado_en!: Date | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  motivo_anulacion!: string | null;
+}
+
+export class MiAyudanteDto {
+  /** Cómo le dice el dueño a quien ayuda. Nulo si alguna de las dos cuentas se cerró. */
+  @ApiProperty({ type: String, nullable: true })
+  nombre!: string | null;
+
+  @ApiProperty({
+    enum: PermisoAyudante,
+    enumName: 'PermisoAyudante',
+    isArray: true,
+  })
+  permisos!: PermisoAyudante[];
+
+  @ApiProperty()
+  creado_en!: Date;
+
+  @ApiProperty({ type: Date, nullable: true })
+  aceptado_en!: Date | null;
+
+  @ApiProperty({ type: Date, nullable: true })
+  quitado_en!: Date | null;
+}
+
+export class AQuienAyudoDto extends MiAyudanteDto {
+  @ApiProperty()
+  dueno!: string;
+}
+
+export class MiHistorialCompartidoDto {
+  /** El código del anuncio de esa conversación. */
+  @ApiProperty({ example: 'GV2EN5RN' })
+  codigo!: string;
+
+  @ApiProperty()
+  desde!: Date;
+
+  @ApiProperty()
+  hasta!: Date;
+
+  @ApiProperty({ type: Date, nullable: true })
+  quitado_en!: Date | null;
+
+  /** Cuántos arriendos escogió. */
+  @ApiProperty()
+  arriendos!: number;
+
+  /** La versión del texto que aceptó. */
+  @ApiProperty()
+  version_texto!: string;
+}
+
 export class MisDatosDto {
   @ApiProperty()
   generado_en!: Date;
@@ -851,6 +1024,22 @@ export class MisDatosDto {
   /** Los anuncios que reportó quien busca. */
   @ApiProperty({ type: () => [MiReporteHechoDto] })
   reportes_que_hiciste!: MiReporteHechoDto[];
+
+  /** Solo quien arrienda: lo que anotó que gastó. */
+  @ApiProperty({ type: () => [MiGastoDto] })
+  gastos!: MiGastoDto[];
+
+  /** Solo quien arrienda: a quién le dejó ayudar. */
+  @ApiProperty({ type: () => [MiAyudanteDto] })
+  quienes_te_ayudan!: MiAyudanteDto[];
+
+  /** Solo quien arrienda: a quién le ayuda con esta cuenta. */
+  @ApiProperty({ type: () => [AQuienAyudoDto] })
+  a_quien_ayudas!: AQuienAyudoDto[];
+
+  /** Solo quien busca: a quién le mostró su historial y hasta cuándo. */
+  @ApiProperty({ type: () => [MiHistorialCompartidoDto] })
+  historiales_compartidos!: MiHistorialCompartidoDto[];
 
   /** A quién bloqueó esta cuenta. Nunca dice si alguien la bloqueó. */
   @ApiProperty({ type: () => [MiBloqueoDto] })

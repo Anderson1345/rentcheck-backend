@@ -43,6 +43,7 @@ const MEDIO_EN_TEXTO: Record<MedioPago, string> = {
   TRANSFERENCIA: 'Transferencia',
   CONSIGNACION: 'Consignación',
   OTRO: 'Otro medio',
+  EN_LINEA: 'En línea, de prueba',
 };
 
 export function medioEnTexto(medio: MedioPago): string {

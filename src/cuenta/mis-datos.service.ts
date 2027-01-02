@@ -5,11 +5,13 @@ import {
   Prisma,
   RolSolicitante,
   TipoDocumentoEmitido,
+  TipoDocumentoIdentidad,
 } from '@prisma/client';
 import { laOtraParte } from '../conversacion/conversacion-propia';
 import { datosDeFicha, SELECT_DATOS_FICHA } from '../inmueble/ficha/ficha.util';
 import type { Titular } from '../legal/aceptacion-politica';
 import type { GruposPazYSalvoDto } from '../recibo/completo/completo.dto';
+import { preguntasDe } from '../opinion/preguntas';
 import { PrismaService } from '../prisma/prisma.service';
 import { bloqueosDe } from '../reporte/bloqueos-propios';
 import { seguimientosQueVe } from '../solicitud-mantenimiento/vista-arreglo';
@@ -80,6 +82,7 @@ const SELECT_CONTRATO = {
   estado: true,
   inquilino_nombre: true,
   inquilino_cedula: true,
+  inquilino_tipo_documento: true,
   inquilino_telefono: true,
   canon_centavos: true,
   deposito_centavos: true,
@@ -154,6 +157,7 @@ const SELECT_CONTRATO = {
       fecha_reportada: true,
       estado: true,
       medio: true,
+      es_de_prueba: true,
       registrado_por: true,
       entregado_por: true,
       recibido_por: true,
@@ -164,6 +168,21 @@ const SELECT_CONTRATO = {
       documento_emitido: { select: { numero: true } },
     },
     orderBy: [{ periodo: 'asc' }, { creado_en: 'asc' }],
+  },
+  opiniones: {
+    orderBy: { enviada_en: 'asc' },
+    omit: { id: true, contrato_id: true },
+  },
+  pagos_en_linea: {
+    orderBy: { creado_en: 'asc' },
+    select: {
+      concepto: true,
+      periodo: true,
+      valor_centavos: true,
+      estado: true,
+      creado_en: true,
+      motivo_por_aclarar: true,
+    },
   },
   documentos_emitidos: {
     where: { tipo: TipoDocumentoEmitido.PAZ_Y_SALVO },
@@ -226,6 +245,13 @@ const SIN_LO_DE_QUIEN_ARRIENDA = {
   lo_arreglo_nombre: null,
   lo_arreglo_telefono: null,
 };
+
+/** Nulo se lee como CC (BK4 J5). */
+const queDocumentoEs = (
+  numero: string | null,
+  tipo: TipoDocumentoIdentidad | null,
+): TipoDocumentoIdentidad | null =>
+  numero === null ? null : (tipo ?? TipoDocumentoIdentidad.CC);
 
 const SELECT_ACEPTACIONES = {
   select: { version: true, medio: true, aceptada_en: true },
@@ -332,6 +358,10 @@ export class MisDatosService {
         ? await this.invitacionesTomadas(id)
         : [],
       anuncios: esArrendador ? await this.anuncios(id) : [],
+      gastos: esArrendador ? await this.gastos(id) : [],
+      quienes_te_ayudan: esArrendador ? await this.ayudantes(id) : [],
+      a_quien_ayudas: esArrendador ? await this.aQuienAyuda(id) : [],
+      historiales_compartidos: esArrendador ? [] : await this.historiales(id),
       guardados: esArrendador ? [] : await this.guardados(id),
       busquedas: esArrendador ? [] : await this.busquedas(id),
       conversaciones: await this.conversaciones({ rol, id }),
@@ -361,6 +391,8 @@ export class MisDatosService {
           correo_verificado_en: true,
           telefono: true,
           cedula: true,
+          tipo_documento: true,
+          acepta_pago_en_linea: true,
           llave_breb: true,
           matricula_arrendador: true,
           foto_cedula_nit_url: true,
@@ -371,6 +403,7 @@ export class MisDatosService {
     return {
       cuenta: {
         ...cuenta,
+        tipo_documento: queDocumentoEs(cuenta.cedula, cuenta.tipo_documento),
         tiene_foto_de_cedula: foto_cedula_nit_url !== null,
         creada_en: creado_en,
       },
@@ -390,6 +423,7 @@ export class MisDatosService {
           correo_verificado_en: true,
           telefono: true,
           cedula: true,
+          tipo_documento: true,
           foto_cedula_url: true,
           creado_en: true,
           aceptaciones: SELECT_ACEPTACIONES,
@@ -397,6 +431,8 @@ export class MisDatosService {
       });
     const cuenta: MiCuentaDto = {
       ...datos,
+      tipo_documento: queDocumentoEs(datos.cedula, datos.tipo_documento),
+      acepta_pago_en_linea: false,
       llave_breb: null,
       matricula_arrendador: null,
       tiene_foto_de_cedula: foto_cedula_url !== null,
@@ -522,6 +558,92 @@ export class MisDatosService {
       ...anuncio,
       unidad: unidad.nombre,
       publicado_en: creado_en,
+    }));
+  }
+
+  private async gastos(arrendadorId: string): Promise<MisDatosDto['gastos']> {
+    const gastos = await this.prisma.gasto.findMany({
+      where: { arrendador_id: arrendadorId },
+      orderBy: [{ dia: 'asc' }, { creado_en: 'asc' }],
+      select: {
+        categoria: true,
+        en_que: true,
+        valor_centavos: true,
+        dia: true,
+        archivo_ruta: true,
+        anulado_en: true,
+        motivo_anulacion: true,
+        inmueble: { select: { direccion: true } },
+        unidad: { select: { nombre: true } },
+      },
+    });
+    return gastos.map(
+      ({ dia: cuando, archivo_ruta, inmueble, unidad, ...gasto }) => ({
+        ...gasto,
+        dia: dia(cuando),
+        direccion: inmueble.direccion,
+        unidad: unidad?.nombre ?? null,
+        tiene_archivo: archivo_ruta !== null,
+      }),
+    );
+  }
+
+  private ayudantes(
+    arrendadorId: string,
+  ): Promise<MisDatosDto['quienes_te_ayudan']> {
+    return this.prisma.accesoAyudante.findMany({
+      where: { arrendador_id: arrendadorId },
+      orderBy: { creado_en: 'asc' },
+      select: {
+        nombre: true,
+        permisos: true,
+        creado_en: true,
+        aceptado_en: true,
+        quitado_en: true,
+      },
+    });
+  }
+
+  private async aQuienAyuda(
+    arrendadorId: string,
+  ): Promise<MisDatosDto['a_quien_ayudas']> {
+    const accesos = await this.prisma.accesoAyudante.findMany({
+      where: { ayudante_id: arrendadorId },
+      orderBy: { creado_en: 'asc' },
+      select: {
+        nombre: true,
+        permisos: true,
+        creado_en: true,
+        aceptado_en: true,
+        quitado_en: true,
+        arrendador: { select: { nombre: true } },
+      },
+    });
+    return accesos.map(({ arrendador, ...acceso }) => ({
+      ...acceso,
+      dueno: arrendador.nombre,
+    }));
+  }
+
+  private async historiales(
+    inquilinoId: string,
+  ): Promise<MisDatosDto['historiales_compartidos']> {
+    const compartidos = await this.prisma.historialCompartido.findMany({
+      where: { inquilino_id: inquilinoId },
+      orderBy: { desde: 'asc' },
+      select: {
+        desde: true,
+        hasta: true,
+        quitado_en: true,
+        contratos: true,
+        version_texto: true,
+        conversacion: { select: { anuncio: { select: { codigo: true } } } },
+      },
+    });
+    return compartidos.map(({ contratos, conversacion, ...compartido }) => ({
+      ...compartido,
+      arriendos: contratos.length,
+      codigo: conversacion.anuncio.codigo,
     }));
   }
 
@@ -756,6 +878,10 @@ export class MisDatosService {
       inquilino: {
         nombre: c.inquilino_nombre,
         cedula: c.inquilino_cedula,
+        tipo_documento: queDocumentoEs(
+          c.inquilino_cedula,
+          c.inquilino_tipo_documento,
+        ),
         telefono: c.inquilino_telefono,
       },
       canon_centavos: c.canon_centavos,
@@ -789,6 +915,7 @@ export class MisDatosService {
         fecha: dia(pago.fecha_reportada),
         estado: pago.estado,
         medio: pago.medio,
+        es_de_prueba: pago.es_de_prueba,
         registrado_por: pago.registrado_por,
         entregado_por: pago.entregado_por,
         recibido_por: pago.recibido_por,
@@ -814,6 +941,31 @@ export class MisDatosService {
           anulaciones: d.anulaciones,
         };
       }),
+      // La de la otra parte, solo cuando ya salió: antes no se sabe ni que existe.
+      opiniones: c.opiniones
+        .filter(
+          (o) =>
+            (o.autor === RolSolicitante.ARRENDADOR) === esArrendador ||
+            (o.publicada_en !== null && o.retirada_en === null),
+        )
+        .map((o) => ({
+          autor: o.autor,
+          respuestas: preguntasDe(o.autor).map((pregunta) => ({
+            pregunta,
+            respuesta: o[pregunta],
+          })),
+          enviada_en: o.enviada_en,
+          publicada_en: o.publicada_en,
+          retirada_en: o.retirada_en,
+          respuesta_de_quien_arrienda: o.respuesta,
+        })),
+      pagos_en_linea: c.pagos_en_linea.map(
+        ({ periodo, motivo_por_aclarar, ...intento }) => ({
+          ...intento,
+          mes: periodo && textoDelMes(periodo),
+          por_aclarar: motivo_por_aclarar !== null,
+        }),
+      ),
       versiones_de_desacuerdos: c.desacuerdos.flatMap(({ versiones }) =>
         versiones.map(({ foto_ruta, creado_en, ...version }) => ({
           ...version,

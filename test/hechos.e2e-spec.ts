@@ -1129,9 +1129,9 @@ describe('Registro de hechos (e2e, BK1 F1)', () => {
   it('ningún hecho lleva datos personales: se recorren TODOS los tipos', async () => {
     const hechos = await prisma.hecho.findMany();
     const vistos = new Set(hechos.map((h) => h.tipo));
-    // Los del portal (BK3) no son de un contrato: los recorre test/portal-hechos.e2e-spec.ts.
+    // Los del portal (BK3) no son de un contrato: los recorre test/portal-hechos.e2e-spec.ts. Los de BK4, etapa6-hechos.
     const delPortal =
-      /^(ANUNCIO|CONVERSACION|VISITA|WHATSAPP)_|^COBRO_ARREGLO_PERDONADO$/;
+      /^(ANUNCIO|CONVERSACION|VISITA|WHATSAPP|GASTO|AYUDANTE|OPINION|HISTORIAL|PAGO_EN_LINEA)_|^COBRO_ARREGLO_PERDONADO$/;
     expect(
       Object.values(TipoHecho).filter(
         (t) => !vistos.has(t) && !delPortal.test(t),

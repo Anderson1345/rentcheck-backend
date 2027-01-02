@@ -319,8 +319,12 @@ export async function identidadPorCedula(
     data: [{ ...datos, arrendador_id: null }],
     skipDuplicates: true,
   });
-  const { id } = await tx.inquilino.findUniqueOrThrow({
-    where: { cedula: datos.cedula },
+  // Sin tipo es CC (BK4): el mismo número con otro documento es otra persona.
+  const { id } = await tx.inquilino.findFirstOrThrow({
+    where: {
+      cedula: datos.cedula,
+      OR: [{ tipo_documento: null }, { tipo_documento: 'CC' }],
+    },
     select: { id: true },
   });
   return id;

@@ -38,6 +38,11 @@ import { AnuncioModule } from './anuncio/anuncio.module';
 import { PortalModule } from './portal/portal.module';
 import { ConversacionModule } from './conversacion/conversacion.module';
 import { ReporteModule } from './reporte/reporte.module';
+import { GastoModule } from './gasto/gasto.module';
+import { AyudanteModule } from './ayudante/ayudante.module';
+import { OpinionModule } from './opinion/opinion.module';
+import { HistorialCompartidoModule } from './historial-compartido/historial-compartido.module';
+import { PagosEnLineaModule } from './pagos-en-linea/pagos-en-linea.module';
 
 @Module({
   imports: [
@@ -77,6 +82,11 @@ import { ReporteModule } from './reporte/reporte.module';
     PortalModule,
     ConversacionModule,
     ReporteModule,
+    GastoModule,
+    AyudanteModule,
+    OpinionModule,
+    HistorialCompartidoModule,
+    PagosEnLineaModule,
   ],
   controllers: [AppController],
   providers: [

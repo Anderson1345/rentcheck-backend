@@ -1,4 +1,5 @@
 import type {
+  ConceptoPago,
   EstadoAcuerdoPago,
   EstadoVisita,
   MotivoCierreAnuncio,
@@ -16,6 +17,10 @@ const mes = (texto: string) =>
 
 const unPago = (p: PagoEnHecho) => {
   const valor = montoEnPesos(p.monto_centavos);
+  // Lo que se paga en línea es siempre de prueba (BK4): se dice donde se nombre.
+  if (p.medio === 'EN_LINEA') {
+    return `un pago de prueba de ${valor} ${porQue(p.concepto ?? 'CANON', p.periodo)}`;
+  }
   switch (p.concepto ?? 'CANON') {
     case 'CANON':
       return `un pago de ${valor} de ${mes(p.periodo)}`;
@@ -27,6 +32,18 @@ const unPago = (p: PagoEnHecho) => {
       return `un pago de ${valor} de una cuota del acuerdo`;
   }
 };
+function porQue(concepto: ConceptoPago, periodo?: string): string {
+  switch (concepto) {
+    case 'CANON':
+      return periodo ? `de ${mes(periodo)}` : 'de un mes';
+    case 'SALDO_ANTERIOR':
+      return 'del saldo de antes';
+    case 'ARREGLO':
+      return 'de un arreglo';
+    case 'CUOTA_ACUERDO':
+      return 'de una cuota del acuerdo';
+  }
+}
 const elPago = (p: PagoEnHecho) => unPago(p).replace(/^un /, 'el ');
 
 const servicioDe = (f: { servicio: TipoServicio; mes: string }) =>
@@ -266,6 +283,38 @@ export const TEXTO_DE_HECHO: {
   WHATSAPP_COMPARTIDO: () => 'Se compartió un WhatsApp en una conversación.',
   VISITA_PROPUESTA: () => VISITA.PROPUESTA,
   VISITA_CAMBIO_ESTADO: ({ despues }) => VISITA[despues.estado],
+  GASTO_ANOTADO: ({ despues }) =>
+    `Se anotó un gasto de ${montoEnPesos(despues.valor_centavos)}.`,
+  GASTO_CORREGIDO: () => 'Se corrigió un gasto.',
+  GASTO_ANULADO: ({ despues }) =>
+    `Se anuló un gasto de ${montoEnPesos(despues.valor_centavos)}.`,
+  AYUDANTE_INVITADO: () => 'Se invitó a alguien para que ayude.',
+  AYUDANTE_ACEPTADO: () => 'La persona invitada aceptó ayudar.',
+  AYUDANTE_QUITADO: ({ despues }) =>
+    despues.por === 'DUENO'
+      ? 'Se le quitó el acceso a alguien que ayudaba.'
+      : 'Alguien que ayudaba dejó de hacerlo.',
+  OPINION_ENVIADA: () => 'Diste tu opinión de este arriendo.',
+  OPINION_CAMBIADA: () => 'Cambiaste tu opinión de este arriendo.',
+  OPINION_RETIRADA: () => 'Retiraste tu opinión de este arriendo.',
+  OPINION_RESPONDIDA: () => 'Quien arrienda respondió la opinión del lugar.',
+  HISTORIAL_COMPARTIDO: ({ despues }) =>
+    `Compartiste tu historial hasta el ${dia(despues.hasta)}.`,
+  HISTORIAL_QUITADO: () => 'Dejaste de compartir tu historial.',
+  PAGO_EN_LINEA_EMPEZADO: ({ despues }) =>
+    `Se empezó un pago de prueba en línea de ${montoEnPesos(despues.valor_centavos)} ${porQue(despues.concepto, despues.periodo)}.`,
+  PAGO_EN_LINEA_NO_PASO: ({ despues }) =>
+    despues.cancelado
+      ? 'Se canceló un pago de prueba en línea.'
+      : despues.estado === 'VENCIDO'
+        ? 'Se venció un pago de prueba en línea que no se terminó.'
+        : 'Un pago de prueba en línea no pasó.',
+  PAGO_EN_LINEA_APROBADO: ({ despues }) =>
+    `Se aprobó en línea ${unPago(despues)}. No entró plata de verdad.`,
+  PAGO_EN_LINEA_POR_ACLARAR: ({ despues }) =>
+    `Un pago de prueba en línea de ${montoEnPesos(despues.valor_centavos)} quedó por aclarar.`,
+  PAGO_EN_LINEA_DEVUELTO: ({ despues }) =>
+    `Se devolvió y se anuló ${elPago(despues)}.`,
 };
 
 /** Con el tipo ya emparejado con sus datos por quien escribió el hecho. */

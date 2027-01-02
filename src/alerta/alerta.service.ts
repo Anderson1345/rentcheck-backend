@@ -40,6 +40,7 @@ const OMITIR_CAMPOS_NUEVOS = {
   factura_id: true,
   anuncio_id: true,
   conversacion_id: true,
+  acceso_ayudante_id: true,
   periodo: true,
   push_enviado_en: true,
   leida_en: true,

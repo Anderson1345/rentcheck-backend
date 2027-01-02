@@ -15,6 +15,8 @@ import {
 import * as bcrypt from 'bcrypt';
 import { alertarAlArrendadorDelContrato } from '../alerta/crear-alerta';
 import { DocumentoAcuerdoService } from '../acuerdo/documento-acuerdo.service';
+import { cerrarAccesosPorBaja } from '../ayudante/cerrar-accesos';
+import { prefijoDeGastos } from '../gasto/ruta-gasto';
 import { AlmacenamientoService } from '../almacenamiento/almacenamiento.service';
 import { borrarFotoPropia } from '../common/foto-perfil';
 import { DocumentoContratoService } from '../contrato/documento-contrato.service';
@@ -136,9 +138,11 @@ export class BajaService {
       await borrarFotoPropia(
         this.almacenamiento,
         archivo,
-        'inmuebles/',
+        archivo.startsWith(prefijoDeGastos(id))
+          ? prefijoDeGastos(id)
+          : 'inmuebles/',
         this.logger,
-        'una foto de la ficha de una cuenta cerrada',
+        'un archivo de una cuenta cerrada',
       );
     }
   }
@@ -177,6 +181,8 @@ export class BajaService {
           cedula: null,
           llave_breb: null,
           matricula_arrendador: null,
+          tipo_documento: null,
+          acepta_pago_en_linea: false,
           contrasena_hash: '',
           foto_cedula_nit_url: null,
           correo_verificado_en: null,
@@ -213,6 +219,17 @@ export class BajaService {
         },
       });
       await olvidarLoPublicado(tx, id);
+      await cerrarAccesosPorBaja(tx, id, ahora);
+      // Lo que respondió a una opinión del lugar; la opinión es de quien vivió ahí y se queda.
+      await tx.opinion.updateMany({
+        where: { contrato: { arrendador_id: id } },
+        data: { respuesta: null },
+      });
+      const gastos = await tx.gasto.findMany({
+        where: { arrendador_id: id, archivo_ruta: { not: null } },
+        select: { archivo_ruta: true },
+      });
+      await tx.gasto.deleteMany({ where: { arrendador_id: id } });
       // Las fotos de la ficha ya no le sirven a nadie; las de cada entrega son otra copia y se quedan.
       const fotos = await tx.fotoUnidad.updateManyAndReturn({
         where: {
@@ -222,9 +239,12 @@ export class BajaService {
         data: { retirada_en: ahora },
         select: { ruta: true, miniatura_ruta: true },
       });
-      return fotos.flatMap(({ ruta, miniatura_ruta }) =>
-        miniatura_ruta ? [ruta, miniatura_ruta] : [ruta],
-      );
+      return [
+        ...fotos.flatMap(({ ruta, miniatura_ruta }) =>
+          miniatura_ruta ? [ruta, miniatura_ruta] : [ruta],
+        ),
+        ...gastos.map(({ archivo_ruta }) => archivo_ruta!),
+      ];
     });
   }
 
@@ -341,6 +361,7 @@ export class BajaService {
           correo: null,
           telefono: null,
           cedula: null,
+          tipo_documento: null,
           contrasena_hash: null,
           foto_cedula_url: null,
           correo_verificado_en: null,

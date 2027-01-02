@@ -1,7 +1,6 @@
 import { Type } from 'class-transformer';
 import {
   IsDate,
-  IsEnum,
   IsInt,
   IsNotEmpty,
   IsOptional,
@@ -11,6 +10,7 @@ import {
   Min,
 } from 'class-validator';
 import { ConceptoPago, MedioPago } from '@prisma/client';
+import { MedioEscrito } from '../../common/medio-escrito';
 import { QueCobro, QueCuota, QueSePaga } from './concepto-de-pago';
 import { NombreCorto } from './texto-corto';
 import { NoEsFechaFutura } from '../../common/validadores-fecha';
@@ -52,7 +52,7 @@ export class CrearPagoDto {
 
   /** Cómo se pagó. Con EFECTIVO el comprobante es opcional. */
   @IsOptional()
-  @IsEnum(MedioPago)
+  @MedioEscrito()
   medio?: MedioPago;
 
   @NombreCorto()

@@ -1,3 +1,4 @@
+import { NotFoundException } from '@nestjs/common';
 import {
   ActorHecho,
   MedioHecho,
@@ -5,6 +6,7 @@ import {
   RolSolicitante,
   TipoHecho,
 } from '@prisma/client';
+import { ayudaEnCurso } from '../ayudante/contexto';
 import { DatosDeHecho } from './hecho.tipos';
 
 /**
@@ -62,6 +64,30 @@ export type NuevoHecho = {
     );
 }[TipoHecho];
 
+/**
+ * Por cuál acceso lo hizo alguien que le ayuda a quien arrienda (BK4 J3), o null. Lo bloquea hasta que termine la transacción:
+ * si el dueño lo quitó hace un instante, no queda nada a medias.
+ */
+async function accesoDeQuienAyuda(
+  tx: ClienteDeTransaccion,
+  quien: QuienHizo,
+): Promise<string | null> {
+  const ayuda = ayudaEnCurso();
+  if (
+    !ayuda ||
+    quien.actor !== ActorHecho.ARRENDADOR ||
+    quien.actor_id !== ayuda.dueno_id
+  ) {
+    return null;
+  }
+  const vivo = await tx.$queryRaw<unknown[]>`
+    SELECT 1 FROM "AccesoAyudante"
+    WHERE id = ${ayuda.acceso_id}::uuid AND quitado_en IS NULL AND aceptado_en IS NOT NULL
+    FOR SHARE`;
+  if (vivo.length === 0) throw new NotFoundException();
+  return ayuda.acceso_id;
+}
+
 function aJson(valor: object | null) {
   return valor === null ? Prisma.DbNull : (valor as Prisma.InputJsonObject);
 }
@@ -96,6 +122,7 @@ export async function registrarHecho(
       actor: quien.actor,
       actor_id: esSistema ? null : quien.actor_id,
       medio: esSistema ? MedioHecho.SISTEMA : (quien.medio ?? MedioHecho.APP),
+      ayudante_id: await accesoDeQuienAyuda(tx, quien),
       pago_id: hecho.pago_id,
       solicitud_id: hecho.solicitud_id,
       documento_emitido_id: hecho.documento_emitido_id,

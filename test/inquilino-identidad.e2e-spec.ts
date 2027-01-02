@@ -229,7 +229,7 @@ describe('Identidad del inquilino: copia en el contrato e inquilino_nuevo (e2e)'
       cedula,
       telefono: '3005550000',
     });
-    const identidad = await prisma.inquilino.findUniqueOrThrow({
+    const identidad = await prisma.inquilino.findFirstOrThrow({
       where: { cedula },
     });
     expect(identidad.arrendador_id).toBeNull();
@@ -271,7 +271,7 @@ describe('Identidad del inquilino: copia en el contrato e inquilino_nuevo (e2e)'
     ).body as ContratoVista;
 
     expect(await prisma.inquilino.count({ where: { cedula } })).toBe(1);
-    const identidad = await prisma.inquilino.findUniqueOrThrow({
+    const identidad = await prisma.inquilino.findFirstOrThrow({
       where: { cedula },
     });
     expect(identidad).toMatchObject({

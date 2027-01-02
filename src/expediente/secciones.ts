@@ -55,6 +55,11 @@ const APARTE: Partial<Record<TipoHecho, SeccionExpediente | null>> = {
   SOPORTE_GUARDADO: null,
   SOPORTE_RETIRADO: null,
   EXPEDIENTE_PEDIDO: null,
+  // Lo que alguien opina no prueba nada de la cuenta ni del contrato (BK4).
+  OPINION_ENVIADA: null,
+  OPINION_CAMBIADA: null,
+  OPINION_RETIRADA: null,
+  OPINION_RESPONDIDA: null,
 };
 
 export function seccionDeHecho(tipo: TipoHecho): SeccionExpediente | null {

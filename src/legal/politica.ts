@@ -4,8 +4,8 @@ import type { Prisma } from '@prisma/client';
  * Política de tratamiento de datos personales (BK1 F5, B-46). Este archivo ES el texto: al cambiar lo que dice se
  * cambian `VERSION_POLITICA` y `POLITICA_VIGENTE_DESDE`, y la app vuelve a pedir la aceptación.
  */
-export const VERSION_POLITICA = '2026-12-27';
-export const POLITICA_VIGENTE_DESDE = '2026-12-27';
+export const VERSION_POLITICA = '2027-01-02';
+export const POLITICA_VIGENTE_DESDE = '2027-01-02';
 
 /** Mientras sea true, la página dice arriba que es un borrador para revisión. */
 export const POLITICA_ES_BORRADOR = true;
@@ -27,12 +27,12 @@ const MIENTRAS_LA_CUENTA = 'Mientras tengas la cuenta. Al cerrarla se borra.';
  */
 export const DATOS_POR_TABLA: Record<Prisma.ModelName, DatoGuardado | null> = {
   Arrendador: {
-    que: 'Cuenta de quien arrienda: nombre, correo, teléfono, cédula, foto de la cédula o el NIT, llave Bre-B, matrícula de arrendador si la escribes, y contraseña (cifrada: nadie la puede leer).',
+    que: 'Cuenta de quien arrienda: nombre, correo, teléfono, documento (tipo y número), foto de la cédula o el NIT, llave Bre-B, matrícula de arrendador si la escribes, y contraseña (cifrada: nadie la puede leer).',
     para: 'Entrar a la app, hacer los contratos y recibos, y que te puedan pagar.',
     cuanto: MIENTRAS_LA_CUENTA,
   },
   Inquilino: {
-    que: 'Cuenta de quien vive en arriendo o busca dónde vivir: nombre, correo, teléfono, cédula, foto de la cédula y contraseña (cifrada: nadie la puede leer).',
+    que: 'Cuenta de quien vive en arriendo o busca dónde vivir: nombre, correo, teléfono, documento (tipo y número), foto de la cédula y contraseña (cifrada: nadie la puede leer).',
     para: 'Entrar a la app, ver tus arriendos y preguntar por un lugar.',
     cuanto: MIENTRAS_LA_CUENTA,
   },
@@ -103,7 +103,7 @@ export const DATOS_POR_TABLA: Record<Prisma.ModelName, DatoGuardado | null> = {
     cuanto: VALOR_LEGAL,
   },
   Contrato: {
-    que: 'El arriendo: nombre, cédula y teléfono de quien vive ahí, valor, fechas, depósito, forma de pago, datos para pagar, datos del fiador o de la póliza, y el motivo si se termina antes.',
+    que: 'El arriendo: nombre, documento (tipo y número) y teléfono de quien vive ahí, valor, fechas, depósito, forma de pago, datos para pagar, datos del fiador o de la póliza, y el motivo si se termina antes.',
     para: 'Llevar el arriendo y sus cuentas.',
     cuanto: VALOR_LEGAL,
   },
@@ -324,6 +324,35 @@ export const DATOS_POR_TABLA: Record<Prisma.ModelName, DatoGuardado | null> = {
     para: 'Respetar el límite diario.',
     cuanto: 'Se conserva sin tu nombre ni tu correo.',
   },
+  Gasto: {
+    que: 'Lo que anotas que gastaste en tus inmuebles: en qué, cuánto, cuándo y la foto de la factura, si la agregas.',
+    para: 'Que sepas cuánto te quedó en el año. No lo ve nadie más, ni quien te ayuda.',
+    cuanto: MIENTRAS_LA_CUENTA,
+  },
+  AccesoAyudante: {
+    que: 'Quién te ayuda con tus arriendos, o a quién le ayudas: cómo le dices, qué puede hacer y desde cuándo. El código de la invitación no se guarda.',
+    para: 'Que otra persona pueda ayudarte con su propia cuenta y quede escrito qué hizo.',
+    cuanto:
+      'Cómo le dices se borra si cualquiera de los dos cierra la cuenta. Se conserva, sin nombre, que alguien ayudó y cuándo.',
+  },
+  Opinion: {
+    que: 'Lo que cada parte opina cuando termina un arriendo: respuestas cerradas sobre el lugar, o sobre cómo fue el arriendo. También lo que responda quien arrienda.',
+    para: 'Que quien busca sepa cómo es el lugar, y que quien vivió ahí pueda mostrar cómo le fue.',
+    cuanto:
+      'La del lugar se conserva sin decir de quién es, aunque cierres la cuenta; la puedes retirar antes. Lo que opinaron de ti se borra al cerrarla. Si arriendas y la cierras, se borra lo que respondiste.',
+  },
+  HistorialCompartido: {
+    que: 'A quién le dejaste ver tu historial de arriendos, qué escogiste, hasta cuándo y qué texto aceptaste. El historial no se copia: se calcula cada vez.',
+    para: 'Que quien arrienda lo vea solo si tú quieres y solo por esos días.',
+    cuanto:
+      'Lo puedes quitar cuando quieras. El registro se borra con la conversación o al cerrar la cuenta.',
+  },
+  IntentoPagoEnLinea: {
+    que: 'Los pagos de prueba en línea: qué se quería pagar, cuánto, cuándo y cómo terminó. No guardamos datos de tarjetas ni de bancos.',
+    para: 'Mostrar cómo sería pagar en línea. No se mueve plata.',
+    cuanto: VALOR_LEGAL,
+  },
+  EventoPagoEnLinea: null,
   ClaveIdempotencia: null,
   ConfiguracionIpc: null,
 };
@@ -337,6 +366,7 @@ export const QUE_ES_PUBLICO = {
     'Cómo es el lugar: tipo, medidas, habitaciones, baños, piso, ascensor, parqueadero, si está amoblado, si acepta mascotas y qué respaldo se pide.',
     'Cuánto se paga al mes y desde cuándo está libre.',
     'El primer nombre de quien arrienda y si comprobó su correo.',
+    'Lo que opinó del lugar quien vivió ahí, con respuestas cerradas y sin decir quién ni cuándo, y lo que respondió quien arrienda.',
     'La historia del lugar: en qué mes terminó cada arriendo, cuánto duró y si hubo paz y salvo; de qué fue cada arreglo y cuánto se demoró. Nunca dice quién vivió ahí.',
   ],
   nunca_sale: [
@@ -362,6 +392,14 @@ export const CON_QUIEN: ReadonlyArray<{ quien: string; que: string }> = [
   {
     quien: 'Quien revisa los reportes en RentCheck',
     que: 'Ve el anuncio, el motivo, lo que escribió quien reportó y la explicación de quien publicó. No le mostramos quién reportó ni los mensajes de la conversación.',
+  },
+  {
+    quien: 'Quien le ayuda a quien arrienda',
+    que: 'Entra con su propia cuenta y ve los arriendos, pagos o arreglos que le permitieron, sin cédulas, documentos ni avalúo. Quien vive ahí ve cómo le dicen a esa persona cuando anota algo.',
+  },
+  {
+    quien: 'Quien arrienda un lugar por el que preguntaste',
+    que: 'Tu historial de arriendos, solo si lo compartes en esa conversación y solo por los días que escojas: tipo de lugar y zona, cuántos meses y cuántos pagaste a tiempo o tarde. Sin direcciones, valores ni nombres.',
   },
   {
     quien: 'Quien tenga un enlace o el código de un recibo',

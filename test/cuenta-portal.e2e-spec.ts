@@ -21,6 +21,7 @@ import {
   quienBusca,
 } from './helpers/anuncio.helper';
 import { type AppDePrueba, levantarApp } from './helpers/app-de-prueba';
+import { prefijoDeGastos } from '../src/gasto/ruta-gasto';
 import { archivoDePrueba } from './helpers/archivos.helper';
 import { Escenario } from './helpers/escenario';
 import { enDias } from './helpers/fechas.helper';
@@ -184,12 +185,14 @@ describe('Mis datos y la baja, con todo lo del portal (BK3 H8)', () => {
         foto_cedula_nit_url: `arrendadores/${e.arrendadorId}/cedula.png`,
         correo_verificado_en: new Date(),
         matricula_arrendador: `MA-${DE_QUIEN_ARRIENDA}`,
+        tipo_documento: 'CE',
       },
     });
     await prisma.inquilino.update({
       where: { id: persona.id },
       data: {
         cedula: '79111333',
+        tipo_documento: 'PPT',
         foto_cedula_url: `inquilinos/${persona.id}/cedula.png`,
       },
     });
@@ -270,6 +273,77 @@ describe('Mis datos y la baja, con todo lo del portal (BK3 H8)', () => {
       },
     });
 
+    // Etapa 6 (BK4).
+    const factura = `${prefijoDeGastos(e.arrendadorId)}factura.png`;
+    await bucket.subirArchivo(archivoDePrueba('png', 'factura'), factura);
+    const { inmueble_id } = await prisma.unidad.findUniqueOrThrow({
+      where: { id: anuncio.unidadId },
+    });
+    await prisma.gasto.create({
+      data: {
+        arrendador_id: e.arrendadorId,
+        inmueble_id,
+        categoria: 'PREDIAL',
+        en_que: `El predial ${DE_QUIEN_ARRIENDA}`,
+        valor_centavos: 90_000_000,
+        dia: new Date(enDias(-3)),
+        archivo_ruta: factura,
+        archivo_huella: 'x',
+      },
+    });
+    const quienAyuda = await Escenario.crear(prueba.app, 'Otra Cuenta');
+    await prisma.accesoAyudante.create({
+      data: {
+        arrendador_id: e.arrendadorId,
+        ayudante_id: quienAyuda.arrendadorId,
+        nombre: `Comadre ${DE_QUIEN_ARRIENDA}`,
+        permisos: ['PAGOS'],
+        codigo_hash: 'x',
+        vence_en: new Date(),
+        aceptado_en: new Date(),
+      },
+    });
+    await prisma.opinion.create({
+      data: {
+        contrato_id: contrato.id,
+        autor: 'INQUILINO',
+        humedad: 'MAL',
+        publicada_en: new Date(),
+        respuesta: `Ya lo arreglé ${DE_QUIEN_ARRIENDA}`,
+      },
+    });
+    await prisma.opinion.create({
+      data: {
+        contrato_id: contrato.id,
+        autor: 'ARRENDADOR',
+        convivencia: 'BIEN',
+        publicada_en: new Date(),
+      },
+    });
+    await prisma.historialCompartido.create({
+      data: {
+        ...suyo,
+        conversacion_id: c.id,
+        hasta: new Date(Date.now() + 7 * 24 * HORA_MS),
+        contratos: [contrato.id],
+        version_texto: `1-${DE_QUIEN_BUSCA}`,
+      },
+    });
+    await prisma.intentoPagoEnLinea.create({
+      data: {
+        ...suyo,
+        contrato_id: contrato.id,
+        concepto: 'SALDO_ANTERIOR',
+        valor_centavos: 1_000_000,
+        referencia: 'RC-x-1',
+        proveedor: 'DE_MENTIRA',
+        vence_en: new Date(),
+        eventos: {
+          create: { evento_id: 'x', huella: 'x', resultado: 'SIN_EFECTO' },
+        },
+      },
+    });
+
     const { ruta } = await prisma.fotoUnidad.findUniqueOrThrow({
       where: { id: anuncio.fotoId },
     });
@@ -283,7 +357,7 @@ describe('Mis datos y la baja, con todo lo del portal (BK3 H8)', () => {
       c,
       conContrato,
       contratoId: contrato.id,
-      archivos: [ruta, miniatura],
+      archivos: [ruta, miniatura, factura],
       quien: {
         ARRENDADOR: {
           id: e.arrendadorId,
@@ -369,6 +443,7 @@ describe('Mis datos y la baja, con todo lo del portal (BK3 H8)', () => {
       'BusquedaGuardada',
       'MensajeConversacion',
       'ReporteAnuncio',
+      'HistorialCompartido',
     ]);
     await baja('INQUILINO', persona.token).expect(200);
     expect(await dondeQueda(DE_QUIEN_BUSCA)).toEqual([]);
@@ -412,6 +487,39 @@ describe('Mis datos y la baja, con todo lo del portal (BK3 H8)', () => {
     const hilo = await conContrato.ver('busca');
     expect(hilo.anuncio.arrienda).toBe('Cuenta cerrada');
     expect(hilo.mensajes[1].texto).toBe(`Firmamos ${DEL_CONTRATO}`);
+  });
+
+  it('BK4: de las opiniones queda la del lugar, sin dueño, y lo que opinaron de ella se borra; el acceso de quien ayudaba se cierra', async () => {
+    const { contratoId } = await llenarTodo();
+    const opiniones = () =>
+      prueba.prisma.opinion.findMany({
+        select: { autor: true, humedad: true, respuesta: true },
+      });
+    await baja('INQUILINO', persona.token).expect(200);
+    expect(await opiniones()).toEqual([
+      {
+        autor: 'INQUILINO',
+        humedad: 'MAL',
+        respuesta: `Ya lo arreglé ${DE_QUIEN_ARRIENDA}`,
+      },
+    ]);
+    await prueba.prisma.contrato.update({
+      where: { id: contratoId },
+      data: { estado: 'VENCIDO' },
+    });
+    await baja('ARRENDADOR', e.token).expect(200);
+    expect(await opiniones()).toEqual([
+      { autor: 'INQUILINO', humedad: 'MAL', respuesta: null },
+    ]);
+    const acceso = await prueba.prisma.accesoAyudante.findFirstOrThrow();
+    expect(acceso).toMatchObject({ nombre: null, quitado_por: 'DUENO' });
+    expect(acceso.quitado_en).not.toBeNull();
+    expect(
+      await prueba.prisma.alerta.findMany({
+        where: { arrendador_id: acceso.ayudante_id },
+        select: { tipo: true },
+      }),
+    ).toEqual([{ tipo: 'AYUDANTE_SE_CERRO' }]);
   });
 
   it('si el contrato que salió de la conversación se canceló, lo que escribió quien arrienda también se borra', async () => {

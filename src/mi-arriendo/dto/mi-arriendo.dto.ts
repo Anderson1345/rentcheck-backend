@@ -9,10 +9,10 @@ import {
   EstadoInvitacionArriendo,
   MedioPago,
 } from '@prisma/client';
+import { MedioEscrito } from '../../common/medio-escrito';
 import { Transform, Type } from 'class-transformer';
 import {
   IsDate,
-  IsEnum,
   IsInt,
   IsNotEmpty,
   IsOptional,
@@ -111,7 +111,7 @@ export class AnotarPagoPropioDto {
   fecha!: Date;
 
   @ApiProperty({ enum: MedioPago, enumName: 'MedioPago' })
-  @IsEnum(MedioPago)
+  @MedioEscrito()
   medio!: MedioPago;
 
   @TextoOpcional(300, 'Solo la ve quien la escribe.')

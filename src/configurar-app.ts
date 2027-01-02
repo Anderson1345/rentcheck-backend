@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import type { CorsOptions } from '@nestjs/common/interfaces/external/cors-options.interface';
 import type { Express, NextFunction, Request, Response } from 'express';
+import { abrirContexto } from './ayudante/contexto';
 import { FiltroExcepcionesGlobal } from './common/filtros/filtro-excepciones-global';
 
 const logger = new Logger('DiagnosticoIp');
@@ -42,6 +43,7 @@ function sinCodigoDeEnlace(url: string): string {
 export function configurarApp(app: INestApplication): void {
   const instanciaExpress = app.getHttpAdapter().getInstance() as Express;
   instanciaExpress.set('trust proxy', 1);
+  app.use(abrirContexto);
 
   if (process.env.LOG_IP_DIAGNOSTICO === 'true') {
     app.use((req: Request, _res: Response, next: NextFunction) => {

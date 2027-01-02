@@ -1,10 +1,10 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { ConceptoPago, MedioPago } from '@prisma/client';
+import { MedioEscrito } from '../../common/medio-escrito';
 import { Type } from 'class-transformer';
 import {
   IsBoolean,
   IsDate,
-  IsEnum,
   IsInt,
   IsOptional,
   Max,
@@ -50,7 +50,7 @@ export class AnotarPagoDto {
   cuota_id?: string;
 
   @ApiProperty({ enum: MedioPago, enumName: 'MedioPago' })
-  @IsEnum(MedioPago)
+  @MedioEscrito()
   medio!: MedioPago;
 
   @NombreCorto()

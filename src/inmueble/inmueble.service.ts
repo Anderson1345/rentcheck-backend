@@ -322,6 +322,14 @@ export class InmuebleService {
     }
 
     const eliminado = await this.prisma.$transaction(async (tx) => {
+      // Un gasto que se esté anotando termina antes, y se ve aquí.
+      await tx.$queryRaw`SELECT id FROM "Inmueble" WHERE id = ${id}::uuid FOR UPDATE`;
+      if ((await tx.gasto.count({ where: { inmueble_id: id } })) > 0) {
+        throw new ConflictException({
+          codigo: 'INMUEBLE_CON_GASTOS',
+          mensaje: 'No se puede eliminar: este inmueble tiene gastos anotados.',
+        });
+      }
       // Sin facturas nunca se usó: estas reglas no respaldan nada.
       await tx.participanteReparto.deleteMany({
         where: { regla: { inmueble_id: id } },
@@ -499,6 +507,12 @@ export class InmuebleService {
 
     const { eliminada, fotos } = await this.prisma.$transaction(async (tx) => {
       await bloquearUnidad(tx, unidadId);
+      if ((await tx.gasto.count({ where: { unidad_id: unidadId } })) > 0) {
+        throw new ConflictException({
+          codigo: 'UNIDAD_CON_GASTOS',
+          mensaje: 'No se puede eliminar: esta unidad tiene gastos anotados.',
+        });
+      }
       await quitarAnunciosDeUnidad(tx, unidadId);
       const fotos = await tx.fotoUnidad.findMany({
         where: { unidad_id: unidadId, retirada_en: null },

@@ -26,7 +26,14 @@ export type EndpointIdempotente =
   | 'POST /inmuebles/:id/unidades/:id/anuncio'
   | 'POST /portal/anuncios/:codigo/preguntar'
   | 'POST /conversaciones/:id/mensajes'
-  | 'POST /inquilino/conversaciones/:id/mensajes';
+  | 'POST /inquilino/conversaciones/:id/mensajes'
+  | 'POST /inmuebles'
+  | 'POST /inmuebles/:id/unidades'
+  | 'POST /contratos/:id/fotos-inventario'
+  | 'POST /contratos/:id/acuerdos'
+  | 'POST /inquilino/contratos/:id/acuerdos'
+  | 'POST /gastos'
+  | 'POST /inquilino/contratos/:id/pago-en-linea';
 
 /** Dueño de la clave: el inquilino o el arrendador, exactamente uno. */
 type DuenoDeClave =

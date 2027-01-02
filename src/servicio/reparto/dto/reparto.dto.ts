@@ -7,6 +7,7 @@ import {
   ResolucionReclamo,
   TipoServicio,
 } from '@prisma/client';
+import { MedioEscrito } from '../../../common/medio-escrito';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -115,7 +116,7 @@ export class ConfirmarRepartoDto extends AjusteRepartoDto {
 export class MarcarParteDto {
   @ApiPropertyOptional({ enum: MedioPago, enumName: 'MedioPago' })
   @IsOptional()
-  @IsEnum(MedioPago)
+  @MedioEscrito()
   medio?: MedioPago;
 }
 

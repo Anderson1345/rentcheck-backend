@@ -353,6 +353,38 @@ export const AVISOS: Record<TipoAlerta, ReglaDeAviso> = {
     'Respuesta sobre tu parte',
     'Respondieron lo que contaste sobre tu parte de un recibo.',
   ),
+  AYUDANTE_ACEPTO: contrato(
+    'Aceptaron ayudarte',
+    'La persona que invitaste ya puede ayudarte con tus arriendos.',
+  ),
+  AYUDANTE_SE_CERRO: contrato(
+    'Cambió quién ayuda',
+    'Se cerró un acceso para ayudar con unos arriendos.',
+  ),
+  OPINIONES_LISTAS: contrato(
+    'Ya puedes ver las opiniones',
+    'Salieron las opiniones de un arriendo que terminó.',
+  ),
+  OPINION_RESPONDIDA: contrato(
+    'Respondieron tu opinión',
+    'Quien te arrendaba respondió lo que opinaste del lugar.',
+  ),
+  HISTORIAL_COMPARTIDO: portal(
+    'Te compartieron un historial',
+    'Ábrelo en la conversación. Solo se ve por unos días.',
+  ),
+  PAGO_EN_LINEA_APROBADO: pagos(
+    'Pago de prueba aprobado',
+    'Se aprobó un pago de prueba en línea. No entró plata de verdad.',
+  ),
+  PAGO_EN_LINEA_POR_ACLARAR: pagos(
+    'Pago de prueba por aclarar',
+    'Un pago de prueba en línea no se pudo aplicar. Ábrelo para ver por qué.',
+  ),
+  PAGO_EN_LINEA_DEVUELTO: pagos(
+    'Pago de prueba devuelto',
+    'Se devolvió un pago de prueba en línea. Mira cómo quedó la cuenta.',
+  ),
 };
 
 const HORA_BOGOTA = new Intl.DateTimeFormat('en-US', {

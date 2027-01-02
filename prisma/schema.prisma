@@ -44,6 +44,15 @@ model Arrendador {
   matricula_arrendador String?
   anuncios            Anuncio[]
   bloqueos            Bloqueo[]
+  /// Qué documento es `cedula` (BK4 J5). Nulo se lee como CC.
+  tipo_documento      TipoDocumentoIdentidad?
+  /// Lo enciende quien arrienda (BK4 J6). Es una demostración: no entra plata de verdad.
+  acepta_pago_en_linea Boolean @default(false)
+  gastos              Gasto[]
+  /// Quién le ayuda a esta cuenta.
+  ayudantes           AccesoAyudante[] @relation("Dueno")
+  /// A quién le ayuda esta cuenta.
+  ayudo_a             AccesoAyudante[] @relation("Ayudante")
 }
 
 
@@ -71,6 +80,7 @@ model Inmueble {
   documentos             DocumentoInmueble[]
   facturas_servicio      FacturaServicio[]
   reglas_reparto         ReglaReparto[]
+  gastos                 Gasto[]
 }
 
 
@@ -126,6 +136,7 @@ model Unidad {
   /// Nulo es «sin responder». No entra en `faltan` (BK3).
   ascensor              Boolean?
   anuncios              Anuncio[]
+  gastos                Gasto[]
 }
 
 enum Parqueadero {
@@ -176,8 +187,9 @@ model Inquilino {
   arrendador_id     String?     @db.Uuid
   arrendador        Arrendador? @relation(fields: [arrendador_id], references: [id])
   nombre            String
-  /// Nula si nadie la ha dicho (BK1 F3): dos personas sin cédula NO son la misma.
-  cedula            String?     @unique
+  /// Nula si nadie la ha dicho (BK1 F3): dos personas sin cédula NO son la misma. La identidad es tipo y número (BK4 J5):
+  /// índice único `Inquilino_documento_key` sobre (tipo, o CC si es nulo; número), escrito a mano en la migración.
+  cedula            String?
   /// Nulo en una cuenta libre que no lo dio o en una cuenta cerrada (BK1 F5).
   telefono          String?
   correo            String?     @unique
@@ -202,6 +214,12 @@ model Inquilino {
   conversaciones    Conversacion[]
   reportes_anuncio  ReporteAnuncio[]
   bloqueos          Bloqueo[]
+  /// Qué documento es `cedula` (BK4 J5). Nulo se lee como CC.
+  tipo_documento    TipoDocumentoIdentidad?
+  historiales_compartidos HistorialCompartido[]
+  pagos_en_linea    IntentoPagoEnLinea[]
+
+  @@index([cedula])
 }
 
 enum MedioAceptacionPolitica {
@@ -330,6 +348,10 @@ model Contrato {
   reclamos_parte        ReclamoParte[]
   anuncios              Anuncio[]
   conversacion          Conversacion?
+  /// Copia, como `inquilino_cedula` (BK4 J5). Nulo se lee como CC.
+  inquilino_tipo_documento TipoDocumentoIdentidad?
+  opiniones             Opinion[]
+  pagos_en_linea        IntentoPagoEnLinea[]
 
   @@index([unidad_id, estado])
 }
@@ -482,6 +504,8 @@ enum MedioPago {
   TRANSFERENCIA
   CONSIGNACION
   OTRO
+  /// Por la pasarela de prueba (BK4 J6). Solo lo escribe el servidor.
+  EN_LINEA
 }
 
 /// Motivo (lista fija) con el que el arrendador anula un pago aprobado.
@@ -558,6 +582,9 @@ model Pago {
   desacuerdos     Desacuerdo[]
   enlaces         EnlacePrivado[]
   pago_propio     PagoPropio?
+  /// No entró plata: es de la pasarela de prueba (BK4 J6). Todo EN_LINEA lo es (CHECK pago_en_linea_es_de_prueba).
+  es_de_prueba    Boolean     @default(false)
+  intento_en_linea IntentoPagoEnLinea?
 
   @@index([cobro_arreglo_id])
   @@index([cuota_id])
@@ -865,6 +892,7 @@ model CobroArreglo {
   pagos             Pago[]
   descuentos        DescuentoCanon[]
   acuerdos          CubiertoPorAcuerdo[]
+  pagos_en_linea    IntentoPagoEnLinea[]
 
   @@index([solicitud_id, creado_en])
   @@index([contrato_id])
@@ -966,6 +994,7 @@ model CuotaAcuerdo {
   recordada_en       DateTime?   @db.Timestamptz(3)
   vencida_avisada_en DateTime?   @db.Timestamptz(3)
   pagos              Pago[]
+  pagos_en_linea     IntentoPagoEnLinea[]
 
   @@unique([acuerdo_id, numero])
   @@index([vence])
@@ -1066,6 +1095,14 @@ enum TipoAlerta {
   VISITA_CANCELADA
   VISITA_HOY
   CONTRATO_PARA_ACEPTAR
+  AYUDANTE_ACEPTO
+  AYUDANTE_SE_CERRO
+  OPINIONES_LISTAS
+  OPINION_RESPONDIDA
+  HISTORIAL_COMPARTIDO
+  PAGO_EN_LINEA_APROBADO
+  PAGO_EN_LINEA_POR_ACLARAR
+  PAGO_EN_LINEA_DEVUELTO
 }
 
 /// Destinatario: exactamente uno de arrendador_id e inquilino_id (CHECK alerta_un_solo_destinatario, escrito a mano
@@ -1103,10 +1140,14 @@ model Alerta {
   push_enviado_en             DateTime?
 
   envios_push                 EnvioPush[]
+  /// La copia para quien ayuda (BK4 J3): por cuál acceso le llega. Nulo en las demás.
+  acceso_ayudante_id          String?     @db.Uuid
+  acceso_ayudante             AccesoAyudante? @relation(fields: [acceso_ayudante_id], references: [id], onDelete: SetNull)
 
   @@index([creado_en])
   @@index([anuncio_id])
   @@index([conversacion_id])
+  @@index([acceso_ayudante_id])
   @@index([arrendador_id, leida, creado_en(sort: Desc)])
   @@index([inquilino_id, leida, creado_en(sort: Desc)])
   @@index([arrendador_id, creado_en(sort: Desc), id(sort: Desc)])
@@ -1385,6 +1426,23 @@ enum TipoHecho {
   WHATSAPP_COMPARTIDO
   VISITA_PROPUESTA
   VISITA_CAMBIO_ESTADO
+  GASTO_ANOTADO
+  GASTO_CORREGIDO
+  GASTO_ANULADO
+  AYUDANTE_INVITADO
+  AYUDANTE_ACEPTADO
+  AYUDANTE_QUITADO
+  OPINION_ENVIADA
+  OPINION_CAMBIADA
+  OPINION_RETIRADA
+  OPINION_RESPONDIDA
+  HISTORIAL_COMPARTIDO
+  HISTORIAL_QUITADO
+  PAGO_EN_LINEA_EMPEZADO
+  PAGO_EN_LINEA_NO_PASO
+  PAGO_EN_LINEA_APROBADO
+  PAGO_EN_LINEA_POR_ACLARAR
+  PAGO_EN_LINEA_DEVUELTO
 }
 
 enum ActorHecho {
@@ -1430,12 +1488,16 @@ model Hecho {
   antes                Json?
   despues              Json?
   ocurrido_en          DateTime                @db.Timestamptz(3)
+  /// Lo hizo alguien que le ayuda a quien arrienda (BK4 J3): `actor_id` sigue siendo el dueño.
+  ayudante_id          String?                 @db.Uuid
+  ayudante             AccesoAyudante?         @relation(fields: [ayudante_id], references: [id], onDelete: Restrict)
 
   @@index([contrato_id, ocurrido_en(sort: Desc), secuencia(sort: Desc)])
   @@index([arrendador_id, ocurrido_en(sort: Desc)])
   @@index([unidad_id, ocurrido_en(sort: Desc)])
   @@index([solicitud_id])
   @@index([pago_id])
+  @@index([ayudante_id])
 }
 
 /// Grupos de avisos al celular (BK1 F7). Arrendador: PAGOS, URGENTE, VENCIMIENTOS. Inquilino: PAGOS, ARREGLOS, CONTRATO.
@@ -1567,6 +1629,8 @@ model FacturaServicio {
   /// Los dos números van sin espacios, puntos ni guiones, en mayúsculas.
   numero_cuenta           String?
   numero_factura          String?
+  /// Como lo escribió la persona, para mostrarlo (BK4 J1). Nulo en las de antes: se muestra `numero_factura`.
+  numero_factura_escrito  String?
   valor_centavos          Int
   /// Lo que se debía de antes, según la factura. Nunca se suma a `valor_centavos`.
   deuda_anterior_centavos Int                     @default(0)
@@ -1990,7 +2054,8 @@ model Conversacion {
   anuncio                Anuncio                   @relation(fields: [anuncio_id], references: [id], onDelete: Restrict)
   inquilino_id           String                    @db.Uuid
   inquilino              Inquilino                 @relation(fields: [inquilino_id], references: [id], onDelete: Restrict)
-  /// La presentación. Nula solo si quien busca cerró su cuenta. No se pregunta nada más de la persona (R18).
+  /// La presentación. Nula si quien busca cerró su cuenta; `personas` y `mascota`, también si el lugar no es vivienda (BK4 J1).
+  /// No se pregunta nada más de la persona (R18).
   personas               Int?
   mascota                MascotaPresentacion?
   codeudor               CodeudorPresentacion?
@@ -2012,6 +2077,7 @@ model Conversacion {
   visitas                Visita[]
   reportes               ReporteAnuncio[]
   alertas                Alerta[]
+  historiales            HistorialCompartido[]
 
   @@unique([anuncio_id, inquilino_id])
   @@index([inquilino_id, estado])
@@ -2114,4 +2180,250 @@ model Bloqueo {
 
   @@unique([arrendador_id, inquilino_id, bloqueado_por])
   @@index([inquilino_id])
+}
+
+// ---- Etapa 6 (BK4) ----
+
+/// `null` se lee como CC. Nunca se usa para filtrar, ordenar ni decidir nada sobre una persona.
+enum TipoDocumentoIdentidad {
+  CC
+  CE
+  PPT
+  PASAPORTE
+  NIT
+}
+
+enum CategoriaGasto {
+  PREDIAL
+  ADMINISTRACION
+  SEGURO
+  MEJORA
+  ARREGLO
+  SERVICIOS
+  OTRO
+}
+
+/// Lo que gasta quien arrienda en un inmueble (BK4 J2). Solo lo ve esa cuenta y nunca cambia lo que alguien debe. Los arreglos
+/// de la app se suman solos, sin fila aquí. No se borra: se anula.
+model Gasto {
+  id               String         @id @default(uuid()) @db.Uuid
+  arrendador_id    String         @db.Uuid
+  arrendador       Arrendador     @relation(fields: [arrendador_id], references: [id], onDelete: Restrict)
+  inmueble_id      String         @db.Uuid
+  inmueble         Inmueble       @relation(fields: [inmueble_id], references: [id], onDelete: Restrict)
+  /// Nula: es de todo el inmueble.
+  unidad_id        String?        @db.Uuid
+  unidad           Unidad?        @relation(fields: [unidad_id], references: [id], onDelete: Restrict)
+  categoria        CategoriaGasto
+  /// En qué se gastó, hasta 80 caracteres.
+  en_que           String
+  valor_centavos   Int
+  dia              DateTime       @db.Date
+  archivo_ruta     String?
+  /// SHA-256 del archivo tal como se subió. Va junto con la ruta (CHECK gasto_archivo_con_huella).
+  archivo_huella   String?
+  creado_en        DateTime       @default(now()) @db.Timestamptz(3)
+  anulado_en       DateTime?      @db.Timestamptz(3)
+  motivo_anulacion String?
+
+  @@index([arrendador_id, dia(sort: Desc), id(sort: Desc)])
+  @@index([inmueble_id, dia])
+  @@index([unidad_id])
+}
+
+enum PermisoAyudante {
+  PAGOS
+  ARREGLOS
+  CONTRATOS
+}
+
+enum QuienQuitoAyudante {
+  DUENO
+  AYUDANTE
+}
+
+/// Alguien que le ayuda a quien arrienda, con su propia cuenta (BK4 J3). Sirve mientras esté aceptado y sin quitar. Un solo
+/// acceso vivo por pareja: índice único parcial AccesoAyudante_uno_vivo. Nadie se ayuda a sí mismo y aceptar siempre dice
+/// quién (CHECK). Los tres, escritos a mano en la migración.
+model AccesoAyudante {
+  id            String              @id @default(uuid()) @db.Uuid
+  /// El dueño.
+  arrendador_id String              @db.Uuid
+  arrendador    Arrendador          @relation("Dueno", fields: [arrendador_id], references: [id], onDelete: Restrict)
+  /// La cuenta de quien ayuda. Nula hasta que acepte.
+  ayudante_id   String?             @db.Uuid
+  ayudante      Arrendador?         @relation("Ayudante", fields: [ayudante_id], references: [id], onDelete: Restrict)
+  /// Cómo le dice el dueño, hasta 40 caracteres. Nulo si alguna de las dos cuentas se cerró.
+  nombre        String?
+  permisos      PermisoAyudante[]
+  /// SHA-256 del código. El código se muestra una vez y no se guarda.
+  codigo_hash   String              @unique
+  creado_en     DateTime            @default(now()) @db.Timestamptz(3)
+  /// Hasta cuándo se puede aceptar. Después de aceptado no cuenta.
+  vence_en      DateTime            @db.Timestamptz(3)
+  aceptado_en   DateTime?           @db.Timestamptz(3)
+  quitado_en    DateTime?           @db.Timestamptz(3)
+  quitado_por   QuienQuitoAyudante?
+  hechos        Hecho[]
+  alertas       Alerta[]
+
+  @@index([arrendador_id, quitado_en])
+  @@index([ayudante_id, quitado_en])
+}
+
+enum RespuestaOpinion {
+  BIEN
+  REGULAR
+  MAL
+}
+
+/// Lo que cada parte opina de un arriendo que terminó (BK4 J4). Respuestas cerradas; nula es «sin responder». Quien vivió ahí
+/// habla del lugar y quien arrienda, del arriendo: cada quien solo llena lo suyo (CHECK opinion_de_lo_suyo). Hasta que tenga
+/// `publicada_en`, por ninguna respuesta se sabe que existe, salvo a quien la escribió.
+model Opinion {
+  id              String            @id @default(uuid()) @db.Uuid
+  contrato_id     String            @db.Uuid
+  contrato        Contrato          @relation(fields: [contrato_id], references: [id], onDelete: Restrict)
+  autor           RolSolicitante
+  /// Del lugar. Las responde quien vivió ahí.
+  agua            RespuestaOpinion?
+  humedad         RespuestaOpinion?
+  ruido           RespuestaOpinion?
+  seguridad       RespuestaOpinion?
+  arreglos        RespuestaOpinion?
+  /// Del arriendo. Las responde quien arrienda. De los pagos no se pregunta.
+  cuido_el_lugar  RespuestaOpinion?
+  aviso_los_danos RespuestaOpinion?
+  convivencia     RespuestaOpinion?
+  devolucion      RespuestaOpinion?
+  comunicacion    RespuestaOpinion?
+  enviada_en      DateTime          @default(now()) @db.Timestamptz(3)
+  publicada_en    DateTime?         @db.Timestamptz(3)
+  retirada_en     DateTime?         @db.Timestamptz(3)
+  /// De quien arrienda a la del lugar, una vez, hasta 300 caracteres.
+  respuesta       String?
+  respondida_en   DateTime?         @db.Timestamptz(3)
+
+  @@unique([contrato_id, autor])
+  @@index([publicada_en, enviada_en])
+}
+
+/// Permiso para que quien arrienda vea, dentro de una conversación, cómo le ha ido a quien busca en sus arriendos (BK4 J4).
+/// Guarda qué se escogió, no el historial: se calcula al leer. Vencido, quitado o con la conversación cerrada no se ve.
+model HistorialCompartido {
+  id              String       @id @default(uuid()) @db.Uuid
+  inquilino_id    String       @db.Uuid
+  inquilino       Inquilino    @relation(fields: [inquilino_id], references: [id], onDelete: Restrict)
+  conversacion_id String       @db.Uuid
+  conversacion    Conversacion @relation(fields: [conversacion_id], references: [id], onDelete: Cascade)
+  desde           DateTime     @default(now()) @db.Timestamptz(3)
+  hasta           DateTime     @db.Timestamptz(3)
+  /// Los arriendos que escogió.
+  contratos       String[]     @db.Uuid
+  /// De esos, en cuáles va también lo que opinó quien arrendaba.
+  con_opinion     String[]     @db.Uuid
+  /// La versión del texto de autorización que leyó.
+  version_texto   String
+  quitado_en      DateTime?    @db.Timestamptz(3)
+
+  @@index([conversacion_id, desde(sort: Desc)])
+  @@index([inquilino_id])
+}
+
+enum ProveedorPagoEnLinea {
+  /// Una página de este servidor.
+  DE_MENTIRA
+  WOMPI_PRUEBAS
+}
+
+enum EstadoIntentoPago {
+  CREADO
+  EN_PROCESO
+  APROBADO
+  RECHAZADO
+  /// Se pasó la hora o quien lo empezó lo canceló (`cancelado_en`).
+  VENCIDO
+}
+
+/// Por qué una aprobación no quedó como pago, o un reverso no lo anuló.
+enum MotivoPorAclarar {
+  YA_ESTABA_PAGADO
+  CAMBIO_LO_QUE_FALTA
+  CONTRATO_NO_SIGUE
+  OTRO
+  /// Lo devolvieron, pero un paz y salvo vigente lo cubre.
+  DEVUELTO_CON_PAZ_Y_SALVO
+}
+
+/// Un intento de pagar por la pasarela de prueba (BK4 J6). El valor lo pone el servidor. Uno CREADO o EN_PROCESO por cada cosa
+/// que se paga (índice único parcial IntentoPagoEnLinea_uno_en_curso) y qué paga va completo según el concepto (CHECK
+/// intento_dice_que_paga). Nunca lleva datos de la tarjeta ni de quién pagó.
+model IntentoPagoEnLinea {
+  id                 String               @id @default(uuid()) @db.Uuid
+  contrato_id        String               @db.Uuid
+  contrato           Contrato             @relation(fields: [contrato_id], references: [id], onDelete: Restrict)
+  inquilino_id       String               @db.Uuid
+  inquilino          Inquilino            @relation(fields: [inquilino_id], references: [id], onDelete: Restrict)
+  concepto           ConceptoPago
+  /// Solo con CANON: primer día del mes.
+  periodo            DateTime?            @db.Date
+  /// Solo con ARREGLO.
+  cobro_arreglo_id   String?              @db.Uuid
+  cobro_arreglo      CobroArreglo?        @relation(fields: [cobro_arreglo_id], references: [id], onDelete: Restrict)
+  /// Solo con CUOTA_ACUERDO.
+  cuota_id           String?              @db.Uuid
+  cuota              CuotaAcuerdo?        @relation(fields: [cuota_id], references: [id], onDelete: Restrict)
+  valor_centavos     Int
+  referencia         String               @unique
+  proveedor          ProveedorPagoEnLinea
+  estado             EstadoIntentoPago    @default(CREADO)
+  /// La del proveedor.
+  transaccion_id     String?              @unique
+  /// SHA-256 del código de un solo uso de la página de prueba. Nulo cuando ya se usó o con otro proveedor.
+  codigo_hash        String?              @unique
+  creado_en          DateTime             @default(now()) @db.Timestamptz(3)
+  vence_en           DateTime             @db.Timestamptz(3)
+  /// Cuándo dejó de estar en curso.
+  resuelto_en        DateTime?            @db.Timestamptz(3)
+  /// Solo en VENCIDO: lo canceló quien lo empezó.
+  cancelado_en       DateTime?            @db.Timestamptz(3)
+  /// La última vez que se le preguntó al proveedor.
+  consultado_en      DateTime?            @db.Timestamptz(3)
+  pago_id            String?              @unique @db.Uuid
+  pago               Pago?                @relation(fields: [pago_id], references: [id], onDelete: Restrict)
+  por_aclarar_en     DateTime?            @db.Timestamptz(3)
+  motivo_por_aclarar MotivoPorAclarar?
+  /// El proveedor devolvió la plata de prueba.
+  devuelto_en        DateTime?            @db.Timestamptz(3)
+  eventos            EventoPagoEnLinea[]
+
+  @@index([contrato_id, creado_en(sort: Desc)])
+  @@index([inquilino_id])
+  @@index([estado, vence_en])
+  @@index([cobro_arreglo_id])
+  @@index([cuota_id])
+}
+
+enum ResultadoEventoPago {
+  APLICADO
+  /// Ya se sabía, o no cambia nada.
+  SIN_EFECTO
+  /// No es de un intento, o el valor no es el mismo.
+  NO_COINCIDE
+  POR_ACLARAR
+}
+
+/// Lo que avisa la pasarela, solo si la firma es buena. Sin el cuerpo: solo su huella (BK4 J6).
+model EventoPagoEnLinea {
+  id          String              @id @default(uuid()) @db.Uuid
+  /// Único: el mismo aviso repetido no hace nada.
+  evento_id   String              @unique
+  /// SHA-256 de lo recibido.
+  huella      String
+  resultado   ResultadoEventoPago
+  intento_id  String?             @db.Uuid
+  intento     IntentoPagoEnLinea? @relation(fields: [intento_id], references: [id], onDelete: Restrict)
+  recibido_en DateTime            @default(now()) @db.Timestamptz(3)
+
+  @@index([intento_id])
 }

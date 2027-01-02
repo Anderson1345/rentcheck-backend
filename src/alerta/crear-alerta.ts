@@ -17,6 +17,8 @@ export interface DatosAlerta {
   factura_id?: string | null;
   anuncio_id?: string | null;
   conversacion_id?: string | null;
+  /** Solo la copia para quien ayuda (BK4 J3): por cuál acceso le llega. */
+  acceso_ayudante_id?: string | null;
   /** Primer día del mes que cubre el período (`@db.Date`). */
   periodo?: Date | null;
   /** Solo el cron la escribe desde JS (la hora simulada y la deduplicación usan el mismo día); el resto usa el valor por defecto. */
