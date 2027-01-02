@@ -449,10 +449,18 @@ export function compararMeses(
 const mesDelAnioAnterior = (mes: string): string =>
   `${Number(mes.slice(0, 4)) - 1}${mes.slice(4)}`;
 
-/** Suma en `meses` (índice 0 = enero) los ingresos del año en curso (1 de enero a hoy) de un contrato. */
-function sumarIngresosDelAnio(
+/**
+ * Suma en `meses` (índice 0 = enero) los ingresos del año en curso (1 de enero a hoy) de un contrato. El resumen de gastos
+ * (BK4 J2) usa esta misma función; para un año pasado, `hoy` es su 31 de diciembre.
+ */
+export function sumarIngresosDelAnio(
   meses: number[],
-  contrato: ContratoParaPanel,
+  contrato: {
+    pagos: Pick<
+      PagoParaPanel,
+      'estado' | 'monto_centavos' | 'fecha_reportada'
+    >[];
+  },
   hoy: Date,
 ): void {
   const inicioAnio = Date.UTC(hoy.getUTCFullYear(), 0, 1);
