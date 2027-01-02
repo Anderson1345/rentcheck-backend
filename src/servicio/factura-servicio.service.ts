@@ -62,6 +62,7 @@ export const SELECT_FACTURA = {
   consumo_hasta: true,
   numero_cuenta: true,
   numero_factura: true,
+  numero_factura_escrito: true,
   valor_centavos: true,
   deuda_anterior_centavos: true,
   vence: true,
@@ -338,10 +339,13 @@ export class FacturaServicioService {
       contrato_id,
       creado_en,
       mes,
+      numero_factura_escrito,
       ...resto
     } = factura;
     return {
       ...resto,
+      // Encima del que ya trae `resto`: si cambiara de lugar, cambiaría la huella de los meses ya aceptados.
+      numero_factura: numero_factura_escrito ?? factura.numero_factura,
       inmueble_id,
       mes: textoDelMes(mes),
       compartida: contrato_id === null,
@@ -511,12 +515,15 @@ export class FacturaServicioService {
     if (suyo === 0) throw new NotFoundException('Inmueble no encontrado');
   }
 
+  /** Se comparan sin guiones; el de la factura se guarda también como se escribió, para mostrarlo. */
   private numeros(lugar: Lugar, dto: SubirFacturaDto) {
     const limpio = (valor: string | undefined) =>
       valor === undefined ? null : normalizarNumero(valor) || null;
+    const numero_factura = limpio(dto.numero_factura);
     return {
       numero_cuenta: limpio(dto.numero_cuenta) ?? lugar.numero_cuenta,
-      numero_factura: limpio(dto.numero_factura),
+      numero_factura,
+      numero_factura_escrito: numero_factura && dto.numero_factura,
     };
   }
 

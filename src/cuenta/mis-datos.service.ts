@@ -38,6 +38,7 @@ const SELECT_FACTURA = {
   deuda_anterior_centavos: true,
   numero_cuenta: true,
   numero_factura: true,
+  numero_factura_escrito: true,
   subida_por: true,
   pagada_en: true,
   pago_anotado_por: true,
@@ -225,12 +226,14 @@ function miFactura({
   comprobante_ruta,
   anulada_en,
   mensaje_anulacion,
+  numero_factura_escrito,
   ...factura
 }: Prisma.FacturaServicioGetPayload<{
   select: typeof SELECT_FACTURA;
 }>): MiFacturaServicioDto {
   return {
     ...factura,
+    numero_factura: numero_factura_escrito ?? factura.numero_factura,
     mes: textoDelMes(mes),
     pagada_en: pagada_en && dia(pagada_en),
     tiene_foto: foto_ruta !== null,

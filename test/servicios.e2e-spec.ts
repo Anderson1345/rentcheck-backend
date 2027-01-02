@@ -349,6 +349,54 @@ describe('Servicios y tablero del mes (BK1 F9)', () => {
       ).toBe('POSIBLE_FACTURA_REPETIDA');
     });
 
+    it('el número sale como se escribió y se compara sin guiones; una de antes sale como estaba (BK4 J1)', async () => {
+      const id = idDe(
+        await subir('I', { numero_factura: ' G-1 ' }).expect(201),
+      );
+      const numeros = async () => [
+        (await agua('A'))?.facturas[0].numero_factura,
+        cuerpo<FacturaServicioDto[]>(
+          await e.get(`/inmuebles/${inmuebleId}/facturas-servicio`).expect(200),
+        )[0].numero_factura,
+        // «Mis datos», de las dos partes.
+        ...(await Promise.all(
+          [
+            e.get('/cuenta/mis-datos'),
+            e.get('/cuenta/mis-datos', k.inquilino),
+          ].map(
+            async (r) =>
+              /"numero_factura":"([^"]*)"/.exec(
+                (await r.expect(200)).text,
+              )?.[1],
+          ),
+        )),
+      ];
+      expect(await numeros()).toEqual(['G-1', 'G-1', 'G-1', 'G-1']);
+      for (const igual of ['G1', 'g 1', 'G.1']) {
+        expect(
+          codigoDe(
+            await subir('A', {
+              numero_factura: igual,
+              confirmar_repetida: 'true',
+            }).expect(409),
+          ),
+        ).toBe('FACTURA_REPETIDA');
+      }
+      await entorno.prisma.facturaServicio.update({
+        where: { id },
+        data: { numero_factura_escrito: null },
+      });
+      expect(await numeros()).toEqual(['G1', 'G1', 'G1', 'G1']);
+      // Solo signos no es un número.
+      const nada = cuerpo<FacturaServicioDto>(
+        await subir('A', {
+          numero_factura: '-',
+          confirmar_repetida: 'true',
+        }).expect(201),
+      );
+      expect(nada.numero_factura).toBeNull();
+    });
+
     it('con la misma clave no se duplica; con otro contenido, 422', async () => {
       const clave = `clave-${Date.now()}`;
       const una = await subir('I', {}, ['foto'], clave).expect(201);
