@@ -123,7 +123,7 @@ export class ArrendadorService {
       if (tipo_documento) throw documentoSinNumero();
       return { cedula, tipo_documento: null };
     }
-    await tx.$queryRaw`SELECT id FROM "Arrendador" WHERE id = ${arrendadorId}::uuid FOR UPDATE`;
+    await tx.$queryRaw`SELECT id FROM "Arrendador" WHERE id = ${arrendadorId}::uuid FOR NO KEY UPDATE`;
     const antes = await tx.arrendador.findUnique({
       where: { id: arrendadorId },
       select: { cedula: true, tipo_documento: true },
