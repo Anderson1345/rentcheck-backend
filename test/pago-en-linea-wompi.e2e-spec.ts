@@ -10,7 +10,6 @@ import {
   configurar,
   encender,
   LLAVES,
-  type PagoEnLinea,
   QuienPaga,
   WompiFalso,
 } from './pago-en-linea.datos';
