@@ -12,6 +12,7 @@ import { datosDeFicha, SELECT_DATOS_FICHA } from '../inmueble/ficha/ficha.util';
 import type { Titular } from '../legal/aceptacion-politica';
 import type { GruposPazYSalvoDto } from '../recibo/completo/completo.dto';
 import { preguntasDe } from '../opinion/preguntas';
+import { seVe } from '../opinion/reglas-opinion';
 import { PrismaService } from '../prisma/prisma.service';
 import { bloqueosDe } from '../reporte/bloqueos-propios';
 import { seguimientosQueVe } from '../solicitud-mantenimiento/vista-arreglo';
@@ -949,7 +950,7 @@ export class MisDatosService {
         .filter(
           (o) =>
             (o.autor === RolSolicitante.ARRENDADOR) === esArrendador ||
-            (o.publicada_en !== null && o.retirada_en === null),
+            seVe(o, new Date()),
         )
         .map((o) => ({
           autor: o.autor,

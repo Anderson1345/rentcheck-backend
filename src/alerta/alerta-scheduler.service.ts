@@ -35,6 +35,8 @@ import { recordarVisitasDeHoy } from '../conversacion/visita/recordar-visitas';
 import { recordarEntregas } from '../entrega/recordar-entregas';
 import { avisarBusquedasDiarias } from '../portal/avisame/avisar';
 import { portalActivo } from '../portal/portal-activo';
+import { olvidarPermisosCerrados } from '../historial-compartido/permiso';
+import { publicarOpiniones } from '../opinion/publicar-opiniones';
 import { registrarHecho, SISTEMA } from '../hecho/registrar-hecho';
 import { alertarAlInquilinoDelContrato, crearAlerta } from './crear-alerta';
 import { LimpiezaTecnicaService } from './limpieza-tecnica.service';
@@ -179,6 +181,11 @@ export class AlertaSchedulerService {
         [
           'avisame_una_vez_al_dia',
           () => this.delPortal(avisarBusquedasDiarias, ahora),
+        ],
+        ['opiniones_por_salir', () => publicarOpiniones(this.prisma, ahora)],
+        [
+          'historiales_vencidos',
+          () => olvidarPermisosCerrados(this.prisma, ahora),
         ],
         ['purga_alertas_leidas', () => this.purgarAlertasLeidas(ahora)],
         ['limpieza', () => this.limpieza.limpiar(ahora)],
