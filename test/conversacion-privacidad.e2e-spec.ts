@@ -54,6 +54,9 @@ describe('Qué se ve de cada quien en una conversación (BK3 H5, R16 y R18)', ()
       '/inquilino/conversaciones?estado=ABIERTA',
       '/inquilino/conversaciones?estado=CERRADA',
       c.ruta('busca'),
+      // BK4 J4: compartir y quitar responden esto mismo.
+      c.ruta('busca', '/historial'),
+      '/inquilino/historial',
       c.ruta('busca', `?despues_de=${mensajes[0].id}`),
       c.ruta('busca', `?cursor=${mensajes.at(-1)!.id}`),
       '/inquilino/alertas',
@@ -165,13 +168,16 @@ describe('Qué se ve de cada quien en una conversación (BK3 H5, R16 y R18)', ()
     // Una ruta nueva se agrega aquí y en el recorrido de arriba.
     expect(rutas.sort()).toEqual([
       'delete /inquilino/conversaciones/{id}/bloqueo',
+      'delete /inquilino/conversaciones/{id}/historial',
       'get /inquilino/conversaciones',
       'get /inquilino/conversaciones/{id}',
       // Estas dos, en conversacion-contrato: aquí no hay contrato.
       'get /inquilino/conversaciones/{id}/contrato',
+      'get /inquilino/conversaciones/{id}/historial',
       'post /inquilino/conversaciones/{id}/aceptar-contrato',
       'post /inquilino/conversaciones/{id}/bloqueo',
       'post /inquilino/conversaciones/{id}/cerrar',
+      'post /inquilino/conversaciones/{id}/historial',
       'post /inquilino/conversaciones/{id}/leida',
       'post /inquilino/conversaciones/{id}/mensajes',
       'post /inquilino/conversaciones/{id}/visitas/{visitaId}/cancelar',

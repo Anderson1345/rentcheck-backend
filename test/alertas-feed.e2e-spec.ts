@@ -964,7 +964,7 @@ describe('Alertas: modelo con destinatario y feed por cursor (e2e)', () => {
       // BK1 F11 agrega la historia del arriendo y el cierre del mes.
       // BK1 F12 agrega los contratos por decidir.
       // BK1 F13 agrega el paz y salvo completo y la hoja para la empresa.
-      expect(Object.keys(documento.components.schemas)).toHaveLength(608);
+      expect(Object.keys(documento.components.schemas)).toHaveLength(609);
     });
   });
 });

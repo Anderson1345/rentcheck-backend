@@ -26,7 +26,7 @@ import {
   type ArriendoQueSeVeDto,
   type HistorialQueSeVeDto,
   type MesesPagadosDto,
-  type MiArriendoDto,
+  type ArriendoDeMiHistorialDto,
   SIN_DATOS,
 } from './dto';
 
@@ -99,7 +99,11 @@ export function contarMeses(
   };
 }
 
-function armar(fila: Fila, conOpinion: boolean, ahora: Date): MiArriendoDto {
+function armar(
+  fila: Fila,
+  conOpinion: boolean,
+  ahora: Date,
+): ArriendoDeMiHistorialDto {
   const hoy = hoyEnBogota(ahora);
   const fin = fechaFinParaEstadoCuenta(fila);
   const meses = mesesCompletos(fila.fecha_inicio, fin < hoy ? fin : hoy);
@@ -131,7 +135,7 @@ export async function leerHistorial(
   inquilinoId: string,
   ahora: Date,
   escogidos?: { contratos: string[]; con_opinion: string[] },
-): Promise<MiArriendoDto[]> {
+): Promise<ArriendoDeMiHistorialDto[]> {
   const filas = await db.contrato.findMany({
     where: {
       ...suyos(inquilinoId),

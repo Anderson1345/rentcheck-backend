@@ -86,7 +86,7 @@ export class ArriendoQueSeVeDto {
   opinion!: OpinionDelArriendoDto | null;
 }
 
-export class MiArriendoDto extends ArriendoQueSeVeDto {
+export class ArriendoDeMiHistorialDto extends ArriendoQueSeVeDto {
   @ApiProperty({ format: 'uuid' })
   contrato_id!: string;
 }
@@ -101,10 +101,10 @@ export class AutorizacionDto {
 
 export class MiHistorialDto {
   @ApiProperty({
-    type: () => [MiArriendoDto],
+    type: () => [ArriendoDeMiHistorialDto],
     description: 'El más reciente, primero.',
   })
-  arriendos!: MiArriendoDto[];
+  arriendos!: ArriendoDeMiHistorialDto[];
 
   @ApiProperty({
     type: () => AutorizacionDto,

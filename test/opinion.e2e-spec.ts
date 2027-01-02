@@ -557,6 +557,35 @@ describe('Opiniones de un arriendo que terminó (BK4 J4)', () => {
     expect(await cuenta()).toEqual(antes);
   });
 
+  it('si quien vivió ahí cierra su cuenta mientras opinan, no queda nada sobre esa persona; lo suyo del lugar sale sin dueño', async () => {
+    for (let vuelta = 0; vuelta < 4; vuelta += 1) {
+      const t = await Terminado.crear(prueba, e);
+      await t.opinar('vive').expect(200);
+      const [opinar, baja] = await Promise.all([
+        t.opinar('arrienda'),
+        e.post(
+          '/cuenta/baja',
+          { contrasena: 'clave1234', entiendo: true },
+          t.persona.token,
+        ),
+      ]);
+      expect([200, 409]).toContain(opinar.status);
+      expect(baja.status).toBe(200);
+      await t.haceDias('vive', 14);
+      await tareas();
+      const quedan = await prueba.prisma.opinion.findMany({
+        where: { contrato_id: t.id },
+      });
+      expect(quedan.map(({ autor }) => autor)).toEqual(['INQUILINO']);
+      expect(quedan[0].publicada_en).not.toBeNull();
+      expect(await enPublico(await codigoDelAnuncio(t))).toHaveLength(1);
+      // A una cuenta cerrada no se le avisa.
+      expect(
+        (await t.avisos('vive')).filter(() => opinar.status === 409),
+      ).toEqual([]);
+    }
+  });
+
   it('ninguna respuesta trae un número que sirva de puntaje', () => {
     expect(Object.values(RespuestaOpinion)).toEqual(['BIEN', 'REGULAR', 'MAL']);
   });
